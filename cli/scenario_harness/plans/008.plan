@@ -1,6 +1,4 @@
 # Scenario 008 — Cybersecurity incident response (deny + approve)
-/reset
-yes
 /enterprise
 Harbour Bank NZ
 Protect customer services through controlled, evidence-led security operations.

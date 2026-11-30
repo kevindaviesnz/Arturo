@@ -1,6 +1,4 @@
 # Scenario 033 — Aviation maintenance planning: delegation, governance, human sign-off
-/reset
-yes
 /enterprise
 Skyline Maintenance
 Plan maintenance so a licensed engineer signs off every airworthiness decision.

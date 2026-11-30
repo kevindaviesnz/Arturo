@@ -1,7 +1,10 @@
+import { isOwnerSignInSecret } from "./uiOwnerSignIn";
 import {
   handleUiCommand,
   handleUiNextConfirmation,
   handleUiResetConfirmation,
+  clearPendingResetConfirmation,
+  isResetConfirmationPending,
   abandonCommandMenu,
   isCommandMenuActive,
   handleCommandMenuReply,
@@ -94,6 +97,9 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
   clearStaffReview();
   clearNextReview();
   clearPendingModelState();
+  // A pending /reset is single-use too: once the person has moved on, a later
+  // "yes" must never be read as the go-ahead to wipe (reset brief final, story 1).
+  clearPendingResetConfirmation();
   return open;
 }
 
@@ -114,7 +120,8 @@ export function isGuidedFlowOpen(): boolean {
     isCommandMenuActive() ||
     isModelMenuActive() ||
     isStaffReviewActive() ||
-    isNextReviewActive()
+    isNextReviewActive() ||
+    isResetConfirmationPending()
   );
 }
 
@@ -187,6 +194,15 @@ function readSubmittedLine(
 export async function routeUiLine(
   submitted: string
 ): Promise<UiLineRouteResult> {
+  // A password asked for by the owner sign-in is always the answer, even if
+  // it starts with "/": it is never run as a command or shown back.
+  if (isOwnerSignInSecret()) {
+    const answered = await handleUiResetConfirmation(submitted);
+    return {
+      entries: answered ?? [{ actor: "Arturo", label: "Nothing deleted", body: "The sign-in has ended. Nothing was deleted or changed." }],
+      route: "confirmation",
+    };
+  }
   const parsed = readSubmittedLine(submitted);
 
   const guidedFlow = parsed.kind === "ask" && isAddHumanWorkerFlowActive()
@@ -201,7 +217,7 @@ export async function routeUiLine(
             ? handleNextReviewReply(parsed.request)
             : undefined;
   const confirmation = parsed.kind === "ask" && !guidedFlow
-    ? handleUiResetConfirmation(parsed.request)
+    ? (await handleUiResetConfirmation(parsed.request))
       ?? handleUiNextConfirmation(parsed.request)
       ?? handleUiStaffConfirmation(parsed.request)
       ?? handleUiSuggestConfirmation(
@@ -235,10 +251,19 @@ export async function routeUiLine(
     //
     // /setup and bare /enterprise are the same route, so they resume rather
     // than abandon an open setup conversation.
+    // A /reset question (or an owner sign-in) the person walks away from ends
+    // here, and they are told nothing was deleted (reset brief final, story 6).
+    const resetWasOpen = isResetConfirmationPending();
     const abandoned = commandContinuesSetup(parsed.command, parsed.args) && isSetupFlowActive()
       ? undefined
       : endOpenQuestion();
-    const entries = await handleUiCommand(parsed.command, parsed.args);
+    // Also when /setup resumes rather than abandons: no command leaves a
+    // /reset question armed behind it.
+    clearPendingResetConfirmation();
+    const commandEntries = await handleUiCommand(parsed.command, parsed.args);
+    const entries = resetWasOpen
+      ? [{ actor: "Arturo", label: "Question ended", body: "The question you were answering has ended. Nothing was deleted or changed." }, ...commandEntries]
+      : commandEntries;
     const stopped = abandoned
       ? abandoned.unsaved
         ? `You were ${abandoned.subject}. That is not saved — nothing was created.`

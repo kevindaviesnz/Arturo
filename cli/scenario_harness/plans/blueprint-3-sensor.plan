@@ -9,8 +9,6 @@
 # carrier, and a slip in the retyping would have been theirs and invisible.
 # The Task now continues from the completed Human Task, and what the Worker
 # reasoned from can be read back off the record.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

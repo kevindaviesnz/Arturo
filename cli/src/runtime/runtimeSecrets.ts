@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   loadOrCreateApprovalSigningSecret,
+  resolveApprovalSigningSecretPath,
 } from "../storage/approvalSigningSecret";
 
 import {
@@ -333,4 +334,29 @@ export function getLocalApprovalSigningSecret(
   }
 
   return loadOrCreateApprovalSigningSecret();
+}
+
+/** Where the approval signing key comes from (reset brief final, story 7). */
+export type ApprovalSigningSecretSource =
+  | { readonly source: "environment" }
+  | { readonly source: "file"; readonly path: string }
+  | { readonly source: "auto"; readonly path: string };
+
+/**
+ * Says where getLocalApprovalSigningSecret takes the key from, by the same
+ * order of preference, without reading or creating it.
+ *
+ * SIDE EFFECT: Reads the environment.
+ */
+export function describeApprovalSigningSecretSource(
+  env: NodeJS.ProcessEnv = process.env
+): ApprovalSigningSecretSource {
+  if (isUsableRuntimeSecret(env[APPROVAL_SIGNING_SECRET_KEY])) {
+    return { source: "environment" };
+  }
+  const filePath = env[APPROVAL_SIGNING_SECRET_FILE_KEY]?.trim();
+  if (filePath) {
+    return { source: "file", path: path.resolve(filePath) };
+  }
+  return { source: "auto", path: env === process.env ? resolveApprovalSigningSecretPath() : path.join(resolveRuntimeDataDirectory(env), "approval-signing-secret") };
 }

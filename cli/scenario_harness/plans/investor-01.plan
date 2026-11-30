@@ -1,5 +1,3 @@
-/reset
-yes
 /clear
 @timeout 240
 /overview

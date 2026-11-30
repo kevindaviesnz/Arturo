@@ -108,3 +108,16 @@ export function exchangeUserSession(token:string,now=Date.now()):{token:string;e
   return {token:replacement,expiresAt:row.expiresAt};
  })();
 }
+
+/**
+ * Deletes every account, membership, Worker ownership, session and the
+ * identity decision audit (tests and /reset; reset brief final: the wipe is
+ * complete).
+ *
+ * SIDE EFFECT: Deletes rows from the runtime database.
+ */
+export function clearIdentityRecords(): void {
+  for (const table of ["identity_sessions", "identity_decision_audit", "enterprise_worker_memberships", "enterprise_user_memberships", "identity_users"]) {
+    runtimeDb.prepare(`DELETE FROM ${table}`).run();
+  }
+}

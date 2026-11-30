@@ -1,6 +1,4 @@
 # Scenario 046 — Waste management route planning: schedule, delegation, human decision
-/reset
-yes
 /enterprise
 Greenline Waste
 Collect efficiently with evidence-led planning and accountable human decisions on every route change.

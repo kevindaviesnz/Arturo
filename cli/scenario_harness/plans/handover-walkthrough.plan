@@ -4,8 +4,6 @@
 # "Description:" or "Email address:" prompt, which must leave the field blank
 # rather than re-ask. @blank sends one, because a plan file cannot carry an
 # empty line of its own.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

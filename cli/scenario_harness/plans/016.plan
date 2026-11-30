@@ -1,7 +1,5 @@
 # Scenario 016 — Manufacturing QA: reject, then approve a corrected task
 # Driven by menus: the governance rule is chosen from lists rather than typed as switches.
-/reset
-yes
 /clear
 /enterprise
 Ironbark Manufacturing

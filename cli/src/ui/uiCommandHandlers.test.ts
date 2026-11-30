@@ -3,7 +3,6 @@ import {
   createAskUsageEntry,
   createAskWorkflowResultEntries,
   createGeneratedWorkflowEntries,
-  createResetSuccessEntry,
   createUnsupportedUiCommandEntry,
   findSimilarUiCommands,
   createWorkerRegistrationUsageEntry,
@@ -608,16 +607,6 @@ describe("uiCommandHandlers", () => {
       name: "Toy Safety Worker",
       archetype: "guardian",
       model: "llama3.2:latest",
-    });
-  });
-
-  it("creates reset success entry", () => {
-    expect(
-      createResetSuccessEntry()
-    ).toEqual({
-      actor: "Arturo",
-      label: "Everything deleted",
-      body: "Arturo is now empty, as though you had just installed it.",
     });
   });
 

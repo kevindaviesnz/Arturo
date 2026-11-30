@@ -69,6 +69,9 @@ deployment, and the product should not be represented as such.
    `APPROVAL_SIGNING_SECRET` (or `APPROVAL_SIGNING_SECRET_FILE` outside the data
    directory). An attacker who can write the location of that secret can still re-sign
    approvals and off-terminal events.
+   A reset rotates the local auto-provisioned key, but an external
+   `APPROVAL_SIGNING_SECRET_FILE` survives. Anyone who holds that file can still re-check,
+   and forge, old signatures. The reset brief does not close item 1.
 2. **Policy-rule integrity still shares local-key and migration caveats.** Governance
    rules are now HMAC-signed, including their evaluation order. That closes the previous
    "edit the SQLite row from deny to allow" gap for an attacker who can alter only the
@@ -100,6 +103,10 @@ deployment, and the product should not be represented as such.
    one-time code and a usable device check is in place. Naming stand-ins, starting
    enrolment, confirming a credential, and switching the path on stay at the terminal.
    HMACs attest runtime records, not legal signatures or proof against a compromised host.
+   Owner verification for `/reset` depends on sign-in. If sign-in is off, or Arturo cannot
+   tell that the person is the owner, `/reset` is refused. The reset record says whether the
+   owner was verified. A signed-in owner role does not by itself prove who is at the
+   keyboard; it is stronger than the trusted-host default.
 
 5. **Loopback network surface.** Agent-supplied capability URLs may still reach
    `http://localhost` services. The off-terminal sign-off listener binds only `127.0.0.1`
@@ -112,6 +119,11 @@ deployment, and the product should not be represented as such.
 
 6. **Multi-tenant isolation, tamper-proof audit, backup/retention/recovery.** Not provided.
    "Persistent records" are durable, not compliance-grade tamper-evident audit.
+   The `/reset` copy and the reset record are durable but not tamper-proof. A wipe by the
+   owner, with the copy declined (and the "keep signed records" setting off, and no legal
+   hold), destroys signed history, and that is the business's responsibility. Backup,
+   retention and recovery are still not provided as a product, and still sit in the
+   direction of travel below as a prerequisite for any public or hosted offering.
 7. **Bot mode can satisfy the human-approval gate.** `npm run ui bot -- --approve`
    registers an automated operator (`cli/src/bot/botOperator.ts`) as a `guardian` Human
    and signs governed work under it. The approval chain then proves that *a script*
@@ -135,6 +147,10 @@ deployment, and the product should not be represented as such.
    script recorded under a real person's name — while telling the operator nothing had
    been approved. If either the refusal or the `--as` attribution is ever made conditional
    on anything else, that failure returns.
+
+   No model and no scripted plan confirms a wipe. `/reset` stays in the bot's
+   `AUTO_DENIED` list, and its confirmation needs the owner's password and the typed
+   business name, which no plan supplies.
 8. **Procedure and policy integrity share the local-key caveat.** Procedure and policy
    signatures use the same runtime signing key as approvals, so item 1 applies: an attacker
    who can read a local co-located key can forge a Procedure or policy just as they can

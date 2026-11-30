@@ -1,6 +1,4 @@
 # Scenario 026 — Hospital patient flow: three Functions, delegation chain, governance, human decision
-/reset
-yes
 /enterprise
 Riverside Hospital Flow
 Move patients through care safely, with clinicians accountable for every clinical decision.

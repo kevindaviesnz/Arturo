@@ -1,7 +1,5 @@
 # Scenario 029 — Standards document versioning: reject v1, register v2, approve the exact new version
 # Driven by menus: every file step is chosen from a list rather than typed as switches.
-/reset
-yes
 /clear
 /enterprise
 Standards Office

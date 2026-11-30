@@ -16,9 +16,13 @@ import {
   clearNextReview,
   clearPendingResetConfirmation,
   handleUiCommand,
+  handleUiResetConfirmation,
   startEnterpriseMenu,
   startTaskMenu,
 } from "./uiCommandHandlers";
+
+import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
+import { loadRuntimeSetting, saveRuntimeSetting } from "../storage/settingsRepository";
 
 import {
   clearAddHumanWorkerFlow,
@@ -199,18 +203,40 @@ describe("routing one submitted line", () => {
     expect(stray.route).toBe("command");
   });
 
-  it("lets a reset confirmation claim a yes when no guided flow is open", async () => {
-    createAndSaveEnterprise({ name: "Solo Co", mission: "Solo." });
+  // With no business yet there is no owner to sign in, so /reset goes
+  // straight to its typed confirmation ("wipe everything"). A runtime setting
+  // stands in for the records: the wipe clears it, so it shows whether a
+  // wipe ran.
+  const markRecords = () => saveRuntimeSetting("router-test-marker", "kept");
+  const recordsKept = () => loadRuntimeSetting("router-test-marker") === "kept";
+
+  it("lets a reset confirmation claim its typed phrase, and never a bare yes", async () => {
+    markRecords();
     await handleUiCommand("/reset", []);
 
-    const confirmed = await routeUiLine("yes");
+    const yes = await routeUiLine("yes");
+    expect(yes.route).toBe("confirmation");
+    expect(yes.entries[0].body).toContain("nothing was deleted");
+    expect(recordsKept()).toBe(true);
+
+    const confirmed = await routeUiLine("wipe everything");
     expect(confirmed.route).toBe("confirmation");
-    expect(confirmed.entries[0].label).toBe("Everything deleted");
-    expect(listEnterprises()).toHaveLength(0);
+    expect(confirmed.entries[0].label).toBe("Records deleted");
+    expect(recordsKept()).toBe(false);
+  });
+
+  it("refuses /reset outright when a business has no signed-in owner, showing no records", async () => {
+    createAndSaveEnterprise({ name: "Solo Co", mission: "Solo." });
+    const refused = await handleUiCommand("/reset", []);
+    expect(refused[0].body).toContain("Only the owner can wipe Arturo. Nothing was deleted.");
+    expect(refused[0].body).not.toContain("You'll lose");
+    const later = await routeUiLine("Solo Co");
+    expect(later.route).not.toBe("confirmation");
+    expect(listEnterprises()).toHaveLength(1);
   });
 
   it("lets an open guided flow outrank a pending reset confirmation", async () => {
-    createAndSaveEnterprise({ name: "Solo Co", mission: "Solo." });
+    markRecords();
     await handleUiCommand("/reset", []);
     // The operator ignores the confirmation and starts adding a person; their
     // next reply belongs to the question actually on screen.
@@ -219,8 +245,43 @@ describe("routing one submitted line", () => {
     const claimed = await routeUiLine("Dana Blue");
     expect(claimed.route).toBe("guided-flow");
     expect(claimed.entries[0].label).toBe("Responsibilities:");
-    // The stale confirmation did not fire: the business is still there.
-    expect(listEnterprises()).toHaveLength(1);
+    // The stale confirmation did not fire.
+    expect(recordsKept()).toBe(true);
+  });
+
+  it("clears a pending reset when another command is typed, so the phrase later wipes nothing", async () => {
+    markRecords();
+    await handleUiCommand("/reset", []);
+    const moved = await routeUiLine("/overview");
+    expect(moved.entries[0].body).toContain("Nothing was deleted");
+
+    const later = await routeUiLine("wipe everything");
+    expect(later.route).not.toBe("confirmation");
+    expect(recordsKept()).toBe(true);
+  });
+
+  it("ends a pending reset after a second wrong reply, so the phrase later wipes nothing", async () => {
+    markRecords();
+    await handleUiCommand("/reset", []);
+
+    const first = await routeUiLine("maybe");
+    expect(first.entries[0].body).toContain("nothing was deleted");
+    const second = await routeUiLine("maybe");
+    expect(second.entries[0].body).toBe("Nothing deleted.");
+    const later = await routeUiLine("wipe everything");
+    expect(later.route).not.toBe("confirmation");
+    expect(recordsKept()).toBe(true);
+  });
+
+  it("lets a pending reset expire after the fixed time, deleting nothing", async () => {
+    markRecords();
+    await handleUiCommand("/reset", []);
+
+    const late = await handleUiResetConfirmation("wipe everything", Date.now() + RESET_CONFIRMATION_MINUTES * 60_000 + 1);
+    expect(late?.[0].label).toBe("Reset expired");
+    expect(recordsKept()).toBe(true);
+    expect(await handleUiResetConfirmation("wipe everything")).toBeUndefined();
+    expect(recordsKept()).toBe(true);
   });
 
   it("falls back to the unhandled-input reply when nothing claims the line", async () => {

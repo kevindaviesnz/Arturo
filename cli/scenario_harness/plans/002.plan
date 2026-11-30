@@ -1,6 +1,4 @@
 # Scenario 002 — Retail feature assessment (canonical working flow)
-/reset
-yes
 /enterprise
 Northstar Outfitters
 Recommend the right outdoor gear using evidence, not guesswork, with a person accountable for every launch decision.

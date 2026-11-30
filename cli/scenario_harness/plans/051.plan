@@ -1,6 +1,4 @@
 # Scenario 051 — Architecture practice artefact round trip: three Humans, exact-version review, a document out and back
-/reset
-yes
 /enterprise
 Harbourstone Architects
 Turn client instructions into reviewed specification versions with a named person accountable for every decision.

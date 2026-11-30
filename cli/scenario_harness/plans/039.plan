@@ -1,6 +1,4 @@
 # Scenario 039 — Port logistics: operational Health from real outcomes, and Unknown where there is none
-/reset
-yes
 /enterprise
 Portside Logistics
 Move cargo on time with evidence-led planning and accountable human decisions.

@@ -1,6 +1,4 @@
 # Scenario 023 — Document review with an exact-version Artefact
-/reset
-yes
 /enterprise
 Civic Trust
 Handle personal information carefully, with a person accountable for every published notice.

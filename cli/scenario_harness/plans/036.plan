@@ -1,6 +1,4 @@
 # Scenario 036 — Retail supply chain: schedule, delegation, human decision
-/reset
-yes
 /enterprise
 Kea Retail Supply
 Keep shelves stocked with evidence-led planning and accountable human decisions on every order.

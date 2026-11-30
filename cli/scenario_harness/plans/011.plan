@@ -1,6 +1,4 @@
 # Scenario 011 — Synthesis strategy review loop (reliable reject -> revise -> approve + human sign-off)
-/reset
-yes
 /enterprise
 Asteria Therapeutics
 Explore research strategy with scientific caution and accountable human oversight.

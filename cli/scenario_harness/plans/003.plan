@@ -1,6 +1,4 @@
 # Scenario 003 — Legal contract review (governance + approve)
-/reset
-yes
 /enterprise
 Harbour Legal
 Provide careful, independent and client-centred legal services.

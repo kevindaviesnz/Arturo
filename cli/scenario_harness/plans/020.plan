@@ -1,6 +1,4 @@
 # Scenario 020 — Clinical trial protocol framing: two Functions, delegation, governance, human sign-off
-/reset
-yes
 /enterprise
 Aurora Clinical
 Design trials ethically, with independent human oversight of every protocol decision.

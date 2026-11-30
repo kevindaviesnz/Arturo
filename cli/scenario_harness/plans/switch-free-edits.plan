@@ -1,6 +1,4 @@
 # Switch-free edit flows.
-/reset
-yes
 @timeout 60
 /enterprise
 Wexley Legal

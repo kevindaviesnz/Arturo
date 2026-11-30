@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { finishInterruptedReset } from "./reset/resetWipe";
 
 import {
   bootRepl,
@@ -201,6 +202,9 @@ kernel.onEvent((event) => {
 });
 
 async function main(): Promise<void> {
+  // A wipe that stopped part-way is finished before anything reads the records.
+  const finishedReset = finishInterruptedReset();
+  if (finishedReset) console.log(finishedReset);
   initializeDefaultWorkers();
   startEventScheduleRuntime();
 

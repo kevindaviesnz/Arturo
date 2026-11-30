@@ -858,6 +858,11 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS keep_signed_records (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");

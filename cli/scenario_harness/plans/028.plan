@@ -1,6 +1,4 @@
 # Scenario 028 — Editorial pipeline: event rule chains one completed Task to the next
-/reset
-yes
 /enterprise
 Lumen Press
 Publish carefully checked work, with an editor accountable for what runs.

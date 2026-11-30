@@ -12,6 +12,18 @@ export function loadResultSignOff(jobId: string): ResultSignOff | undefined {
 }
 
 /**
+ * Every stored sign-off, oldest first (the /reset warning, copy and record).
+ *
+ * SIDE EFFECT: Reads the runtime SQLite database.
+ */
+export function loadAllResultSignOffs(): ResultSignOff[] {
+  const rows = runtimeDb
+    .prepare("SELECT record_json AS recordJson FROM result_sign_offs ORDER BY rowid")
+    .all() as Array<{ recordJson: string }>;
+  return rows.map((row) => JSON.parse(row.recordJson) as ResultSignOff);
+}
+
+/**
  * SIDE EFFECT: Inserts or replaces one row in the runtime SQLite database.
  */
 export function saveResultSignOff(signOff: ResultSignOff): void {

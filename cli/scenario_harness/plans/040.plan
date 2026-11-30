@@ -1,6 +1,4 @@
 # Scenario 040 — Cost estimation from a supplied Artefact; missing prices listed, not invented
-/reset
-yes
 /enterprise
 Maker Studio
 Estimate honestly from supplied data, with a person accountable for every quote.

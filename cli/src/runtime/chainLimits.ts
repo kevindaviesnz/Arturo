@@ -78,3 +78,18 @@ export function resolveOffTerminalLinkLifeMs(requestedMs?: number): number {
   }
   return Math.min(Math.floor(requestedMs), OFF_TERMINAL_LINK_LIFE_MS);
 }
+
+/**
+ * How long a pending /reset question stays open (reset brief final, story 1).
+ * After this it is cleared, and the person types /reset again.
+ */
+export const RESET_CONFIRMATION_MINUTES = 5;
+
+/** Wrong business names in a row before the /reset question ends (story 6). */
+export const RESET_NAME_MISSES = 2;
+
+/**
+ * The wait before switching "keep signed records" off, or lifting a legal
+ * hold, takes effect: the agreed loosening pattern (reset brief final, story 5).
+ */
+export const KEEP_SIGNED_RECORDS_LOOSENING_HOURS = 12;

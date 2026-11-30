@@ -92,9 +92,8 @@ import {
   type AskWorkflowResult,
 } from "../repl/askWorkflow";
 
-import {
-  resetApplicationState,
-} from "../repl/resetCommands";
+import { runKeepSignedRecordsCommand } from "../reset/keepSignedRecordsCommand";
+import { answerResetFlow, clearResetFlow, isResetFlowOpen, startResetFlow } from "./uiResetFlow";
 
 import {
   getJob,
@@ -1979,74 +1978,17 @@ export function handleUiAddHumanWorker(
 }
 
 /**
- * Purpose: Creates a successful runtime reset entry.
- *
- * Params:
- * - None.
- *
- * Returns:
- * - Work stream entry describing the reset.
- *
- * PURE: No side effects.
+ * /reset lives in uiResetFlow.ts: the owner sign-in, the warning, the copy,
+ * the typed business name, the reset record and the wipe (reset brief final).
+ * These names stay so the router, the bot and the tests keep one entry point.
  */
-export function createResetSuccessEntry(): WorkStreamEntry {
-  return {
-    actor: "Arturo",
-    label: "Everything deleted",
-    body: "Arturo is now empty, as though you had just installed it.",
-  };
-}
-
-/**
- * Purpose: Handles the terminal UI /reset command.
- *
- * Params:
- * - None.
- *
- * Returns:
- * - Work stream entries describing the reset result.
- *
- * SIDE EFFECT:
- * - Resets Arturo application/runtime state.
- */
-/** Set when /reset has warned and is waiting for the operator to confirm. */
-let pendingResetConfirmation = false;
-
 export function clearPendingResetConfirmation(): void {
-  pendingResetConfirmation = false;
+  clearResetFlow();
 }
 
-/**
- * Formats the warning shown before a reset, listing what would be destroyed.
- *
- * Naming the actual counts is the point: "this deletes everything" is easy to
- * skim past, while "5 Functions, 6 Workers, 12 Tasks" is not.
- *
- * PURE: No side effects.
- */
-export function formatResetWarning(
-  snapshot: {
-    readonly businessFunctions: number;
-    readonly workers: number;
-    readonly jobs: number;
-    readonly humanTasks: number;
-    readonly waitingApprovals: number;
-  }
-): string {
-  return [
-    "This permanently deletes everything in this Arturo installation:",
-    "",
-    `  Functions         ${snapshot.businessFunctions}`,
-    `  Workers           ${snapshot.workers}`,
-    `  Tasks             ${snapshot.jobs}`,
-    `  Human Tasks       ${snapshot.humanTasks}`,
-    `  Approvals waiting ${snapshot.waitingApprovals}`,
-    "",
-    "Enterprises, Governance policies, Events, Schedules, Memory, Artefacts,",
-    "chat history, and the Timeline all go with them. There is no undo.",
-    "",
-    'Reply "yes" to delete everything, or "no" to keep it.',
-  ].join("\n");
+/** Whether a /reset question is open and still in time. SIDE EFFECT: Reads the clock. */
+export function isResetConfirmationPending(now = Date.now()): boolean {
+  return isResetFlowOpen(now);
 }
 
 /**
@@ -2096,76 +2038,26 @@ export function handleUiTaskRetryCommand(
 }
 
 /**
- * Handles /reset, warning before destroying state.
+ * Handles /reset: starts the owner sign-in. Deletes nothing on its own.
  *
- * A destructive, irreversible command fired on first press with no
- * confirmation. That is survivable on an empty installation and not survivable
- * on a month of work.
- *
- * SIDE EFFECT:
- * - Reads runtime counts.
- * - Arms a pending confirmation; does not delete anything on its own.
+ * SIDE EFFECT: Opens the first /reset question.
  */
 export function handleUiResetCommand(): readonly WorkStreamEntry[] {
-  const snapshot =
-    readUiRuntimeSnapshot();
-
-  pendingResetConfirmation = true;
-
-  return [
-    {
-      actor: "Arturo",
-      label: "Reset requested",
-      body: formatResetWarning(
-        snapshot
-      ),
-    },
-  ];
+  return startResetFlow();
 }
 
 /**
- * Applies a reply to a pending reset, or returns undefined when none is armed.
+ * Applies a reply to an open /reset question, or returns undefined when none
+ * is open.
  *
- * SIDE EFFECT: Deletes application state when the reply confirms.
+ * SIDE EFFECT: May save a copy and wipe, after the owner check, the warning
+ * and the typed business name.
  */
-export function handleUiResetConfirmation(
-  reply: string
-): readonly WorkStreamEntry[] | undefined {
-  if (!pendingResetConfirmation) {
-    return undefined;
-  }
-
-  const normalized =
-    reply.trim().toLowerCase();
-
-  if (normalized === "yes" || normalized === "y") {
-    pendingResetConfirmation = false;
-    resetApplicationState();
-
-    return [
-      createResetSuccessEntry(),
-    ];
-  }
-
-  if (normalized === "no" || normalized === "n") {
-    pendingResetConfirmation = false;
-
-    return [
-      {
-        actor: "Arturo",
-        label: "Reset cancelled",
-        body: "Nothing was deleted.",
-      },
-    ];
-  }
-
-  return [
-    {
-      actor: "Arturo",
-      label: "Confirmation required",
-      body: 'Reply "yes" to delete everything, or "no" to keep it.',
-    },
-  ];
+export async function handleUiResetConfirmation(
+  reply: string,
+  now = Date.now()
+): Promise<readonly WorkStreamEntry[] | undefined> {
+  return answerResetFlow(reply, now);
 }
 
 /**
@@ -10565,6 +10457,10 @@ if (command === "/workers") {
 
   if (command === "/reset") {
     return handleUiResetCommand();
+  }
+
+  if (command === "/keep-signed-records") {
+    return runKeepSignedRecordsCommand(args);
   }
 
   if (command === "/help") {

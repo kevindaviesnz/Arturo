@@ -13,7 +13,6 @@ import {
 } from "vitest";
 
 import {
-  createResetSuccessEntry,
 } from "./uiCommandHandlers";
 
 describe(
@@ -48,19 +47,6 @@ describe(
       }
     );
 
-      it(
-    "creates reset success entry",
-    () => {
-      expect(
-        createResetSuccessEntry()
-      ).toEqual({
-        actor: "Arturo",
-        label: "Everything deleted",
-        body: "Arturo is now empty, as though you had just installed it.",
-      });
-    }
-      );
-    
     it(
       "formats error console values",
       () => {

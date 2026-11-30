@@ -1,6 +1,4 @@
 # Scenario 031 — Agricultural advisory: schedule, scoped Memory, governance, human sign-off
-/reset
-yes
 /enterprise
 Farmwise Advisory
 Give farmers sound, evidence-aware guidance that a qualified adviser always signs off.

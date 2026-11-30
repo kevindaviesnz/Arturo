@@ -1,6 +1,4 @@
 # Scenario 018 — Financial compliance monitoring: governance + schedule + scoped Memory
-/reset
-yes
 /enterprise
 Kowhai Financial
 Meet compliance obligations with evidence, scheduled review, and accountable sign-off.

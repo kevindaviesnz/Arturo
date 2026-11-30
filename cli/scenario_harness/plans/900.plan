@@ -1,8 +1,6 @@
 # Scenario 900 — verification only: the two fixes made from the transcripts
 # 1. "--every weekly" asks which day instead of refusing the line
 # 2. a Function name that matches nothing offers the ones that do
-/reset
-yes
 /enterprise
 Greenline Waste
 Collect efficiently with accountable human decisions on every route change.
