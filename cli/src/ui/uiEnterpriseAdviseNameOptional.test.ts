@@ -20,6 +20,7 @@ vi.mock("../core/interactivity", async (importOriginal) => {
 
 vi.mock("../llm/llmClient", () => ({
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
   generateWithConfiguredLlm: vi.fn(async () => ({
     response: "Hi, tell me about your business.",
   })),

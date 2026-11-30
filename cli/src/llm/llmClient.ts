@@ -131,6 +131,24 @@ export function resolveConfiguredProvider(): { readonly provider: string; readon
 }
 
 /**
+ * The model the next generateWithConfiguredLlm call uses, by the same order:
+ * a paid model picked in /model, then the local-first model, then the model
+ * the caller asked for. Recorded with every send so a sign-off can tell
+ * which model wrote a result (worker sign-off final, point 5).
+ *
+ * SIDE EFFECT: Reads the selected model and the routing status.
+ */
+export function resolveConfiguredModel(requested: string): string {
+  const selected = getSelectedModel();
+  if (selected?.provider === "gemini" || selected?.provider === "anthropic" || selected?.provider === "openai") {
+    return selected.model;
+  }
+  const routing = getModelRoutingStatus();
+  if (routing.mode === "local-first") return routing.localModel;
+  return requested;
+}
+
+/**
  * Performs one explicitly justified paid escalation after local work failed a
  * deterministic gate. The session budget is reserved before network I/O.
  */

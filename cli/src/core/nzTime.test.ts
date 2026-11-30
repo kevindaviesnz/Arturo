@@ -23,3 +23,11 @@ describe("NZ time for people to read", () => {
     expect(formatNzDay(undefined)).toBe("");
   });
 });
+
+describe("formatNzTimeThenDay (worker sign-off final, Mia's loosening line)", () => {
+  it('reads "9:26 pm NZDT on 27 Nov"', async () => {
+    const { formatNzTimeThenDay } = await import("./nzTime");
+    expect(formatNzTimeThenDay(Date.parse("2026-11-27T08:26:00Z"))).toBe("9:26 pm NZDT on 27 Nov");
+    expect(formatNzTimeThenDay(undefined)).toBe("");
+  });
+});

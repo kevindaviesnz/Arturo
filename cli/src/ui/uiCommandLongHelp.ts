@@ -411,6 +411,19 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
       "No model or scripted plan can confirm it.",
     ],
   },
+  "/sign-off-rule": {
+    whenToUse: ["To say who may sign off a business function's work.", "To let one AI worker accept a business function's results, or stop it."],
+    workflow: [
+      "status shows each business function's rule and any grants or waiting changes.",
+      "person makes a person sign off, at once, and drops any waiting change.",
+      "allow-ai and grant need the owner, a typed reason and an accepted email notice, and take effect after a 12-hour wait.",
+      "cancel stops a waiting change; remove-grant takes a grant away at once. Name, with --as, someone who can sign off.",
+      "terminal-only marks a business function or a work type \"sign off at the terminal only\", at once: no sign-off link is sent for that work, the sign-off page refuses it, and no AI worker can accept it. remove-terminal-only needs the owner signed in and a typed reason.",
+    ],
+    verification: ["Run /sign-off-rule status after any change."],
+    failures: ["A bare yes is not a reason.", "If the notice cannot be sent, nothing is changed.", "A rule or grant that does not verify counts as only a person."],
+    boundaries: ["An AI worker's acceptance is model judgement, not human assurance. Only a person's sign-off releases work outside Arturo.", "A locked or people-only business function, or work marked \"sign off at the terminal only\", always needs a person.", "A mark that does not verify counts as on."],
+  },
   "/keep-signed-records": {
     whenToUse: ["To stop /reset from destroying signed records without a checked copy.", "To record a legal hold, so /reset refuses altogether."],
     workflow: [

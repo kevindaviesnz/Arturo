@@ -99,6 +99,7 @@ const BRAVE: WebSearchConfiguration = {
 vi.mock("../llm/llmClient", () => ({
   generateWithConfiguredLlm: vi.fn(),
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
 }));
 
 beforeEach(() => {

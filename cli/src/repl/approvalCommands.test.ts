@@ -41,6 +41,7 @@ describe("resolveApprovalCommandIdentity", () => {
 
     expect(resolveApprovalCommandIdentity(["job-1"])).toEqual({
       workerName: "Kevin",
+      registryName: "Kevin",
       remainingArgs: ["job-1"],
     });
   });
@@ -57,6 +58,7 @@ describe("resolveApprovalCommandIdentity", () => {
       resolveApprovalCommandIdentity(["job-1", "--as", "Morgan"])
     ).toEqual({
       workerName: "Morgan",
+      registryName: "Morgan",
       remainingArgs: ["job-1"],
     });
   });
@@ -224,5 +226,36 @@ describe("describeApprovalTarget", () => {
 
   it("describes a bare Task with no requested approver", () => {
     expect(describeApprovalTarget(["task-1"])).toBe("Task task-1");
+  });
+});
+
+describe("decideApproval and the separate go-ahead right (worker sign-off final, story 2)", () => {
+  it("refuses a go-ahead from a person the owner has taken the go-ahead right from, and records nothing", async () => {
+    const { setUpBusiness } = await import("../clients/clientCommands");
+    const { clearEnterprises, listEnterprises } = await import("../enterprise/enterpriseStore");
+    const { clearSignIn, setGoAheadRight, maySignOff } = await import("../identity/companySignIn");
+    const { ensureTestSigner } = await import("../testing/cliTestSetup");
+    const { decideApproval } = await import("./approvalCommands");
+    const { getJob } = await import("../runtime/jobQueue");
+    clearSignIn(); clearWorkers(); clearJobs(); clearEnterprises(); clearApprovalChains();
+    try {
+      expect(setUpBusiness(["Harbour Legal", "--owner", "Amy Wise", "--about", "A law practice"]).created).toBe(true);
+      const enterpriseId = listEnterprises()[0]!.id;
+      ensureTestSigner({ enterpriseId, name: "Dana Editor" });
+      const taken = setGoAheadRight({ enterpriseId, person: "Dana Editor", canGiveGoAheads: false, actor: undefined });
+      if ("refused" in taken) throw new Error(taken.refused);
+      const job = enqueueJob("Send the advice.");
+      replaceJob({ ...job, enterpriseId, status: "awaiting_approval" });
+      storeApprovalChain(createApprovalChain(job.id, 1));
+
+      const outcome = decideApproval([job.id, "--as", "Dana Editor"]);
+      expect(outcome.recorded).toBe(false);
+      expect(outcome.released).toBe(false);
+      expect(outcome.message).toContain("Dana Editor may not give go-aheads here, so nothing was recorded.");
+      expect(getJob(job.id)?.status).toBe("awaiting_approval");
+      expect(maySignOff(enterpriseId, "Dana Editor")).toBe(true);
+    } finally {
+      clearSignIn(); clearWorkers(); clearJobs(); clearEnterprises(); clearApprovalChains();
+    }
   });
 });

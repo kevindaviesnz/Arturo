@@ -33,7 +33,7 @@ import { loadEmailAcceptanceRows } from "../storage/emailAcceptanceRepository";
 import { loadKeepSignedRecordsRows } from "../storage/keepSignedRecordsRepository";
 import { loadOffTerminalLinkRows } from "../storage/offTerminalLinkRepository";
 import { loadPasskeyRows } from "../storage/passkeyRepository";
-import { loadAllResultSignOffs } from "../storage/resultSignOffRepository";
+import { countSignOffsByKind, formatSignOffActLine, loadAllSignOffRecords, formatSignOffCounts, NO_PERSON_SIGNED, signOffSignerKind } from "../runtime/resultSignOff";
 import { loadAuthorityChanges } from "../storage/signInRepository";
 import type { ResetInventory } from "./resetInventory";
 import { refuseOutsideDirectory, resetStamp, type ResetPaths } from "./resetPaths";
@@ -50,6 +50,8 @@ export type SavedCopy = {
   readonly folder: string;
   readonly manifestSha256: string;
   readonly signOffs: number;
+  /** Acceptances by AI workers, counted apart from a person's sign-offs. */
+  readonly aiAcceptances?: number;
   readonly goAheads: number;
   readonly events: number;
   readonly signingKeyExported: boolean;
@@ -75,14 +77,25 @@ function signedRecordsText(): string {
     COPY_CAUTION,
     "",
   ];
-  const signOffs = loadAllResultSignOffs();
-  lines.push(`SIGN-OFFS (${signOffs.length})`, "");
+  const all = loadAllSignOffRecords();
+  const counts = countSignOffsByKind(all);
+  // A person's sign-off and an AI worker's acceptance are kept apart, here
+  // and in the counts (worker sign-off final, point 7).
+  lines.push(formatSignOffCounts(counts), "");
+  const byPerson = all.filter((one) => signOffSignerKind(one) === "person");
+  const byAi = all.filter((one) => signOffSignerKind(one) !== "person");
+  for (const [heading, signOffs] of [[`SIGN-OFFS BY A PERSON (${byPerson.length})`, byPerson], [`ACCEPTED BY AI WORKERS (${byAi.length})`, byAi]] as const) {
+  lines.push(heading, "");
   for (const one of signOffs) {
     const job = getJob(one.jobId);
     const business = job?.enterpriseId ? getEnterprise(job.enterpriseId)?.name : undefined;
+    const person = signOffSignerKind(one) === "person";
     lines.push(
       `Task ${one.jobId}${business ? `, ${business}` : ""}`,
-      `Signed off by ${one.worker}${one.userId ? ` (account ${one.userId})` : ""} at ${formatNzTime(one.timestamp)}.`,
+      `${formatSignOffActLine(one)}${one.userId ? ` (account ${one.userId})` : ""} at ${formatNzTime(one.timestamp)}.`,
+      ...(person ? [] : [NO_PERSON_SIGNED]),
+      ...(one.model || one.provider ? [`Model: ${one.model ?? "not recorded"}; provider: ${one.provider ?? "not recorded"}.`] : []),
+      ...(one.bundleSha256 ? [`Sign-off bundle SHA-256: ${one.bundleSha256}`] : []),
       ...(one.work ? [`Terms: work ${one.work.workId}, type ${one.work.matterType ?? "none"}${one.work.typeChangedAt ? `, type last changed ${formatNzTime(one.work.typeChangedAt)}` : ""}.`] : []),
       `What was asked: ${job?.task ?? "(the task text is no longer held)"}`,
       `Text signed (SHA-256 ${one.resultSha256}):`,
@@ -93,6 +106,7 @@ function signedRecordsText(): string {
       lines.push(`Read alongside, ${source.role === "check" ? "a check" : "a source it was built on"}: task ${source.taskId} (SHA-256 ${source.sha256})`, sourceJob?.output ?? "(text no longer held)");
     }
     lines.push(`Signature: ${one.signature}`, "");
+  }
   }
   const chains = listApprovalChains();
   const decisions = chains.flatMap((chain) => chain.decisions.map((decision) => ({ chain, decision })));
@@ -163,7 +177,7 @@ export function saveResetCopy(input: {
     const files: Record<string, string> = {
       "README.txt": readme(input.at, input.inventory, input.key),
       "signed-records.txt": signedRecordsText(),
-      "sign-offs.json": json(loadAllResultSignOffs().map((one) => ({ ...one, task: getJob(one.jobId)?.task ?? null, resultText: getJob(one.jobId)?.output ?? null }))),
+      "sign-offs.json": json(loadAllSignOffRecords().map((one) => ({ ...one, signedAs: formatSignOffActLine(one), ...(signOffSignerKind(one) === "person" ? {} : { note: NO_PERSON_SIGNED }), task: getJob(one.jobId)?.task ?? null, resultText: getJob(one.jobId)?.output ?? null }))),
       "go-aheads.json": json(listApprovalChains()),
       "email-acceptances.json": json(parseRows(loadEmailAcceptanceRows())),
       "events.json": json(listRuntimeEventStore()),
@@ -175,6 +189,7 @@ export function saveResetCopy(input: {
     };
     return writeAndCheck(folder, files, {
       signOffs: input.inventory.signOffs,
+      aiAcceptances: input.inventory.aiAcceptances,
       goAheads: input.inventory.goAheads,
       events: input.inventory.events,
       signingKeyExported: false,

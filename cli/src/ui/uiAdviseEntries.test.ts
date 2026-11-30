@@ -9,6 +9,7 @@ import {
 // The conversation asks the model for each next turn; stub it deterministically.
 vi.mock("../llm/llmClient", () => ({
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
   generateWithConfiguredLlm: vi.fn(),
 }));
 

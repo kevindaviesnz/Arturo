@@ -7,6 +7,7 @@
  */
 
 import { formatNzTime } from "../core/nzTime";
+import { isTerminalOnly } from "../business/terminalOnlyMark";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { listPeople, maySignOff } from "../identity/companySignIn";
 import type { Job } from "../runtime/jobQueue";
@@ -82,6 +83,10 @@ export function eligibleSignOffRecipients(job: Job, now = Date.now()): string[] 
   if (!job.enterpriseId) {
     return [];
   }
+  // Marked "sign off at the terminal only": no link; it waits for the terminal.
+  if (isTerminalOnly(job)) {
+    return [];
+  }
   const designated = designatedApproversForFunction(job.businessFunctionId);
   const candidates =
     designated.length > 0
@@ -120,7 +125,7 @@ async function sendOne(
   now: number,
   env: NodeJS.ProcessEnv
 ): Promise<{ readonly sent: true; readonly issued: IssuedOffTerminalLink } | { readonly skipped: string }> {
-  if (!job.enterpriseId || job.output === undefined) {
+  if (!job.enterpriseId || job.output === undefined || isTerminalOnly(job)) {
     return { skipped: person };
   }
   const email = getVerifiedEmail(job.enterpriseId, person);

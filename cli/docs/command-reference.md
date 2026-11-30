@@ -108,6 +108,7 @@ the eventual result is correct, safe, or externally verified.
 | `/clear` | Clear the terminal display without deleting Arturo records. |
 | `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
+| `/sign-off-rule` | Say who may sign off a business function's work: only a person, or a person or an AI worker the owner has given a grant. |
 | `/help` | Show the command overview or detailed help for one command. |
 | `/exit` | Stop the native terminal interface. |
 

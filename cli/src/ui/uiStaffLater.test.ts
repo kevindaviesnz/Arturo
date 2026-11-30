@@ -4,7 +4,7 @@ import { setUpBusiness } from "../clients/clientCommands";
 import { clearBusinessFunctionDefinitions, listBusinessFunctionDefinitions } from "../business/businessFunctionDefinitionStore";
 import { setFunctionMark, clearFunctionMarks } from "../business/functionMark";
 import { clearEnterprises, listEnterprises } from "../enterprise/enterpriseStore";
-import { clearSignIn } from "../identity/companySignIn";
+import { clearSignIn, mayGiveGoAhead, maySignOff } from "../identity/companySignIn";
 import { clearWorkers, listWorkers } from "../control/workers";
 import { clearStaffingAssignments } from "../staffing/staffingStore";
 import { runtimeDb } from "../storage/runtimeDatabase";
@@ -64,7 +64,19 @@ describe("later staff menu", () => {
 
     const shown = await replyToLaterStaff("1");
     expect(flat(shown)).toContain("Amy Wise");
-    expect(flat(shown)).toContain("sign off work and give go-aheads");
+    expect(flat(shown)).toMatch(/Signs off: Yes\s+·\s+Gives go-aheads: Yes/);
+  });
+
+  it("changes a person's go-ahead right separately from their sign-off right (worker sign-off final, story 2)", async () => {
+    startLaterStaffMenu({ enterpriseId });
+    await replyToLaterStaff("4");
+    const asked = await replyToLaterStaff("1");
+    expect(flat(asked)).toContain("Amy Wise: Signs off: Yes · Gives go-aheads: Yes.");
+    expect(flat(asked)).toContain("They can sign off work, but not give go-aheads");
+    const changed = await replyToLaterStaff("3");
+    expect(flat(changed)).toContain("Amy Wise can still sign off work, but can no longer give go-aheads.");
+    expect(maySignOff(enterpriseId, "Amy Wise")).toBe(true);
+    expect(mayGiveGoAhead(enterpriseId, "Amy Wise")).toBe(false);
   });
 
   it("refuses an AI worker for a locked or people-only Function and says why", async () => {

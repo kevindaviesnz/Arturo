@@ -35,6 +35,8 @@ export type ResetRecord = {
   readonly businesses: readonly string[];
   readonly destroyed: {
     readonly signOffs: number;
+    /** Results accepted by AI workers, apart from a person's sign-offs. */
+    readonly aiAcceptances: number;
     readonly signOffsOnLockedWork: number;
     readonly goAheads: number;
     readonly emailAcceptances: number;
@@ -78,6 +80,7 @@ export function buildResetRecord(input: {
     businesses: [...inventory.businesses],
     destroyed: {
       signOffs: inventory.signOffs,
+      aiAcceptances: inventory.aiAcceptances,
       signOffsOnLockedWork: inventory.signOffsOnLockedWork,
       goAheads: inventory.goAheads,
       emailAcceptances: inventory.emailAcceptances,
@@ -99,7 +102,7 @@ export function buildResetRecord(input: {
 export function describeResetRecordForEvent(record: ResetRecord, recordPath: string): string {
   return [
     `Arturo was wiped by ${record.ranBy}${record.verifiedOwner ? " (signed in as the owner)" : " (no business yet; no owner to check)"} at ${record.atNz}.`,
-    `Destroyed: ${record.destroyed.signOffs} sign-offs, ${record.destroyed.goAheads} go-aheads, ${record.destroyed.events} Events.`,
+    `Destroyed: ${record.destroyed.signOffs} sign-offs by a person, ${record.destroyed.aiAcceptances ?? 0} acceptances by AI workers, ${record.destroyed.goAheads} go-aheads, ${record.destroyed.events} Events.`,
     record.copy.taken ? `Copy: ${record.copy.folder} (manifest SHA-256 ${record.copy.manifestSha256}).` : "No copy was saved.",
     `Reset record: ${recordPath}.`,
   ].join(" ");

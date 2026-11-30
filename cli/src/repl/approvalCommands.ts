@@ -1,3 +1,4 @@
+import { goAheadWithheld } from "../identity/companySignIn";
 import {
   getJob,
   approveJob,
@@ -224,6 +225,8 @@ export function recordJobArtefactDecision(
 
 export type ApprovalCommandIdentity = {
   workerName: string;
+  /** The resolved Worker's registry name, for keyed checks (own work, grants). */
+  registryName: string;
   remainingArgs: readonly string[];
 };
 
@@ -308,6 +311,7 @@ export function resolveApprovalCommandIdentity(
 
     return {
       workerName: requested.displayName ?? requested.name,
+      registryName: requested.name,
       remainingArgs,
     };
   }
@@ -316,6 +320,7 @@ export function resolveApprovalCommandIdentity(
     const worker = eligibleHumans[0];
     return {
       workerName: worker.displayName ?? worker.name,
+      registryName: worker.name,
       remainingArgs,
     };
   }
@@ -560,6 +565,18 @@ export function decideApproval(
       "Usage: /approve <task-id>"
     );
 
+    return finish();
+  }
+
+  // Go-aheads are a separate right from sign-off (worker sign-off final,
+  // story 2): the owner may take it away on its own.
+  if (goAheadWithheld(getJob(id)?.enterpriseId, identity.registryName)) {
+    say(`${identity.workerName} may not give go-aheads here, so nothing was recorded. Ask someone who gives go-aheads, or the owner.`);
+    broadcastEvent(
+      "job.approval_refused",
+      "warn",
+      `Approval of Task ${id} refused: ${identity.workerName} may not give go-aheads`
+    );
     return finish();
   }
 

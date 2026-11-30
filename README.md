@@ -4,7 +4,7 @@
 
 Arturo helps people organise work done by humans and AI from the terminal.
 
-You give Arturo a company mission, define the ongoing Functions the company needs, staff AI and Human Workers, create bounded Tasks, and enforce deterministic Governance policies and signed Human approvals before consequential work runs. Arturo keeps persistent SQLite records so you can inspect and audit everything that happened.
+You give Arturo a company mission, define the ongoing Functions the company needs, staff AI and Human Workers, create bounded Tasks, and enforce deterministic Governance policies and a person's signed go-ahead before consequential work runs. A person's sign-off of a finished result and an AI worker's acceptance (only where the owner allows one) are recorded separately; neither proves the result is correct, and only a person's sign-off releases work outside Arturo. Arturo keeps persistent SQLite records so you can inspect and audit everything that happened.
 
 New to Arturo? Read [Arturo in plain English](./docs/START_HERE.md) and the [glossary](./docs/GLOSSARY.md).
 

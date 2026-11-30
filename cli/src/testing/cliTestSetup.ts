@@ -129,3 +129,16 @@ export function createTempTextArtefact(input: {
   });
   return { ref: `${artefact.id}@1`, artefactId: artefact.id, filePath };
 }
+
+/**
+ * Registers an AI worker to be the author of a Task in a sign-off test. A
+ * sign-off now needs to know who did the work, by stable Worker ID, and
+ * refuses a Task whose Worker is missing or not registered (worker sign-off
+ * final, Story 3), so a test's Task names a registered author.
+ *
+ * SIDE EFFECT: May register one AI Worker.
+ */
+export function ensureTestAuthor(name = "Drafting AI worker"): string {
+  if (!getWorker(name)) registerAiWorker(name, "assistant", "test-model");
+  return name;
+}

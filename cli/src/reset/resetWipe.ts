@@ -18,10 +18,10 @@
  * SIDE EFFECT: Deletes every record in the registry; writes the record.
  */
 
+import { loadAllSignOffRecords } from "../runtime/resultSignOff";
 import { initializeDefaultWorkers } from "../control/workers";
 import { listApprovalChains } from "../runtime/approvalChainStore";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
-import { loadAllResultSignOffs } from "../storage/resultSignOffRepository";
 import { readResetInventory } from "./resetInventory";
 import type { ResetOperator } from "./resetOwner";
 import { resolveResetPaths, type ResetPaths } from "./resetPaths";
@@ -123,7 +123,7 @@ export const DEMO_RESET_REFUSAL =
  * SIDE EFFECT: May delete every record in the registry.
  */
 export function resetForDemonstration(now = Date.now()): WipeOutcome {
-  const signed = loadAllResultSignOffs().length > 0
+  const signed = loadAllSignOffRecords().length > 0
     || listApprovalChains().some((chain) => chain.decisions.length > 0);
   if (signed) return { wiped: false, refused: DEMO_RESET_REFUSAL };
   return runConfirmedWipe({ operator: { name: "the demonstration seed", verifiedOwner: false }, now });

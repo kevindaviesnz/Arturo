@@ -27,6 +27,7 @@ expect(
   })
 ).toEqual({
   name: "writer",
+  workerId: null,
   displayName: null,
   email: null,
   kind: "ai",

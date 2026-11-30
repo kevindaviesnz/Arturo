@@ -24,7 +24,9 @@ import { clearBusinessFunctionDefinitions } from "../business/businessFunctionDe
 import { clearBusinessFunctions } from "../business/businessFunctionRuntimeStore";
 import { clearFunctionChecks } from "../business/functionChecks";
 import { clearFunctionMarks } from "../business/functionMark";
+import { clearTerminalOnlyMarks } from "../business/terminalOnlyMark";
 import { clearFunctionOrigins } from "../business/functionOrigin";
+import { clearSignOffRules } from "../business/signOffRules";
 import { endWorkerChat } from "../chat/workerChat";
 import { clearClients } from "../clients/clientStore";
 import { clearEvents } from "../control/eventStore";
@@ -78,6 +80,8 @@ import { resolveRuntimeDataDirectory } from "../storage/runtimeStoragePaths";
 import { clearScheduledJobs as clearPersistedScheduledJobs } from "../storage/scheduledJobRepository";
 import { clearAllRuntimeSettings } from "../storage/settingsRepository";
 import { clearAllWorkerChatMessages } from "../storage/workerChatRepository";
+import { clearTaskAuthors } from "../storage/taskAuthorRepository";
+import { clearAiAcceptanceSeen } from "../storage/aiAcceptanceSeenRepository";
 import { clearPracticeSettings } from "../work/practiceSetting";
 import { clearWorkSends } from "../work/workSendLog";
 import { clearWork } from "../work/workStore";
@@ -111,11 +115,12 @@ function deleteFileIfPresent(filePath: string): void {
 
 export const RESET_REGISTRY: readonly ResetEntry[] = [
   // Signed records first: the loss that matters most.
-  db("sign-offs", "sign-offs", ["result_sign_offs"], ["resultSignOffRepository"], clearResultSignOffs),
+  db("sign-offs", "sign-offs", ["result_sign_offs", "result_ai_acceptances"], ["resultSignOffRepository", "resultAiAcceptanceRepository"], clearResultSignOffs),
+  db("sign-off-rules", "who may sign off each business function, and AI workers' grants", ["sign_off_rules", "ai_sign_off_grants"], ["signOffRuleRepository"], clearSignOffRules),
   db("go-aheads", "go-aheads", ["approval_chains"], ["approvalChainRepository"], clearApprovalChains),
   db("email-acceptances", "emailed-acceptance notes", ["email_acceptances"], ["emailAcceptanceRepository"], clearEmailAcceptances),
   db("set-asides", "set-aside results", ["result_set_asides"], ["resultSetAsideRepository"], clearResultSetAsides),
-  db("sign-in", "sign-in, passwords, invites, sign-off rights and the record of who changed them", ["company_sign_in", "sign_in_passwords", "sign_in_invites", "sign_off_grants", "authority_changes"], ["signInRepository"], clearSignIn),
+  db("sign-in", "sign-in, passwords, invites, sign-off and go-ahead rights and the record of who changed them", ["company_sign_in", "sign_in_passwords", "sign_in_invites", "sign_off_grants", "go_ahead_rights", "authority_changes"], ["signInRepository", "goAheadRightRepository"], clearSignIn),
   db("identity", "accounts, sessions and the identity decision record", ["identity_users", "enterprise_user_memberships", "enterprise_worker_memberships", "identity_sessions", "identity_decision_audit"], [], clearIdentityRecords),
   db("keep-signed-records", "the keep-signed-records setting", ["keep_signed_records"], ["keepSignedRecordsRepository"], clearKeepSignedRecords),
   // Businesses, people, AI workers and work.
@@ -127,9 +132,11 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("function-checks", "Function checks", ["function_checks"], ["functionChecksRepository"], clearFunctionChecks),
   db("function-origins", "where each Function came from", ["function_origins"], ["functionOriginRepository"], clearFunctionOrigins),
   db("function-marks", "Function marks (locked, people-only, AI allowed)", ["function_marks"], ["functionMarkRepository"], clearFunctionMarks),
+  db("ai-acceptance-seen", "when this terminal last showed AI workers' acceptances", ["ai_acceptance_seen"], ["aiAcceptanceSeenRepository"], clearAiAcceptanceSeen),
+  db("terminal-only-marks", "\"sign off at the terminal only\" marks on business functions and work types", ["terminal_only_marks"], ["terminalOnlyMarkRepository"], clearTerminalOnlyMarks),
   db("drafts-for", '"drafts for" permissions', ["drafts_for"], ["draftsForRepository"], clearDraftsFor),
   db("hand-backs", "hand-backs", ["hand_backs"], ["handBackRepository"], clearHandBacks),
-  db("tasks", "tasks and their next steps", ["jobs", "next_actions"], ["jobRepository", "nextActionRepository"], () => { clearJobs(); clearNextActions(); }),
+  db("tasks", "tasks, their next steps and who wrote each result", ["jobs", "next_actions", "task_authors"], ["jobRepository", "nextActionRepository", "taskAuthorRepository"], () => { clearJobs(); clearNextActions(); clearTaskAuthors(); }),
   db("human-tasks", "human tasks", ["human_tasks"], ["humanTaskRepository"], clearHumanTasks),
   db("hand-offs", "hand-offs", ["hand_offs", "hand_off_deliveries"], ["handOffRepository"], clearHandOffs),
   db("pass-ons", "pass-on rules", ["pass_on_rules", "pass_on_requests", "pass_on_deliveries", "route_chains"], ["passOnRepository"], clearPassOns),

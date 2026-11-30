@@ -31,6 +31,7 @@ import {
 // mostly *succeeded*.
 vi.mock("../llm/llmClient", () => ({
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
   generateWithConfiguredLlm: () => Promise.reject(new Error("model unavailable")),
   generateWithPaidEscalation: () => Promise.reject(new Error("model unavailable")),
   generateWithModelProfile: () => Promise.reject(new Error("model unavailable")),

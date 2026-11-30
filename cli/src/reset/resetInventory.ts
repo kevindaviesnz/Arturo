@@ -19,14 +19,21 @@ import { listEventSchedules } from "../scheduling/eventScheduleStore";
 import { loadEmailAcceptanceRows } from "../storage/emailAcceptanceRepository";
 import { loadOffTerminalLinkRows } from "../storage/offTerminalLinkRepository";
 import { loadPasskeyRows } from "../storage/passkeyRepository";
-import { loadAllResultSignOffs } from "../storage/resultSignOffRepository";
+import { countSignOffsByKind, loadAllSignOffRecords } from "../runtime/resultSignOff";
 import { loadAuthorityChanges } from "../storage/signInRepository";
 import { getPracticeSetting } from "../work/practiceSetting";
 import { isLockedMatterType } from "../work/workRecord";
 
 export type ResetInventory = {
   readonly businesses: readonly string[];
+  /** A person's sign-offs only (records with no kind are a person's). */
   readonly signOffs: number;
+  /**
+   * Results accepted by an AI worker, counted apart: they never count towards
+   * the person total (worker sign-off final, point 7). A record whose kind
+   * can't be read is counted here too, never as a person's.
+   */
+  readonly aiAcceptances: number;
   readonly signOffsOnLockedWork: number;
   readonly goAheads: number;
   readonly emailAcceptances: number;
@@ -51,12 +58,12 @@ export type ResetInventory = {
 
 /** Whether anything signed exists: the copy is offered only then. PURE. */
 export function hasSignedRecords(inventory: ResetInventory): boolean {
-  return inventory.signOffs + inventory.goAheads + inventory.emailAcceptances > 0;
+  return inventory.signOffs + inventory.aiAcceptances + inventory.goAheads + inventory.emailAcceptances > 0;
 }
 
 /** SIDE EFFECT: Reads the stores. */
 export function readResetInventory(): ResetInventory {
-  const signOffs = loadAllResultSignOffs();
+  const signOffs = loadAllSignOffRecords();
   const chains = listApprovalChains();
   const goAheads = chains.flatMap((chain) => chain.decisions.filter((one) => one.decision === "approved"));
   const events = listRuntimeEventStore();
@@ -90,7 +97,8 @@ export function readResetInventory(): ResetInventory {
 
   return {
     businesses: listEnterprises().map((business) => business.name),
-    signOffs: signOffs.length,
+    signOffs: countSignOffsByKind(signOffs).person,
+    aiAcceptances: countSignOffsByKind(signOffs).ai,
     signOffsOnLockedWork: lockedSignOffs,
     goAheads: goAheads.length,
     emailAcceptances: loadEmailAcceptanceRows().length,

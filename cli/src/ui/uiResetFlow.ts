@@ -95,6 +95,7 @@ export function formatResetWarning(inventory: ResetInventory): string {
     "You'll lose:",
     `- ${plural(inventory.signOffs, "sign-off")} and ${plural(inventory.goAheads, "go-ahead")},`,
     "  with who gave them and when",
+    ...(inventory.aiAcceptances ? [`- ${plural(inventory.aiAcceptances, "result")} accepted by AI workers (no person signed these off)`] : []),
     ...(inventory.signOffsOnLockedWork ? [`  (${plural(inventory.signOffsOnLockedWork, "sign-off")} on locked work)`] : []),
     ...(inventory.emailAcceptances ? [`- ${plural(inventory.emailAcceptances, "emailed-acceptance note")}`] : []),
     `- the full history (${plural(inventory.events, "event")})`,
@@ -255,7 +256,7 @@ export async function answerResetFlow(reply: string, now = Date.now()): Promise<
       const keyOffer = readSigningKeyStanding().source.source === "auto"
         ? `\n\nThe signing key is not in the copy, and the wipe replaces it, so the signatures in the copy can't be re-checked afterwards. To add the old key, type "${EXPORT_KEY_PHRASE}". Anyone who holds that file can check, or forge, these records.`
         : "";
-      return [entry("Copy saved", `Copy saved: ${plural(saved.signOffs, "sign-off")}, ${plural(saved.goAheads, "go-ahead")}, ${plural(saved.events, "event")}.\nFolder: ${saved.folder}\nIt was read back and checked.${keyOffer}\n\n${confirmPrompt(stage)}`)];
+      return [entry("Copy saved", `Copy saved: ${plural(saved.signOffs, "sign-off")}, ${saved.aiAcceptances ? `${plural(saved.aiAcceptances, "acceptance")} by AI workers, ` : ""}${plural(saved.goAheads, "go-ahead")}, ${plural(saved.events, "event")}.\nFolder: ${saved.folder}\nIt was read back and checked.${keyOffer}\n\n${confirmPrompt(stage)}`)];
     }
     if (lower === NO_COPY_PHRASE) {
       const keeping = businessKeepingSignedRecords(now);

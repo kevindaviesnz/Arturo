@@ -68,6 +68,7 @@ import {
   type EnterpriseMembership,
 } from "./organisationIdentity";
 import { revokeOffTerminalLinksForPerson } from "../offterminal/offTerminalLinks";
+import { clearPersistedGoAheadRights, loadGoAheadRight, saveGoAheadRight } from "../storage/goAheadRightRepository";
 
 export type Role = EnterpriseMembership["role"];
 
@@ -82,6 +83,22 @@ export type SignOffGrant = {
   readonly byUserId?: string;
   readonly at: number;
   readonly note?: string;
+  readonly signature: string;
+};
+/**
+ * A person's right to give go-aheads, kept apart from the sign-off right
+ * (worker sign-off final, story 2; section 8 question 1). With no record,
+ * the right follows the sign-off right, as before this split.
+ */
+export type GoAheadRight = {
+  readonly enterpriseId: string;
+  readonly workerName: string;
+  /** The person's stable worker ID when the record was made; a mismatch fails closed. */
+  readonly workerId?: string;
+  readonly granted: boolean;
+  readonly by: string;
+  readonly byUserId?: string;
+  readonly at: number;
   readonly signature: string;
 };
 export type AuthorityChange = {
@@ -313,6 +330,42 @@ export function maySignOff(enterpriseId: string | undefined, workerName: string)
   return membershipOf(enterpriseId, workerName)?.status === "active";
 }
 
+/**
+ * Whether a person may give go-aheads for this business. Never wider than
+ * the sign-off right: only a person who may sign off may give go-aheads,
+ * and the owner can take the go-ahead right away on its own. A record that
+ * does not verify, or names a different worker ID, fails closed. An AI
+ * worker never may (worker sign-off final, story 8).
+ *
+ * SIDE EFFECT: Reads Worker, sign-in and grant state.
+ */
+export function mayGiveGoAhead(enterpriseId: string | undefined, workerName: string): boolean {
+  const worker = getWorker(workerName);
+  if (!worker || worker.kind !== "human") return false;
+  if (!maySignOff(enterpriseId, workerName)) return false;
+  return !goAheadWithheld(enterpriseId, workerName);
+}
+
+/**
+ * Whether the owner has taken this person's go-ahead right away on its own,
+ * or a stored go-ahead record fails to verify or names another worker (fail
+ * closed). The go-ahead commands check this on top of today's checks, so
+ * nothing they allowed before is loosened.
+ *
+ * SIDE EFFECT: Reads Worker and grant state.
+ */
+export function goAheadWithheld(enterpriseId: string | undefined, workerName: string): boolean {
+  if (!enterpriseId) return false;
+  const worker = getWorker(workerName);
+  if (!worker) return false;
+  const record = loadGoAheadRight(enterpriseId, worker.name);
+  if (!record) return false;
+  const { signature, ...payload } = record;
+  if (!verify("go-ahead-right", payload, signature)) return true;
+  if (record.workerId !== undefined && record.workerId !== worker.id) return true;
+  return !record.granted;
+}
+
 /** A new invite code: four groups of five letters and digits that are hard to mix up. PURE apart from randomness. */
 function newCode(): string {
   const alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
@@ -529,6 +582,8 @@ export type PersonView = {
   readonly role: Role | null;
   readonly status: "active" | "suspended" | null;
   readonly canSignOff: boolean;
+  /** Kept apart from canSignOff (worker sign-off final, story 2). */
+  readonly canGiveGoAheads: boolean;
   readonly hasPassword: boolean;
   readonly invited: boolean;
 };
@@ -544,6 +599,7 @@ export function listPeople(enterpriseId: string): PersonView[] {
       role: membership?.role ?? null,
       status: membership?.status ?? null,
       canSignOff: maySignOff(enterpriseId, name),
+      canGiveGoAheads: mayGiveGoAhead(enterpriseId, name),
       hasPassword: userId ? Boolean(loadSignInPassword(userId)) : false,
       invited,
     };
@@ -648,12 +704,55 @@ export function setSignOffRight(input: { readonly enterpriseId: string; readonly
     return { message };
   }
   logAuthorityChange({ enterpriseId: input.enterpriseId, what: "may sign off work", person, by, ...(input.actor ? { byUserId: input.actor.userId } : {}), at: now });
-  recordStaffChangeEvent({ what: `gave ${person} the right to sign off work and give go-aheads`, by });
-  return { message: `${person} can now sign off work and give go-aheads.` };
+  const goAheads = mayGiveGoAhead(input.enterpriseId, person);
+  recordStaffChangeEvent({ what: goAheads ? `gave ${person} the right to sign off work and give go-aheads` : `gave ${person} the right to sign off work`, by });
+  return { message: goAheads ? `${person} can now sign off work and give go-aheads.` : `${person} can now sign off work. They still can't give go-aheads.` };
+}
+
+/**
+ * Gives a person the right to give go-aheads, or takes it away, without
+ * changing their right to sign off (worker sign-off final, story 2; section
+ * 8 question 1). Only the owner may, and never on themselves. Only a person
+ * who may sign off can be given it; an AI worker never can. Taking it away
+ * is immediate. Signed with the owner's account and the person's worker ID.
+ *
+ * SIDE EFFECT: Writes one signed record and appends to the authority log.
+ */
+export function setGoAheadRight(input: { readonly enterpriseId: string; readonly person: string; readonly canGiveGoAheads: boolean; readonly actor: Actor; readonly now?: number }): { readonly message: string } | Refusal {
+  const refusal = refuseUnlessOwner(input.actor, input.enterpriseId, "decide who gives go-aheads");
+  if (refusal) return { refused: refusal };
+  if (getWorker(input.person)?.kind === "ai") return { refused: `${input.person} is an AI worker. Only a person can give go-aheads. Nothing was changed.` };
+  const person = personAt(input.enterpriseId, input.person);
+  const worker = person ? getWorker(person) : undefined;
+  if (!person || !worker) return { refused: "Choose someone who works here." };
+  if (!input.canGiveGoAheads && input.actor && same(input.actor.workerName, person)) return { refused: "You cannot take away your own right to give go-aheads." };
+  if (input.canGiveGoAheads && !maySignOff(input.enterpriseId, person)) {
+    return { refused: `${person} can't sign off work, so they can't give go-aheads either. Give them the right to sign off first. Nothing was changed.` };
+  }
+  const now = input.now ?? Date.now();
+  const by = input.actor?.workerName ?? "the terminal";
+  const payload = {
+    enterpriseId: input.enterpriseId,
+    workerName: person,
+    ...(worker.id ? { workerId: worker.id } : {}),
+    granted: input.canGiveGoAheads,
+    by,
+    ...(input.actor ? { byUserId: input.actor.userId } : {}),
+    at: now,
+  };
+  saveGoAheadRight({ ...payload, signature: sign("go-ahead-right", payload) });
+  logAuthorityChange({ enterpriseId: input.enterpriseId, what: input.canGiveGoAheads ? "may give go-aheads" : "may no longer give go-aheads", person, by, ...(input.actor ? { byUserId: input.actor.userId } : {}), at: now });
+  recordStaffChangeEvent({ what: input.canGiveGoAheads ? `gave ${person} the right to give go-aheads` : `took the go-ahead right from ${person}`, by });
+  return {
+    message: input.canGiveGoAheads
+      ? `${person} can give go-aheads.`
+      : `${person} can still sign off work, but can no longer give go-aheads.`,
+  };
 }
 
 /** SIDE EFFECT: Deletes every sign-in record and guess count (tests and /reset). */
 export function clearSignIn(): void {
   clearPersistedSignIn();
+  clearPersistedGoAheadRights();
   guesses.clear();
 }

@@ -13,9 +13,14 @@ import { changeFunctionChecks, describeFunctionChecks, getFunctionChecks, parseW
 import { describeHandOff, refuseHandOff, removeHandOff, setHandOff } from "../runtime/handOff";
 import { setBusinessFunctionFollowOn } from "../business/businessFunctionDefinitionStore";
 import { formatBusinessFunctionStaffLines } from "../repl/businessFunctionCommands";
+import { formatFunctionSignOffLine } from "../business/signOffRules";
 import { planTaskRetry } from "../task/planTaskRetry";
 import { replyToTask } from "../task/replyToTask";
 import { signOffTaskResult } from "../task/taskSignOff";
+import { showSignOffBundle } from "../task/taskBundleCommand";
+import { acceptTaskResultByAiWorker } from "../task/aiAcceptance";
+import { showAiAcceptancesThisWeek } from "../task/aiAcceptanceList";
+import { runSignOffRuleCommand } from "../business/signOffRuleCommand";
 import { resolveJobEnterpriseId } from "../runtime/jobOrganisation";
 import { handleWorkerLifecycleCommand } from "../repl/workerLifecycleCommands";
 import { isWorkerAvailableForNewTask } from "../control/workers";
@@ -3068,6 +3073,7 @@ export function formatUiBusinessFunctionDetail(
       `  Status:        ${definition.status}`,
       `  Operating state: ${runtime.state}`,
       ...formatBusinessFunctionStaffLines(definition.id),
+      formatFunctionSignOffLine(definition.id),
     ].join("\n");
   }
 
@@ -3079,6 +3085,7 @@ export function formatUiBusinessFunctionDetail(
     `  Description:   ${formatUiBusinessFunctionDescription(definition.description)}`,
     `  Status:        ${definition.status}`,
     ...formatBusinessFunctionStaffLines(definition.id),
+    formatFunctionSignOffLine(definition.id),
     `  Created:       ${formatUiTimestamp(definition.createdAt)}`,
     `  Updated:       ${formatUiTimestamp(definition.updatedAt)}`,
     "",
@@ -9528,6 +9535,25 @@ export async function handleUiCommand(
       ];
     }
 
+    if (subcommand === "bundle") {
+      return [showSignOffBundle(subcommandArgs[0])];
+    }
+
+    if (subcommand === "accept") {
+      const outcome = await acceptTaskResultByAiWorker(subcommandArgs);
+      return [
+        {
+          actor: "Arturo",
+          label: outcome.signedOff ? "Accepted by an AI worker" : "Not accepted",
+          body: outcome.message,
+        },
+      ];
+    }
+
+    if (subcommand === "ai-accepted") {
+      return [showAiAcceptancesThisWeek()];
+    }
+
     if (subcommand === "signoff") {
       const outcome = signOffTaskResult(subcommandArgs);
       return [
@@ -10461,6 +10487,10 @@ if (command === "/workers") {
 
   if (command === "/keep-signed-records") {
     return runKeepSignedRecordsCommand(args);
+  }
+
+  if (command === "/sign-off-rule") {
+    return runSignOffRuleCommand(args);
   }
 
   if (command === "/help") {
