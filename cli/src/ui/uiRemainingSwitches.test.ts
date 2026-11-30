@@ -1,5 +1,6 @@
 import {
   afterEach,
+  onTestFinished,
   beforeEach,
   describe,
   expect,
@@ -141,6 +142,9 @@ describe("the last flag-only Task paths", () => {
   });
 
   it("holds a Task until a file is approved, instead of --after-artefact-approval", async () => {
+    const ttyBefore = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    onTestFinished(() => { Object.defineProperty(process.stdin, "isTTY", { value: ttyBefore, configurable: true }); });
     const enterpriseId = seedStaffedFunction();
     const reference = attachFile(enterpriseId, "Look 01 design");
     submitArtefactVersionForReview(
@@ -163,6 +167,12 @@ describe("the last flag-only Task paths", () => {
     expect(pick?.[0].label).toBe("Which file must be approved first?");
     expect(pick?.[0].body).toContain("Look 01 design");
 
+    // A person at the terminal picks the work type before the Task is made
+    // (demo 1 Dec 2026 must-fix 1).
+    const typeAsk = await handleCommandMenuReply("1");
+    expect(typeAsk?.[0].body).toContain("What kind of work is this?");
+    expect(listJobs()).toHaveLength(0);
+    await handleCommandMenuReply("1"); // the first type listed
     const done = await handleCommandMenuReply("1");
     expect(done?.[0].label).toBe("Task created");
     expect(isCommandMenuActive()).toBe(false);

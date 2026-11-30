@@ -73,7 +73,7 @@ Register Web Search authority explicitly:
 Run one bounded search-and-analysis Task:
 
 ```text
-/task create "Summarize only the captured sources and label uncertainty." --job "Trend Research" --search-query "current recycled cotton outerwear fashion trends" --enterprise "Threadline Fashion"
+/task create "Summarize only the captured sources and label uncertainty." --job "Trend Research" --search-query "current recycled cotton outerwear fashion trends" --enterprise "Threadline Fashion" --type general
 ```
 
 Arturo stores the normalized result set as a dated, hashed evidence Artefact

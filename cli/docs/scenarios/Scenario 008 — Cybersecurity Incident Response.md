@@ -46,7 +46,7 @@ These policies are deterministic business rules; they do not depend on model rea
 
 ```text
 /task                → 1 · "Using a synthetic alert description only, prepare an incident triage plan for unusual employee authentication activity. Separate known facts, hypotheses, evidence requests, severity criteria, customer-impact questions, and authorised containment decision points. Do not claim access to telemetry and do not execute containment." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /tasks
 /task inspect <task-id>
 ```

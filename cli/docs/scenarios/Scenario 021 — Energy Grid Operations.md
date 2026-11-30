@@ -53,7 +53,7 @@ the rule is a standing boundary, not something the transcript demonstrates.
 /delegation request "Analyse a synthetic scenario where a feeder approaches its thermal limit during evening peak: evidence needed, load-transfer options at a high level, risks, and the switching decisions a human must make. Do not issue switching instructions." --from "Response Planning" --to "Load Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /functions
 /timeline

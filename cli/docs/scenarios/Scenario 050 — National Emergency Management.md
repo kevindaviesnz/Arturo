@@ -67,7 +67,7 @@ the rule is a standing boundary, not something the transcript demonstrates.
 /delegation request "Analyse a synthetic scenario where a major storm threatens two regions at once: evidence needed, high-level impact and needs, resource and equity constraints, public-safety information needs, and the decisions the controller must make. Do not commit resources or issue any alert." --from "Resource Coordination" --to "Impact Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /create-human-task "National response decision" "Decide the response priorities and public-information approach, and what must be confirmed before committing resources or issuing any alert. Do not commit resources or issue an alert."
 /complete-human-task <human-task-id> "Pre-position resources subject to confirmed supply and access; prepare the public advisory for exact-version sign-off; issue nothing until verified. No commitment or alert made." --as "National Controller"

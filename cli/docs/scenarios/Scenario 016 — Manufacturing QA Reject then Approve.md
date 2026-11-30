@@ -31,9 +31,9 @@ Ironbark Manufacturing wants to show both sides of the deterministic gate: a fir
 ```text
 /task                → 1 · "Using synthetic assumptions only, draft an incoming-goods inspection checklist for a batch of aluminium fittings: sampling approach, dimensions to verify, surface-defect criteria, documentation needed, and reasons a human must sign off a rejection. Do not claim access to real batch data." · 1 (nothing to work from)
 /approval-status <task-id>
-/reject <task-id> "Sampling plan is not tied to a batch size or an accepted quality level."
+/reject <task-id> "Sampling plan is not tied to a batch size or an accepted quality level." --as "<your name>"
 /task                → 1 · "Revised: draft an incoming-goods inspection checklist for a 500-unit batch of aluminium fittings at AQL 1.0, listing sample size, dimensions to verify, surface-defect criteria, documentation, and human sign-off points. Synthetic assumptions only." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```

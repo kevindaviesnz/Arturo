@@ -3,8 +3,9 @@
  * need a signed-in person rather than the trusted host: /reset, and the
  * "keep signed records" setting (reset brief final, stories 2 and 5).
  *
- * Two questions: the name the person signs in with on the company page, then
- * their password. The password line is a secret: the terminal does not echo
+ * Two questions: the owner's name, then their password, as set with
+ * /owner-password (the company page that used to set it was removed on
+ * 24 Nov 2026). The password line is a secret: the terminal does not echo
  * it and does not keep it in the command history (isOwnerSignInSecret,
  * lineInterface.ts). The session lasts only for the check, and is ended at once.
  *
@@ -14,7 +15,16 @@
  * SIDE EFFECT: Starts and ends a session; may count a wrong guess.
  */
 
-import { accountFromSession, signIn, signOut, type Account } from "../identity/companySignIn";
+import {
+  accountFromSession,
+  listPeople,
+  ownerPasswordStatus,
+  setOwnerPasswordAtTerminal,
+  setPasswordWithInviteCode,
+  signIn,
+  signOut,
+  type Account,
+} from "../identity/companySignIn";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import type { WorkStreamEntry } from "./uiState";
 
@@ -32,19 +42,23 @@ let pending: Pending | undefined;
 
 const entry = (label: string, body: string): WorkStreamEntry => ({ actor: "Arturo", label, body });
 
-/** SIDE EFFECT: Ends any open owner sign-in. */
+/** SIDE EFFECT: Ends any open owner sign-in, and any open /owner-password. */
 export function clearOwnerSignIn(): void {
   pending = undefined;
+  passwordPending = undefined;
 }
 
 /** SIDE EFFECT: Reads the clock. */
 export function isOwnerSignInOpen(now = Date.now()): boolean {
-  return pending !== undefined && now - pending.askedAt < RESET_CONFIRMATION_MINUTES * 60_000;
+  return (pending !== undefined && now - pending.askedAt < RESET_CONFIRMATION_MINUTES * 60_000) || isOwnerPasswordOpen(now);
 }
 
-/** Whether the next line is a password, so the terminal must hide it and not keep it. */
+/**
+ * Whether the next line is a password (or an invite code), so the terminal
+ * must hide it and not keep it. Covers /owner-password too.
+ */
 export function isOwnerSignInSecret(): boolean {
-  return pending?.stage === "password";
+  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner");
 }
 
 /**
@@ -55,7 +69,7 @@ export function isOwnerSignInSecret(): boolean {
  */
 export function startOwnerSignIn(purpose: string, then: Continuation, now = Date.now()): readonly WorkStreamEntry[] {
   pending = { stage: "name", purpose, askedAt: now, then };
-  return [entry("Sign in as the owner", `To ${purpose}, sign in as the owner, with the name and password you use on the company page.\n\nYour name:\n(q to quit)`)];
+  return [entry("Sign in as the owner", `To ${purpose}, sign in as the owner, with the name and password set with /owner-password.\n\nYour name:\n(q to quit)`)];
 }
 
 /**
@@ -64,6 +78,7 @@ export function startOwnerSignIn(purpose: string, then: Continuation, now = Date
  * SIDE EFFECT: May start and end a session.
  */
 export async function answerOwnerSignIn(reply: string, now = Date.now()): Promise<readonly WorkStreamEntry[] | undefined> {
+  if (passwordPending) return answerOwnerPassword(reply, now);
   if (!pending) return undefined;
   const open = pending;
   if (!isOwnerSignInOpen(now)) {
@@ -81,10 +96,153 @@ export async function answerOwnerSignIn(reply: string, now = Date.now()): Promis
   }
   pending = undefined;
   const signedIn = signIn({ name: open.name ?? "", password: reply, from: "terminal", now });
-  if ("refused" in signedIn) return open.then(undefined);
+  if ("refused" in signedIn) {
+    const refusedEntries = await open.then(undefined);
+    return [...refusedEntries, entry("No owner password yet?", "The owner sets one at this terminal with /owner-password.")];
+  }
   try {
     return await open.then(accountFromSession(signedIn.token));
   } finally {
     signOut(signedIn.token);
   }
+}
+
+
+/**
+ * /owner-password: the owner chooses or changes their password at the
+ * terminal (demo 1 Dec 2026, must-fix 3). Every password line is hidden and
+ * kept out of the command history, through the same isOwnerSignInSecret the
+ * sign-in uses. Single-use like every other question: any command ends it,
+ * and it expires after RESET_CONFIRMATION_MINUTES. Nothing is written until
+ * the password has been typed twice and matches.
+ */
+type PasswordStage = "owner" | "current" | "code" | "new" | "repeat";
+
+type PasswordPending = {
+  readonly stage: PasswordStage;
+  readonly enterpriseId?: string;
+  readonly business?: string;
+  readonly owner?: string;
+  readonly current?: string;
+  readonly code?: string;
+  readonly password?: string;
+  readonly askedAt: number;
+};
+
+let passwordPending: PasswordPending | undefined;
+
+const PASSWORD_LABEL = "Owner password";
+const QUIT_WORDS = ["q", "quit", "cancel"];
+const CHOOSE_LINE = "Choose a password of at least 10 characters (it won't show as you type):";
+
+/** SIDE EFFECT: Reads the clock. */
+export function isOwnerPasswordOpen(now = Date.now()): boolean {
+  return passwordPending !== undefined && now - passwordPending.askedAt < RESET_CONFIRMATION_MINUTES * 60_000;
+}
+
+/**
+ * Starts /owner-password for one business, or with `code` for an invite code.
+ * Says plainly what happens before anything is asked.
+ *
+ * SIDE EFFECT: Opens the question; reads sign-in state.
+ */
+export function startOwnerPassword(input: { readonly enterpriseId?: string; readonly business?: string; readonly code?: boolean }, now = Date.now()): readonly WorkStreamEntry[] {
+  pending = undefined;
+  if (input.code) {
+    passwordPending = { stage: "code", askedAt: now };
+    return [entry(PASSWORD_LABEL, "Type the invite code that `npm run identity` printed (it won't show as you type):\n(q to quit)")];
+  }
+  if (!input.enterpriseId) {
+    passwordPending = undefined;
+    return [entry("Refused", 'Say which business: /owner-password --enterprise "<business>". Nothing was changed.')];
+  }
+  const business = input.business ?? input.enterpriseId;
+  const status = ownerPasswordStatus(input.enterpriseId);
+  if (status.state === "unreadable") {
+    passwordPending = undefined;
+    return [entry("Refused", `${business}'s sign-in record does not verify, so Arturo can't tell who the owner is. Nothing was changed.`)];
+  }
+  const base = { enterpriseId: input.enterpriseId, business, askedAt: now };
+  if (status.state === "off") {
+    const signers = listPeople(input.enterpriseId).filter((person) => person.canSignOff && person.status !== "suspended").map((person) => person.name);
+    passwordPending = { ...base, stage: "owner" };
+    return [entry(PASSWORD_LABEL, [
+      `${business} has no owner password yet. Setting one turns sign-in on for ${business}:`,
+      "- the owner then signs in here with their name and this password for owner-only steps, such as /reset and /sign-off-rule allow-ai;",
+      "- everyone who can sign off now keeps that right, recorded in the owner's name.",
+      "",
+      `Who owns ${business}? Type their name as Arturo knows them.${signers.length ? ` People who can sign off: ${signers.join(", ")}.` : ""}`,
+      "(q to quit)",
+    ].join("\n"))];
+  }
+  if (status.state === "no-password") {
+    passwordPending = { ...base, stage: "new", owner: status.owner };
+    return [entry(PASSWORD_LABEL, `${status.owner} is the owner of ${business} and has no password yet.\n${CHOOSE_LINE}\n(q to quit)`)];
+  }
+  passwordPending = { ...base, stage: "current", owner: status.owner };
+  return [entry(PASSWORD_LABEL, [
+    `To change ${status.owner}'s password, type the current one first (it won't show as you type):`,
+    `Forgotten it? Type q, run npm run identity -- invite "${business}" "${status.owner}" on this computer, then type /owner-password --code.`,
+  ].join("\n"))];
+}
+
+/**
+ * Applies a reply to an open /owner-password.
+ *
+ * SIDE EFFECT: May turn sign-in on and write a password.
+ */
+export function answerOwnerPassword(reply: string, now = Date.now()): readonly WorkStreamEntry[] | undefined {
+  const open = passwordPending;
+  if (!open) return undefined;
+  if (!isOwnerPasswordOpen(now)) {
+    passwordPending = undefined;
+    return [entry("Question expired", `The question expired after ${RESET_CONFIRMATION_MINUTES} minutes. Nothing was changed.`)];
+  }
+  const text = reply.trim();
+  if (QUIT_WORDS.includes(text.toLowerCase())) {
+    passwordPending = undefined;
+    return [entry("Stopped", "Nothing was changed.")];
+  }
+  if (!text && open.stage === "owner") {
+    // Enter alone picks nobody (no default).
+    return [entry(PASSWORD_LABEL, `Who owns ${open.business ?? "the business"}? Type their name as Arturo knows them.\n(q to quit)`)];
+  }
+  if (open.stage === "owner") {
+    passwordPending = { ...open, stage: "new", owner: text, askedAt: now };
+    return [entry(PASSWORD_LABEL, CHOOSE_LINE)];
+  }
+  if (open.stage === "current") {
+    passwordPending = { ...open, stage: "new", current: reply, askedAt: now };
+    return [entry(PASSWORD_LABEL, `Your new password. ${CHOOSE_LINE}`)];
+  }
+  if (open.stage === "code") {
+    passwordPending = { ...open, stage: "new", code: reply.trim(), askedAt: now };
+    return [entry(PASSWORD_LABEL, CHOOSE_LINE)];
+  }
+  if (open.stage === "new") {
+    passwordPending = { ...open, stage: "repeat", password: reply, askedAt: now };
+    return [entry(PASSWORD_LABEL, "Type it again:")];
+  }
+  passwordPending = undefined;
+  if (reply !== open.password) {
+    return [entry("Refused", "The two passwords don't match. Nothing was changed. Type /owner-password to start again.")];
+  }
+  if (open.code !== undefined) {
+    const used = setPasswordWithInviteCode({ code: open.code, password: reply, now });
+    if ("refused" in used) return [entry("Refused", used.refused)];
+    return [entry("Password set", `${used.name} now signs in here with the name "${used.name}" and this password.`)];
+  }
+  const outcome = setOwnerPasswordAtTerminal({
+    enterpriseId: open.enterpriseId ?? "",
+    password: reply,
+    ...(open.owner !== undefined ? { owner: open.owner } : {}),
+    ...(open.current !== undefined ? { currentPassword: open.current } : {}),
+    now,
+  });
+  if ("refused" in outcome) return [entry("Refused", outcome.refused)];
+  return [entry("Password set", [
+    `${outcome.owner} is the owner of ${open.business ?? "the business"} and now signs in here with the name "${outcome.owner}" and this password, for owner-only steps such as /reset and /sign-off-rule allow-ai.`,
+    ...(outcome.turnedOn ? [`Sign-in is now on for ${open.business ?? "the business"}. Everyone who could sign off keeps that right.`] : []),
+    "Arturo can't recover a forgotten password; a new one needs an invite code from npm run identity -- invite.",
+  ].join("\n"))];
 }

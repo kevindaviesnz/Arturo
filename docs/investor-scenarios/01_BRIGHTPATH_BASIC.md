@@ -153,7 +153,7 @@ Then:
 
 ```text
 /approvals
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 ```
 
 Wait for execution, then:

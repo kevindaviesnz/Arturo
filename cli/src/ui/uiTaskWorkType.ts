@@ -4,11 +4,11 @@
  */
 
 import { getBusinessFunctionDefinitionByIdOrLabel } from "../business/businessFunctionDefinitionStore";
+import { needsFirstGoAhead } from "../task/taskStartCheck";
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { listPeople } from "../identity/companySignIn";
 import { getPracticeSetting } from "../work/practiceSetting";
 import { createWork } from "../work/workChanges";
-import { listJobs } from "../runtime/jobQueue";
 import { refuseStartIfNotReady } from "../business/staffCheck";
 import {
   SOMETHING_ELSE_TYPE,
@@ -161,14 +161,19 @@ function askGoAhead(state: Pending & { person: string; typeId: string }): readon
   const custom = getPracticeSetting(state.enterpriseId).customMatterTypes;
   const label = labelForWorkType(state.typeId, custom);
   pending = { ...state, stage: "go-ahead" };
-  const first = listJobs().filter((job) => ("enterpriseId" in job ? job.enterpriseId === state.enterpriseId : true)).length === 0;
+  // The same rule createTask applies (task/taskStartCheck.ts): until a signed
+  // go-ahead has been given at this business, a new Task waits for one, given
+  // with /approve in the person's own name. This screen cannot sign it.
+  const first = needsFirstGoAhead(state.enterpriseId);
   return [entry(
     "Go-ahead",
     [
       formatWorkTypeGoAhead(label, state.person),
-      first ? "This is the first Task, so it always needs a go-ahead." : "Give the go-ahead to start this Task.",
+      first
+        ? "This is the first Task, so it always needs a go-ahead. It will wait, with nothing sent to the AI worker, until you give it with /approve --as \"<your name>\"."
+        : "Give the go-ahead to start this Task.",
       "",
-      "1  Give the go-ahead",
+      first ? "1  Create it, waiting for the go-ahead" : "1  Give the go-ahead",
       "2  Back to types",
     ].join("\n"),
   )];

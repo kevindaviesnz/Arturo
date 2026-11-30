@@ -34,7 +34,7 @@ Three deterministic controls: a require-approval rule, a scoped assertion that s
 
 ```text
 /task                → 1 · "Using synthetic assumptions only, draft a monthly AML transaction-monitoring review checklist: thresholds to review, false-positive handling, escalation criteria, evidence to retain, and controls that remain untested. Do not claim access to real transactions or customer data." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /health "Compliance Monitoring"
 /timeline

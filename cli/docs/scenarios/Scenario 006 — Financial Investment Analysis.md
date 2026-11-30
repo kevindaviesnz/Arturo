@@ -37,7 +37,7 @@ needs committee sign-off.
 ```text
 /task                → 1 · "Using hypothetical inputs only, assess a software company described as fast-growing and currently unprofitable. Build a decision framework covering evidence needed, unit economics, cash runway, concentration, governance, downside cases, valuation uncertainty, mandate fit, and reasons not to invest. Do not recommend a trade." · 1 (nothing to work from)
 /approval-status <task-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /tasks
 /task inspect <task-id>
 /timeline

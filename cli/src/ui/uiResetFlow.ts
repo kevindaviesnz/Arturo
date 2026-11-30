@@ -35,6 +35,15 @@ import { answerOwnerSignIn, clearOwnerSignIn, isOwnerSignInOpen, startOwnerSignI
 import type { WorkStreamEntry } from "./uiState";
 
 /** What is typed when there is no business yet (Mia). */
+
+/**
+ * Where /reset sends an owner with no password yet: /owner-password, which
+ * sets it and turns sign-in on (demo 1 Dec 2026, must-fix 3). It used to
+ * point to the company page, which was removed on 24 Nov 2026.
+ */
+export const RESET_NO_OWNER_PASSWORD_LINE =
+  "The owner signs in here with their name and password. If the owner has no password yet, set one with /owner-password (for each business), then type /reset again.";
+
 export const NO_BUSINESS_PHRASE = "wipe everything";
 /** What is typed to skip the copy (owner, 27 Nov). */
 export const NO_COPY_PHRASE = "no copy";
@@ -193,7 +202,7 @@ export function startResetFlow(now = Date.now()): readonly WorkStreamEntry[] {
     return afterOwner({ name: "the terminal (no business yet)", verifiedOwner: false }, now);
   }
   const before = refuseResetBeforeSignIn();
-  if (before) return [entry("Reset refused", `${before}\nThe owner signs in here with the name and password they use on the company page, so sign-in must be on.`)];
+  if (before) return [entry("Reset refused", `${before}\n${RESET_NO_OWNER_PASSWORD_LINE}`)];
   return startOwnerSignIn("wipe Arturo", (account: Account | undefined) => {
     const checked = refuseResetUnlessOwner(account);
     if ("refused" in checked) return [entry("Reset refused", checked.refused)];

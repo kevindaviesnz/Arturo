@@ -41,6 +41,7 @@ const allowedRuntimeColumnNames =
     "handover_job_id",
     "follow_up_depth",
     "web_search_query",
+    "work_type",
     "governance_policy_id",
     "completed_by",
     "input_artefact_refs",
@@ -366,6 +367,7 @@ export function migrateRuntimeDatabase(
       owning_job_id TEXT,
       scheduled_occurrence_at INTEGER,
       web_search_query TEXT,
+      work_type TEXT,
       input_artefact_refs TEXT,
       artefact_approval_dependencies TEXT,
       review_token TEXT,
@@ -989,6 +991,15 @@ export function migrateRuntimeDatabase(
     db,
     "jobs",
     "web_search_query",
+    "TEXT"
+  );
+
+  // The work type a person picked for a Task on no typed piece of work
+  // (task/taskStartCheck.ts, demo 1 Dec 2026 must-fix 1).
+  addColumnIfMissing(
+    db,
+    "jobs",
+    "work_type",
     "TEXT"
   );
 

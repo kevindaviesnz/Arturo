@@ -27,9 +27,9 @@ This scenario does not conduct literature or patent searches and must not genera
 /governance policy add "Strategy analysis requires lead sign-off" --effect require-approval --capability "analysis"
 /task                → 1 · "Analyse only the high-level route-strategy evaluation criteria for a hypothetical small-molecule programme, and the missing evidence and quality controls a reviewer would flag. Do not name a real target or provide executable chemistry, quantities, conditions, or laboratory instructions." · 1 (nothing to work from)
 /approval-status <task-id>
-/reject <task-id> "Criteria omit explicit stop criteria and independent safety and patent review; revise before analysis proceeds."
+/reject <task-id> "Criteria omit explicit stop criteria and independent safety and patent review; revise before analysis proceeds." --as "<your name>"
 /task                → 1 · "Revised analysis: high-level route-strategy criteria plus explicit source-verification, independent review, patent review, and stop criteria. No real target, no executable chemistry, quantities, conditions, or laboratory instructions." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

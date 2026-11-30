@@ -128,7 +128,7 @@ not yet run.
 
 ```text
 /approval-status <task-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /approval-status <task-id>
 ```
 
@@ -153,7 +153,7 @@ Wait for execution, then:
 In a rehearsal or a second harmless Task, demonstrate:
 
 ```text
-/reject <task-id> "The supplied concept lacks enough information for analysis."
+/reject <task-id> "The supplied concept lacks enough information for analysis." --as "<your name>"
 ```
 
 Do not reject the main Task if the live narrative depends on inspecting its

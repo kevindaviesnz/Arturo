@@ -548,7 +548,7 @@ export async function createOutcomeFollowOn(
       ...carriedTaskArgs(source),
       ...(supplied.length ? ["--input-artefact", supplied.join(",")] : []),
       "--follows", source.id,
-    ]);
+    ], { origin: "function-runtime" });
     if (!outcome.created || !outcome.taskId) {
       return { refused: outcome.message.split("\n")[0], ...(outcome.code ? { code: outcome.code } : {}) };
     }

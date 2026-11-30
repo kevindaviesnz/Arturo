@@ -36,10 +36,17 @@ describe("resolveApprovalCommandIdentity", () => {
   beforeEach(clearWorkers);
   afterEach(clearWorkers);
 
-  it("automatically selects the sole eligible human approver", () => {
+  // Changed (demo 1 Dec 2026, must-fix 2): the sole eligible human used to be
+  // selected automatically, which recorded "Signed off by Mere Walker" while
+  // someone else was typing. Now nobody is chosen for the person: it refuses.
+  it("never selects the sole eligible human approver: --as is required", () => {
     addWorker(createHumanWorker("Kevin", "guardian"));
 
-    expect(resolveApprovalCommandIdentity(["job-1"])).toEqual({
+    expect(() => resolveApprovalCommandIdentity(["job-1"])).toThrow(
+      'Say who you are with --as "<your name>". Arturo doesn\'t guess who is at the keyboard, so nothing was recorded.'
+    );
+    expect(() => resolveApprovalCommandIdentity(["job-1"])).toThrow("On record as able to decide: Kevin.");
+    expect(resolveApprovalCommandIdentity(["job-1", "--as", "Kevin"])).toEqual({
       workerName: "Kevin",
       registryName: "Kevin",
       remainingArgs: ["job-1"],

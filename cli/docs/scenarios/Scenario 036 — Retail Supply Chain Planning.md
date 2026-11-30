@@ -30,7 +30,7 @@ Kea Retail Supply wants demand and supplier analysis routed to a planner who dec
 /delegation request "Analyse a synthetic scenario where a key supplier's lead time doubles before a seasonal peak: evidence needed, alternative-sourcing options at a high level, cost and service trade-offs, and the ordering decisions a planner must make. Do not place an order." --from "Demand Planning" --to "Supplier Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

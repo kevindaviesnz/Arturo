@@ -70,7 +70,7 @@ deterministic policy holds any `review` work for a person before it runs:
 ```text
 /governance policy list
 /function start "Client Advice"
-/task create "Review a synthetic draft advice note for a small business on a commercial contract question, and list what the principal must check before it goes to the client. Do not send anything." --job "Client Advice"
+/task create "Review a synthetic draft advice note for a small business on a commercial contract question, and list what the principal must check before it goes to the client. Do not send anything." --job "Client Advice" --type general
 /tasks
 /approvals
 ```
@@ -83,7 +83,7 @@ Inspect the decision, then make it. Replace `<task-id>` with the ID from
 
 ```text
 /approval-status <task-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /approval-status <task-id>
 ```
 
@@ -103,7 +103,7 @@ advice.
 If the work is wrong, turn it down instead and record why:
 
 ```text
-/reject <task-id> "The draft assumes a settlement date that was never supplied."
+/reject <task-id> "The draft assumes a settlement date that was never supplied." --as "<your name>"
 ```
 
 ## Wednesday — one thing finishing starts the next

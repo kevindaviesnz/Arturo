@@ -54,7 +54,7 @@ describe("passing a result on to be checked before a person signs it off", () =>
   afterEach(() => { vi.restoreAllMocks(); reset(); });
 
   const ask = (instruction: string, extra: string[] = []) => {
-    const outcome = createTask([instruction, "--function", fn("Drafting"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...extra]);
+    const outcome = createTask([instruction, "--function", fn("Drafting"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...extra, "--type", "general"]);
     expect(outcome.created, outcome.message).toBe(true);
     return outcome.taskId!;
   };
@@ -124,10 +124,10 @@ describe("passing a result on to be checked before a person signs it off", () =>
       setPassOn({ enterpriseId, functionId: fn("Drafting"), mode: "never", as: "Amy Wise" });
       expect(deliverPassOn(finish(before))).toBeUndefined();
       // And no task can ask for it now.
-      const refused = createTask(["Draft a will.", "--function", fn("Drafting"), "--enterprise", enterpriseId, "--pass-on", "Contract review"]);
+      const refused = createTask(["Draft a letter.", "--function", fn("Drafting"), "--enterprise", enterpriseId, "--pass-on", "Contract review", "--type", "general"]);
       expect(refused).toMatchObject({ created: false, message: "Drafting never passes its results on: they always come to a person to sign off. Nothing was started." });
-      expect(createTask(["Draft a will.", "--function", fn("Drafting"), "--enterprise", enterpriseId, "--pass-on", "off"]).created).toBe(true);
-      expect(createTask(["Draft an NDA.", "--function", fn("Wills"), "--enterprise", enterpriseId, "--pass-on", "Market research"])).toMatchObject({ created: false, message: expect.stringContaining("can search the web") });
+      expect(createTask(["Draft a letter.", "--function", fn("Drafting"), "--enterprise", enterpriseId, "--pass-on", "off", "--type", "general"]).created).toBe(true);
+      expect(createTask(["Draft an NDA.", "--function", fn("Wills"), "--enterprise", enterpriseId, "--pass-on", "Market research", "--type", "general"])).toMatchObject({ created: false, message: expect.stringContaining("can search the web") });
     });
 
     it("never passes on a web step's result: it stops, for a person to sign off (Story G)", () => {
@@ -330,7 +330,7 @@ describe("passing a result on to be checked before a person signs it off", () =>
 
         setPassOn({ enterpriseId, functionId: fn("Wills"), mode: "send", to: "Contract review", as: "Amy Wise" });
         process.env.ARTURO_LLM_MODEL = "a-third-model:latest";
-        const will = createTask(["Draft a will.", "--function", fn("Wills"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise"]).taskId!;
+        const will = createTask(["Draft a letter.", "--function", fn("Wills"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", "--type", "general"]).taskId!;
         expect(deliverPassOn(finish(will))).toEqual({ stopped: expect.stringContaining("It now uses a-third-model:latest") });
         expect(listJobs()).toHaveLength(3);
       } finally {

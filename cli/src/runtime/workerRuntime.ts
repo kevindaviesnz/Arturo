@@ -1,4 +1,5 @@
 import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
+import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import { refuseWorkUnderLocks } from "../work/workLocks";
 import { readResultSetAsideStanding, recordSystemSetAside } from "./resultSetAside";
 import { claimNextAction, finishNextAction, replayNextActions } from "./nextActions";
@@ -2473,6 +2474,12 @@ export async function processNextQueuedJob(
     approvalState ===
     "awaiting_approval"
   ) {
+    // A first Task's go-ahead chain (task/taskStartCheck.ts) can meet a Task
+    // still marked queued, after its Artefact approvals released it. Mark it
+    // as waiting for its go-ahead, so it is listed and doesn't hold the queue.
+    if (existingChain?.governancePolicyId === FIRST_TASK_GO_AHEAD_RULE_ID && queued.status === "queued") {
+      requestJobApproval(queued.id);
+    }
     return undefined;
   }
 

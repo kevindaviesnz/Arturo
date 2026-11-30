@@ -44,7 +44,7 @@ The Task routes to a staffed Worker and lands in **Awaiting approval**. Approve 
 with the ID from `/tasks`, then read the result:
 
 ```text
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

@@ -51,7 +51,7 @@ You should see:
 ## 2. Approve execution
 
 ```text
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 ```
 
 Then:
@@ -91,7 +91,7 @@ other evidence outside Arturo.
 For a different pending Task, a Human can run:
 
 ```text
-/reject <task-id> "The supplied information is not enough to start this review."
+/reject <task-id> "The supplied information is not enough to start this review." --as "<your name>"
 ```
 
 The reason becomes part of the record.

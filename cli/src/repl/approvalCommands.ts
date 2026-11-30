@@ -232,8 +232,12 @@ export type ApprovalCommandIdentity = {
 
 /**
  * Resolves the registered human responsible for an approval decision.
- * A sole eligible human is selected automatically. Multiple eligible humans
- * require an explicit `--as <name>` argument.
+ * The person is always named with `--as <name>`. Arturo never picks one for
+ * the person at the keyboard: it used to select the sole eligible human
+ * automatically, and a demo recorded "Signed off by Mere Walker" while the
+ * owner was typing (demo 1 Dec 2026, must-fix 2). With no `--as`, every
+ * sign-off, set-aside, go-ahead and rejection is refused before anything is
+ * written (fail closed). Bot-submitted lines already always carry `--as`.
  *
  * PURE: Reads the registered worker list and validates command arguments.
  */
@@ -316,15 +320,6 @@ export function resolveApprovalCommandIdentity(
     };
   }
 
-  if (eligibleHumans.length === 1) {
-    const worker = eligibleHumans[0];
-    return {
-      workerName: worker.displayName ?? worker.name,
-      registryName: worker.name,
-      remainingArgs,
-    };
-  }
-
   if (eligibleHumans.length === 0) {
     // Distinguish "nobody to approve" from "someone is registered but their role
     // does not include signing off work or giving go-aheads". Telling an operator who just added a Human to
@@ -359,11 +354,38 @@ export function resolveApprovalCommandIdentity(
     );
   }
 
+  // One eligible person or several, nobody is chosen for whoever is typing.
+  if (eligibleHumans.length === 1) {
+    throw new Error(
+      describeUnnamedDecider(
+        eligibleHumans.map((worker) => worker.displayName ?? worker.name),
+        remainingArgs
+      )
+    );
+  }
+
   throw new Error(
     `Multiple human approvers are available (${eligibleHumans
       .map((worker) => worker.displayName ?? worker.name)
-      .join(", ")}). Use --as "<name>".`
+      .join(", ")}). Use --as "<name>". Arturo doesn't guess who is at the keyboard, so nothing was recorded.`
   );
+}
+
+/** The refusal when nobody was named with --as (fail closed). PURE. */
+export const UNNAMED_DECIDER_REFUSAL =
+  "Say who you are with --as \"<your name>\". Arturo doesn't guess who is at the keyboard, so nothing was recorded.";
+
+/**
+ * The refusal for a decision with no --as, naming who could make it. Nobody
+ * is chosen for the person: they type their own name.
+ *
+ * PURE: No side effects.
+ */
+export function describeUnnamedDecider(names: readonly string[], _remainingArgs: readonly string[] = []): string {
+  return [
+    UNNAMED_DECIDER_REFUSAL,
+    `On record as able to decide: ${names.join(", ")}.`,
+  ].join("\n");
 }
 
 /**

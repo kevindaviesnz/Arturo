@@ -30,7 +30,7 @@ Skyline Maintenance wants reliability trends analysed and routed to a licensed e
 /delegation request "Analyse a synthetic reliability trend where a component shows rising unscheduled removals: evidence needed, possible causes at a high level, the manuals and data an engineer must consult, and the decisions a licensed engineer must make. Do not specify a maintenance action or clear anything for flight." --from "Maintenance Planning" --to "Reliability Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

@@ -30,7 +30,7 @@ Aotearoa Air Ops wants disruption options framed across two Functions, with a du
 /delegation request "Frame options for a synthetic scenario where fog closes a regional airport for the morning: rebooking and accommodation considerations, vulnerable-passenger duty of care, cost and reputation trade-offs, and the decisions a duty manager must make. Do not contact passengers or make promises." --from "Passenger Comms" --to "Disruption Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

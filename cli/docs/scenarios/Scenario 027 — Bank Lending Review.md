@@ -34,7 +34,7 @@ A synthetic summary lives at `cli/scenario_harness/assets/loan-summary.txt`.
 
 ```text
 /task                → 1 · "Using the synthetic loan summary only, frame a responsible-lending review: affordability evidence needed, income verification gaps, sensitivity to rate rises, hardship considerations, and the reasons a credit officer must decide. Do not approve or decline; do not invent figures beyond the summary." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /create-human-task "Credit decision" "Decide whether the application can proceed to a full assessment or what evidence is required first. Do not approve or decline the loan."
 /complete-human-task <human-task-id> "Proceed to full assessment once income verification and a rate-rise sensitivity are provided; hardship indicators need a manual check." --as "Credit Officer"

@@ -424,6 +424,18 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["A bare yes is not a reason.", "If the notice cannot be sent, nothing is changed.", "A rule or grant that does not verify counts as only a person."],
     boundaries: ["An AI worker's acceptance is model judgement, not human assurance. Only a person's sign-off releases work outside Arturo.", "A locked or people-only business function, or work marked \"sign off at the terminal only\", always needs a person.", "A mark that does not verify counts as on."],
   },
+  "/owner-password": {
+    whenToUse: ["Before the first owner-only step (/reset, /sign-off-rule allow-ai or grant, remove-terminal-only, /keep-signed-records, turning \"no AI\" off).", "To change the owner's password."],
+    workflow: [
+      "With sign-in off, name the owner (someone who works at the business and can sign off), then type the password twice. Sign-in is turned on with them as owner.",
+      "With sign-in on and no password yet, type the owner's password twice.",
+      "To change it, type the current password, then the new one twice.",
+      "Forgotten: run npm run identity -- invite \"<business>\" \"<owner>\" on this computer, then /owner-password --code and type the code and a new password.",
+    ],
+    verification: ["Run /reset or /sign-off-rule allow-ai: the owner sign-in now accepts the name and password."],
+    failures: ["A password under 10 characters is refused.", "Two passwords that don't match change nothing.", "A wrong current password counts toward the wrong-guess limit."],
+    boundaries: ["Anyone at this computer can read the signing key (THREAT_MODEL.md item 1), so this is a check against mistakes and casual use, not against the computer's own administrator.", "Arturo can't recover a forgotten password."],
+  },
   "/keep-signed-records": {
     whenToUse: ["To stop /reset from destroying signed records without a checked copy.", "To record a legal hold, so /reset refuses altogether."],
     workflow: [

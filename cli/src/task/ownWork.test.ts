@@ -39,9 +39,16 @@ describe("nobody signs off their own work", () => {
   it("refuses the author even when they are the only person who could sign", () => {
     removeWorker("Sam Okonjo");
     const job = finishedBy("Priya Nair");
-    const outcome = signOffTaskResult([job.id]);
+    // --as added (demo 1 Dec 2026, must-fix 2): with no --as nobody is
+    // chosen any more, so the author is named, as they would have to be.
+    const outcome = signOffTaskResult([job.id, "--as", "Priya Nair"]);
     expect(outcome).toMatchObject({ signedOff: false, code: "own_work" });
     expect(outcome.message).toContain("Nobody else here can sign it off yet.");
+    expect(readResultSignOffStanding(job).state).toBe("none");
+    // And with no --as at all it is refused before anything is resolved.
+    const unnamed = signOffTaskResult([job.id]);
+    expect(unnamed.signedOff).toBe(false);
+    expect(unnamed.message).toContain("Arturo doesn't guess who is at the keyboard");
     expect(readResultSignOffStanding(job).state).toBe("none");
   });
 

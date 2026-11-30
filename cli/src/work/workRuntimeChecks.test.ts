@@ -20,7 +20,9 @@ import { runtimeDb } from "../storage/runtimeDatabase";
 import { clearPracticeSettings, saveSignedPracticeSetting } from "./practiceSetting";
 import { createWork, type CreateWorkInput } from "./workChanges";
 import type { WorkRecord } from "./workRecord";
-import { clearWork } from "./workStore";
+import { clearWork, getWork } from "./workStore";
+import { workTypeOf } from "../task/taskStartCheck";
+import { decideApproval } from "../repl/approvalCommands";
 import { clearWorkSends } from "./workSendLog";
 import * as llmClient from "../llm/llmClient";
 import { processNextQueuedJob } from "../runtime/workerRuntime";
@@ -76,8 +78,32 @@ const open = (input: Partial<CreateWorkInput> & { name: string; kind: string }):
   return outcome.work;
 };
 
+/**
+ * A person names the work type for every Task (demo 1 Dec 2026 must-fix 1):
+ * General, unless the Task is on typed work or follows one that carries it.
+ */
+const typeArgs = (args: readonly string[]): string[] => {
+  if (args.includes("--follows")) return [];
+  const at = args.indexOf("--work");
+  return at >= 0 && workTypeOf(verifiedWork(args[at + 1])) ? [] : ["--type", "general"];
+};
+const verifiedWork = (id: string | undefined) => {
+  const standing = id ? getWork(id) : undefined;
+  return standing?.state === "verified" ? standing.work : undefined;
+};
+
+/**
+ * The first Task at a business waits for a person's go-ahead (demo 1 Dec 2026
+ * must-fix 1). Gives it, so the Task is queued as before.
+ */
+const withGoAhead = (taskId: string): string => {
+  const outcome = decideApproval([taskId, "--as", "Amy Wise"]);
+  if (!outcome.recorded) throw new Error(outcome.message);
+  return taskId;
+};
+
 const task = (instruction: string, ...args: string[]) =>
-  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args]);
+  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args, ...typeArgs(args)]);
 
 describe("named work checked again as a Task starts, finishes and is signed off", () => {
   beforeEach(setUp);
@@ -88,7 +114,7 @@ describe("named work checked again as a Task starts, finishes and is signed off"
   it("start check cancels a queued deal after its book turns no AI", async () => {
     const book = open({ name: "Mole's Big Day", kind: "book" });
     const deal = open({ name: "German rights", kind: "deal", parentWorkId: book.id });
-    const queued = task("Draft the German offer.", "--work", deal.id).taskId!;
+    const queued = withGoAhead(task("Draft the German offer.", "--work", deal.id).taskId!);
     // Locked by an edit nobody signed, so nothing cancelled it when it happened.
     runtimeDb.prepare("UPDATE work_records SET record_json = json_set(record_json, '$.noAi', json('true')) WHERE id = ?").run(book.id);
     const model = vi.spyOn(llmClient, "generateWithConfiguredLlm").mockResolvedValue({ response: "An offer.", model: "test" } as never);
@@ -100,7 +126,7 @@ describe("named work checked again as a Task starts, finishes and is signed off"
 
   it("startJob backstop throws for a locked work-bound job", () => {
     const work = open({ name: "First", kind: "work" });
-    const queued = task("Draft a note.", "--work", work.id).taskId!;
+    const queued = withGoAhead(task("Draft a note.", "--work", work.id).taskId!);
     runtimeDb.prepare("UPDATE work_records SET record_json = json_set(record_json, '$.noAi', json('true')) WHERE id = ?").run(work.id);
     expect(() => startJob(queued)).toThrow("was not started");
     expect(getJob(queued)?.status).toBe("queued");
@@ -110,7 +136,7 @@ describe("named work checked again as a Task starts, finishes and is signed off"
     const book = open({ name: "Mole's Big Day", kind: "book" });
     const dealA = open({ name: "German rights", kind: "deal", parentWorkId: book.id });
     const dealB = open({ name: "French rights", kind: "deal", parentWorkId: book.id });
-    const a = task("Draft the German offer.", "--work", dealA.id).taskId!;
+    const a = withGoAhead(task("Draft the German offer.", "--work", dealA.id).taskId!);
     const b = task("Draft the French offer.", "--work", dealB.id).taskId!;
     let cancelledWhileRunning: string[] = [];
     vi.spyOn(llmClient, "generateWithConfiguredLlm").mockImplementation(async () => {

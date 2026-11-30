@@ -21,7 +21,8 @@ import { clearPracticeSettings, saveSignedPracticeSetting } from "./practiceSett
 import { refuseWebStepRequest } from "../runtime/webSearchSwitch";
 import { createWork, type CreateWorkInput } from "./workChanges";
 import type { WorkRecord } from "./workRecord";
-import { clearWork } from "./workStore";
+import { clearWork, getWork } from "./workStore";
+import { workTypeOf } from "../task/taskStartCheck";
 import { clearWorkSends } from "./workSendLog";
 import { addEventScheduleFromArgs } from "../repl/scheduleCommands";
 import { runDueEventSchedules } from "../scheduling/eventScheduleRuntime";
@@ -79,8 +80,22 @@ const open = (input: Partial<CreateWorkInput> & { name: string; kind: string }):
   return outcome.work;
 };
 
+/**
+ * A person names the work type for every Task (demo 1 Dec 2026 must-fix 1):
+ * General, unless the Task is on typed work or follows one that carries it.
+ */
+const typeArgs = (args: readonly string[]): string[] => {
+  if (args.includes("--follows")) return [];
+  const at = args.indexOf("--work");
+  return at >= 0 && workTypeOf(verifiedWork(args[at + 1])) ? [] : ["--type", "general"];
+};
+const verifiedWork = (id: string | undefined) => {
+  const standing = id ? getWork(id) : undefined;
+  return standing?.state === "verified" ? standing.work : undefined;
+};
+
 const task = (instruction: string, ...args: string[]) =>
-  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args]);
+  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args, ...typeArgs(args)]);
 
 describe("the locks on named work, when a Task is created", () => {
   beforeEach(setUp);
@@ -193,8 +208,8 @@ describe("when a law practice's Task must belong to a typed piece of work (adden
   });
 
   it("the task is a precedent draft or a checker", () => {
-    refusedWithNothingWritten(() => createTask(["Draft an NDA.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise"], { draftKind: "precedent-draft" }), "first draft from a precedent");
-    refusedWithNothingWritten(() => createTask(["Check the draft.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise"], { draftKind: "checker" }), "check of a draft");
+    refusedWithNothingWritten(() => createTask(["Draft an NDA.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", "--type", "general"], { draftKind: "precedent-draft" }), "first draft from a precedent");
+    refusedWithNothingWritten(() => createTask(["Check the draft.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", "--type", "general"], { draftKind: "checker" }), "check of a draft");
   });
 
   it("the instruction names a listed client", () => {

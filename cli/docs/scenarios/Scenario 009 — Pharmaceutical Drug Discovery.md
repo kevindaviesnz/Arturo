@@ -33,7 +33,7 @@ No scientific databases or laboratory systems are connected. The exercise must n
 /delegation request "Prepare a non-operational evidence-gap map for hypothetical Target X, including mechanism uncertainty, contradictory evidence, safety unknowns, and sources that require verification" --from "Translational Assessment" --to "Evidence Synthesis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```

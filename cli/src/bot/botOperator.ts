@@ -115,11 +115,11 @@ export function isResultSignOffLine(line: string): boolean {
  * Names the bot on an approve or reject line that does not already say who.
  *
  * This is the load-bearing part of the whole arrangement.
- * `resolveApprovalCommandIdentity` auto-selects the *sole* eligible human when
- * `--as` is absent, so on an installation whose only approver is a real person,
- * a bare `/approve task-1` from the bot would be recorded — inside the signed
- * decision — under that person's name. A script would have signed as a human
- * and nothing in the record would say otherwise.
+ * `resolveApprovalCommandIdentity` used to auto-select the *sole* eligible
+ * human when `--as` was absent, so a bare `/approve task-1` from the bot was
+ * recorded, inside the signed decision, under that person's name. It now
+ * refuses instead (demo 1 Dec 2026 must-fix 2), and naming the bot here keeps
+ * the bot's lines working and its attribution explicit.
  *
  * Applied to every line the bot submits, from a plan or from a model, so the
  * attribution cannot be forgotten in one path and remembered in another. The
@@ -134,8 +134,8 @@ export function attributeBotApproval(
   const tokens = parseUiInputTokens(trimmed);
   const command = tokens[0]?.toLowerCase();
   if (isResultSignOffLine(trimmed)) {
-    // Signing a result off names a person exactly as approving does, and the
-    // same auto-selection of a sole eligible human would sign it as them.
+    // Signing a result off names a person exactly as approving does, and
+    // with no name it is refused, so the bot names itself.
     return tokens.includes("--as")
       ? line
       : `${trimmed} --as "${BOT_OPERATOR_NAME}"`;

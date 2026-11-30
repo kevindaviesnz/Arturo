@@ -160,6 +160,8 @@ export type Job = {
   followUpDepth?: number;
   scheduledOccurrenceAt?: number;
   webSearchQuery?: string;
+  /** The work type a person picked, when the Task is on no typed piece of work (task/taskStartCheck.ts). */
+  workType?: string;
   inputArtefactRefs?: string[];
   artefactApprovalDependencies?: string[];
   // Lean reference to a versioned, governed Procedure (proc-<id>@<version>) that
@@ -218,6 +220,8 @@ export type JobRoutingMetadata = {
   workId?: string;
   followUpDepth?: number;
   webSearchQuery?: string;
+  /** The work type a person picked, when the Task is on no typed piece of work (task/taskStartCheck.ts). */
+  workType?: string;
   inputArtefactRefs?: string[];
   artefactApprovalDependencies?: string[];
   procedureRef?: string;
@@ -341,6 +345,8 @@ export function createJobRecord(
       routing.followUpDepth,
     webSearchQuery:
       routing.webSearchQuery,
+    workType:
+      routing.workType,
     inputArtefactRefs:
       routing.inputArtefactRefs,
     artefactApprovalDependencies:

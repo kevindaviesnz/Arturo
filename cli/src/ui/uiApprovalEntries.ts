@@ -13,6 +13,7 @@ import { isBotOperatorName } from "../bot/botOperator";
 import { getJob } from "../runtime/jobQueue";
 import { loadPolicyRules } from "../storage/policyRepository";
 import { FAIL_CLOSED_CONSEQUENTIAL_RULE_ID } from "../runtime/jobGovernance";
+import { FIRST_TASK_GO_AHEAD_REASON, FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import { describeFailClosedApprovalReason } from "../runtime/approvalFormatter";
 
 type UiApprovalChain =
@@ -79,6 +80,8 @@ export function createApprovalWorkStreamEntry(
         governancePolicy?.description ??
         (chain.governancePolicyId === FAIL_CLOSED_CONSEQUENTIAL_RULE_ID
           ? `${sentenceCase(describeFailClosedApprovalReason(chain.jobId))}.`
+          : chain.governancePolicyId === FIRST_TASK_GO_AHEAD_RULE_ID
+          ? FIRST_TASK_GO_AHEAD_REASON
           : chain.governancePolicyId
             ? `A Governance rule that is no longer stored (${chain.governancePolicyId}).`
             : "This Task asks for human review.")

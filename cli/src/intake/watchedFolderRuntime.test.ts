@@ -15,6 +15,10 @@ import {
   listWatchedFolders,
   runWatchedFolders,
 } from "./watchedFolderRuntime";
+import { getApprovalChain } from "../runtime/approvalChainStore";
+import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
+import { addWorker, createHumanWorker } from "../control/workers";
+import { decideApproval } from "../repl/approvalCommands";
 
 const INSTRUCTION = "Summarise what the supplied document says. Use only the supplied document.";
 
@@ -73,6 +77,12 @@ describe("a watched folder", () => {
     expect(version.notes).toContain("Taken in automatically from the watched folder");
     expect(version.notes).toContain("nobody looked at this file before it was registered");
 
+    // The first Task at a business waits for a person's go-ahead (demo
+    // 1 Dec 2026 must-fix 1). A person gives it; then it is queued as before.
+    expect(getJob(taken.taskId!)?.status).toBe("awaiting_approval");
+    expect(getApprovalChain(taken.taskId!)?.governancePolicyId).toBe(FIRST_TASK_GO_AHEAD_RULE_ID);
+    addWorker(createHumanWorker("Kevin", "guardian"));
+    expect(decideApproval([taken.taskId!, "--as", "Kevin"]).recorded).toBe(true);
     const task = getJob(taken.taskId!)!;
     expect(before.has(task.id)).toBe(false);
     expect(task.inputArtefactRefs).toEqual([taken.artefactReference]);

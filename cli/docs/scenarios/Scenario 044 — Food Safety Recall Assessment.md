@@ -31,7 +31,7 @@ Harvest Foods frames a possible food-safety incident across two Functions, with 
 /delegation request "Analyse a synthetic scenario where a supplier reports a possible allergen mislabel affecting one production run: evidence and traceability needed, consumer-risk questions, notification considerations, and the decisions a safety manager must make. Do not declare a recall or clear the product." --from "Incident Assessment" --to "Traceability Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

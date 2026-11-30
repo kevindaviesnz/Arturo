@@ -120,7 +120,7 @@ founder review`, it should **wait for a person to say yes**, it covers
 **analysis** work, and it applies to **every task of that kind**.
 
 ```text
-/task create "Compare the conventional response to Arturo's historical staffing-plan validation failures with the response an Arturo-operated company would use. Treat Arturo as a software Enterprise and product, not a person. Treat staffing-plan validation as a software workflow defect, not human-resources workforce planning. Identify ownership, verification, documentation, governance, and learning gaps. Use only supplied context and label assumptions."
+/task create "Compare the conventional response to Arturo's historical staffing-plan validation failures with the response an Arturo-operated company would use. Treat Arturo as a software Enterprise and product, not a person. Treat staffing-plan validation as a software workflow defect, not human-resources workforce planning. Identify ownership, verification, documentation, governance, and learning gaps. Use only supplied context and label assumptions." --type general
 /tasks
 ```
 
@@ -134,7 +134,7 @@ when the runtime picks the Task up, a moment after it is queued.
 Copy the Task ID:
 
 ```text
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /approval-status <task-id>
 /task inspect <task-id>
 ```

@@ -31,7 +31,7 @@ Amberton Pharma runs two collaborating Functions to frame a manufacturing deviat
 /delegation request "Analyse a synthetic deviation where a tablet-compression batch shows an out-of-trend weight variation: evidence and investigation steps needed, batch-impact questions, CAPA considerations, and the disposition decisions a quality lead must make. Do not release or reject the batch." --from "Deviation Management" --to "Quality Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

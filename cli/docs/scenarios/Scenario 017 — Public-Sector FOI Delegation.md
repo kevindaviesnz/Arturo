@@ -31,7 +31,7 @@ Reply `yes` to each proposed Worker across both Functions.
 /delegation request "Draft the search scope for a request about roadworks spending in the last financial year: likely record types, date range, teams to ask, and terms that need a human to confirm before searching. Do not claim access to any records." --from "FOI Response" --to "FOI Intake"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

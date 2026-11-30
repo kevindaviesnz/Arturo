@@ -34,7 +34,7 @@ Cityline Developments runs three collaborating Functions to assess a site, with 
 /delegation request "Analyse a synthetic mixed-use site: planning and consent uncertainties, infrastructure and access constraints, community and environmental considerations, and the decisions a director must make. Do not commit to a purchase or design." --from "Site Feasibility" --to "Planning Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

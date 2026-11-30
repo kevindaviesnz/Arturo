@@ -288,7 +288,7 @@ function deliverRouteStep(previous: Job, chain: RouteChain, index: number, now: 
       step.instruction,
       "--function", step.functionId,
       "--enterprise", chain.enterpriseId,
-      ...carriedTaskArgs({ requestedBy: start?.requestedBy, clientId: start?.clientId, workId: previous.workId }),
+      ...carriedTaskArgs({ requestedBy: start?.requestedBy, clientId: start?.clientId, workId: previous.workId, workType: previous.workType }),
       "--follows", previous.id,
     ],
     { passOnClaim: oneTimeClaim(previous.id) }

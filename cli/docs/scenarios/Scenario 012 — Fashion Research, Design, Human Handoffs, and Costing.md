@@ -219,13 +219,13 @@ Arturo now creates a Human review Function assigned to `Design Approver`. The ve
 The Human opens the files at the displayed locations and compares their SHA-256 values with Arturo. If both versions are acceptable:
 
 ```text
-/approve <review-job-id>
+/approve <review-job-id> --as "<your name>"
 ```
 
 If they are not acceptable:
 
 ```text
-/reject <review-job-id> "The written dimensions do not match the drawing."
+/reject <review-job-id> "The written dimensions do not match the drawing." --as "<your name>"
 ```
 
 An approved decision is signed against each exact version, URI, hash, reviewer, reason, and time. A changed design must be registered as a new version:
@@ -268,7 +268,7 @@ accept its proposal before the next command, or the Task is refused with
 ```text
 /staff
 
-/task create "Calculate quantities and costs using only the approved designs and supplied price list. State the price date and list missing values." --input-artefact artefact-2@1,artefact-3@1,artefact-4@1 --after-artefact-approval artefact-2@1,artefact-3@1
+/task create "Calculate quantities and costs using only the approved designs and supplied price list. State the price date and list missing values." --input-artefact artefact-2@1,artefact-3@1,artefact-4@1 --after-artefact-approval artefact-2@1,artefact-3@1 --type general
 ```
 
 ## Manual Artefact review without a Workflow

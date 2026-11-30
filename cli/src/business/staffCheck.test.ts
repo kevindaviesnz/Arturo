@@ -59,7 +59,7 @@ describe("the staff check inside createTask", () => {
   beforeEach(setUp);
   afterEach(() => { vi.restoreAllMocks(); reset(); });
 
-  const task = () => createTask(["Draft a letter.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise"]);
+  const task = () => createTask(["Draft a letter.", "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", "--type", "general"]);
 
   it("lets a Task start when every Function is staffed, including a business made with the old /setup", () => {
     expect(refuseStaffNotReady(enterpriseId)).toBeUndefined();

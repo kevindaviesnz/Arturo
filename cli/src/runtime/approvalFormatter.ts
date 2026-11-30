@@ -3,6 +3,7 @@ import type {
   ApprovalDecision,
 } from "./approvalChainStore";
 
+import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import {
   loadPolicyRules,
 } from "../storage/policyRepository";
@@ -68,6 +69,9 @@ export function describeApprovalReason(
   // for it can only ever miss.
   if (chain.governancePolicyId === FAIL_CLOSED_CONSEQUENTIAL_RULE_ID) {
     return describeFailClosedApprovalReason(chain.jobId);
+  }
+  if (chain.governancePolicyId === FIRST_TASK_GO_AHEAD_RULE_ID) {
+    return "this is the first Task at this business, so it always needs a go-ahead";
   }
   const rule = loadPolicyRules().find(
     (candidate) => candidate.id === chain.governancePolicyId

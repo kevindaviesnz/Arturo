@@ -28,6 +28,8 @@ import { refuseWorkUnderLocks } from "./workLocks";
 import { WORK_REFUSAL_CODES, WORK_REFUSAL_WORDING, workRefusalText, type WorkRecord } from "./workRecord";
 import { formatNzDay } from "../core/nzTime";
 import { clearWork, getWork, listWorkChanges, verifyWorkChangeLog } from "./workStore";
+import { workTypeOf } from "../task/taskStartCheck";
+import { decideApproval } from "../repl/approvalCommands";
 import { clearWorkSends } from "./workSendLog";
 
 const reset = () => {
@@ -75,8 +77,32 @@ const open = (input: Partial<CreateWorkInput> & { name: string; kind: string }):
   return outcome.work;
 };
 
+/**
+ * A person names the work type for every Task (demo 1 Dec 2026 must-fix 1):
+ * General, unless the Task is on typed work or follows one that carries it.
+ */
+const typeArgs = (args: readonly string[]): string[] => {
+  if (args.includes("--follows")) return [];
+  const at = args.indexOf("--work");
+  return at >= 0 && workTypeOf(verifiedWork(args[at + 1])) ? [] : ["--type", "general"];
+};
+const verifiedWork = (id: string | undefined) => {
+  const standing = id ? getWork(id) : undefined;
+  return standing?.state === "verified" ? standing.work : undefined;
+};
+
+/**
+ * The first Task at a business waits for a person's go-ahead (demo 1 Dec 2026
+ * must-fix 1). Gives it, so the Task is queued as before.
+ */
+const withGoAhead = (taskId: string): string => {
+  const outcome = decideApproval([taskId, "--as", "Amy Wise"]);
+  if (!outcome.recorded) throw new Error(outcome.message);
+  return taskId;
+};
+
 const task = (instruction: string, ...args: string[]) =>
-  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args]);
+  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args, ...typeArgs(args)]);
 
 const refusedWith = (code: string) => expect.objectContaining({ refusal: expect.objectContaining({ code }) });
 const work = (id: string) => {
@@ -102,7 +128,8 @@ describe("fixed refusal codes (Mia's Q6)", () => {
     const say = (code: (typeof WORK_REFUSAL_CODES)[number], values = {}) => [workRefusalText({ code, values }, "terminal"), workRefusalText({ code, values }, "page")];
     expect(say("parent_required")).toEqual(["A deal belongs to a book. Name its book.", "A deal belongs to a book. Choose the book."]);
     expect(say("parent_cancelled", { name: "Mole's Big Day" })).toEqual(["A new deal can't be opened under a cancelled book.", "Mole's Big Day was cancelled, so no new deal can be opened in it."]);
-    expect(say("owner_only")).toEqual(["Make this change on the company page, signed in as the owner.", "Only the owner can change this, signed in, with a reason."]);
+    // Terminal wording changed (demo 1 Dec 2026, must-fix 3): the company page it named was removed.
+    expect(say("owner_only")).toEqual(["Only the owner can make this change, and Arturo has no way to make it at the terminal yet. Nothing was changed.", "Only the owner can change this, signed in, with a reason."]);
     expect(say("type_locked_to_unlocked", { type: "Will" })).toEqual([
       "A locked work type can't be changed to an unlocked one. Cancel the matter with a reason and open a new one.",
       "Will work can't be changed to an unlocked type. If it was opened with the wrong type, cancel it with a reason and open a new matter.",
@@ -171,7 +198,7 @@ describe("cancelling named work, and replacing it", () => {
   describe("what cancelling does to Tasks", () => {
     it("cancels queued Tasks, and a running one's result is set aside by Arturo and can't be signed off", async () => {
       const matter = open({ name: "Acme NDA", kind: "work" });
-      const running = task("Draft the NDA.", "--work", matter.id).taskId!;
+      const running = withGoAhead(task("Draft the NDA.", "--work", matter.id).taskId!);
       const queued = task("Draft the cover letter.", "--work", matter.id).taskId!;
       let during: ReturnType<typeof cancelWork> | undefined;
       vi.spyOn(llmClient, "generateWithConfiguredLlm").mockImplementation(async () => {

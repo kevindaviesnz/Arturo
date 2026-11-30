@@ -35,7 +35,7 @@ Aqua Regional runs three collaborating Functions and keeps every network action 
 /delegation request "Analyse a synthetic scenario where turbidity rises at a treatment inlet after heavy rain: evidence needed, high-level response options, public-health considerations, and the decisions a duty operator must make. Do not issue control instructions." --from "Response Coordination" --to "Water Quality Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

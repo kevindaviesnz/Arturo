@@ -33,8 +33,8 @@ A synthetic provenance note lives at `cli/scenario_harness/assets/provenance.txt
 ## Analyse from the exact record, approve, and decide
 
 ```text
-/task create "Analyse the supplied provenance note only: what documentation is missing, the ethics and legal questions raised (title, export, cultural-heritage status), the due-diligence steps needed, and why a curator must decide. Do not assert clear title or approve acquisition." --input-artefact artefact-1@1
-/approve <task-id>
+/task create "Analyse the supplied provenance note only: what documentation is missing, the ethics and legal questions raised (title, export, cultural-heritage status), the due-diligence steps needed, and why a curator must decide. Do not assert clear title or approve acquisition." --input-artefact artefact-1@1 --type general
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /create-human-task "Acquisition decision" "Decide whether due diligence can proceed and what documentation and reviews are required first. Do not approve acquisition."
 /complete-human-task <human-task-id> "Do not proceed until export records, title evidence, and a cultural-heritage assessment are obtained and legally reviewed. Planning only." --as "Chief Curator"

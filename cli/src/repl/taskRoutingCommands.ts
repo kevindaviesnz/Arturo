@@ -8,6 +8,17 @@ import { refuseWorkUnderChecks } from "../business/functionChecks";
 import { refuseStaffNotReady } from "../business/staffCheck";
 import { refuseTaskWithoutWork, refuseWorkUnderLocks, type DraftKind } from "../work/workLocks";
 import { getWork } from "../work/workStore";
+import { getPracticeSetting } from "../work/practiceSetting";
+import { labelForWorkType } from "../work/workTypePick";
+import { createJobApprovalChain } from "../runtime/approvalRuntime";
+import { getApprovalChain } from "../runtime/approvalChainStore";
+import {
+  checkTaskWorkType,
+  FIRST_TASK_GO_AHEAD_RULE_ID,
+  formatFirstGoAheadLines,
+  needsFirstGoAhead,
+  type TaskStartOrigin,
+} from "../task/taskStartCheck";
 import { UNVERIFIED_WORK, type WorkRecord } from "../work/workRecord";
 import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { formatClientRecordForWorker, type ClientRecord } from "../clients/clientRecords";
@@ -60,6 +71,7 @@ import {
 import {
   enqueueJob,
   getJob,
+  requestJobApproval,
 } from "../runtime/jobQueue";
 
 import {
@@ -75,7 +87,7 @@ import {
 } from "../staffing/staffingStore";
 
 const TASK_CREATE_USAGE =
-  'Usage: /task create "<one-clear-outcome>" [--job "<job>"] [--enterprise "<enterprise>"] [--search-query "<query>"] [--input-artefact <id@version[,id@version]>] [--after-artefact-approval <id@version[,id@version]>] [--procedure <proc-id@version>] [--follows <task-id>] [--asked-by "<person>"] [--client <client-id>] [--work <work-id>] [--pass-on <business-function|off>] [--write-only]';
+  'Usage: /task create "<one-clear-outcome>" [--job "<job>"] [--enterprise "<enterprise>"] [--search-query "<query>"] [--input-artefact <id@version[,id@version]>] [--after-artefact-approval <id@version[,id@version]>] [--procedure <proc-id@version>] [--follows <task-id>] [--asked-by "<person>"] [--client <client-id>] [--work <work-id> | --type "<work type>"] [--pass-on <business-function|off>] [--write-only]';
 
 const TASK_CAPABILITY_FLAGS = [
   "--capability",
@@ -103,6 +115,9 @@ const TASK_OPTION_FLAGS = [
   // Where its result goes before a person signs it off: another business
   // function's AI worker to check it, or "off" for straight back.
   "--pass-on",
+  // The work type, picked by the person, when the Task belongs to no typed
+  // piece of work (task/taskStartCheck.ts).
+  "--type",
 ] as const;
 
 export type TaskCreateOptions = {
@@ -143,6 +158,8 @@ export type TaskCreateOptions = {
   readonly clientReference?: string;
   /** The named piece of work this Task belongs to, by id (work/workStore.ts). Set once. */
   readonly workReference?: string;
+  /** The work type the person picked, when the Task belongs to no typed piece of work. */
+  readonly typeReference?: string;
   /**
    * The person knows no AI worker can do what the instruction asks (add a
    * client, send email, change other software, set a reminder) and wants it
@@ -203,6 +220,7 @@ export function parseTaskCreateOptions(
     askedBy?: string;
     clientReference?: string;
     workReference?: string;
+    typeReference?: string;
     writeOnly?: boolean;
     passOn?: string;
   } = {};
@@ -320,6 +338,8 @@ export function parseTaskCreateOptions(
         values.clientReference = value;
       } else if (optionFlag === "--work") {
         values.workReference = value;
+      } else if (optionFlag === "--type") {
+        values.typeReference = value;
       } else if (optionFlag === "--pass-on") {
         values.passOn = value;
       } else if (optionFlag === "--asked-by") {
@@ -966,7 +986,7 @@ export type TaskCreateOutcome = {
 };
 
 /** Fixed refusal codes from createTask. */
-export type TaskCreateRefusalCode = "chain_depth_exceeded" | WebSearchRefusalCode;
+export type TaskCreateRefusalCode = "chain_depth_exceeded" | WebSearchRefusalCode | "work_type_missing" | "work_type_unknown" | "work_type_locked" | "work_type_twice";
 
 /**
  * The refusal when a Task would be deeper than MAX_CHAIN_DEPTH in a chain
@@ -991,6 +1011,11 @@ export type TaskCreateInternal = {
    * must belong to a matter (work/workLocks.ts refuseTaskWithoutWork).
    */
   readonly draftKind?: DraftKind;
+  /**
+   * Who or what is starting the work (task/taskStartCheck.ts). Unset means a
+   * person, so a caller that says nothing gets the strict check.
+   */
+  readonly origin?: TaskStartOrigin;
 };
 
 /** The capabilities of each AI Worker staffed on a Function. SIDE EFFECT: Reads staffing and Worker state. */
@@ -1255,6 +1280,27 @@ export function createTask(
     return refuse(refusedByChecks);
   }
 
+  // The one start check (task/taskStartCheck.ts, demo 1 Dec 2026 must-fix 1):
+  // a work type picked by a person, after the other refusals (so a lock or a
+  // check still names itself first) and before anything is written. Every way of
+  // starting work comes through here.
+  const origin: TaskStartOrigin = internal.origin ?? (internal.passOnClaim ? "pass-on" : "person");
+  const workType = checkTaskWorkType({
+    origin,
+    enterpriseId: enterpriseOfFunction,
+    ...(work ? { work } : {}),
+    ...(parsed.options.typeReference !== undefined ? { typeReference: parsed.options.typeReference } : {}),
+    request: parsed.options.request,
+    ...(followed?.workType ? { inheritedType: followed.workType } : {}),
+  });
+  if (!workType.ok) {
+    return { created: false, code: workType.code, message: workType.message };
+  }
+
+  // The first Task at a business always waits for a go-ahead (decided here,
+  // before it is queued, so the answer does not depend on this Task).
+  const firstGoAhead = needsFirstGoAhead(jobResolution.job.enterpriseId);
+
   const request = client
     ? [parsed.options.request, "", formatClientRecordForWorker(client, getClientTerms(client.enterpriseId))].join("\n")
     : parsed.options.request;
@@ -1306,18 +1352,33 @@ export function createTask(
         requestedBy,
         clientId: client?.id,
         workId: work?.id,
+        // Recorded on the Task itself, so a retry, a reply or a pass-on
+        // carries the same person's pick (task/carriedTaskArgs.ts).
+        ...(workType.source === "type" ? { workType: workType.typeId } : {}),
       }
     );
-  const taskWithGates =
+  const gated =
     waitForArtefactApprovals(
       queuedTask
     );
+  // Held for its go-ahead: a signed approval chain marked as the first
+  // Task's, released only by /approve (runtime/approvalGate.ts).
+  if (firstGoAhead && !getApprovalChain(gated.id)) {
+    createJobApprovalChain(gated.id, 1, undefined, FIRST_TASK_GO_AHEAD_RULE_ID);
+  }
+  const taskWithGates =
+    firstGoAhead && gated.status === "queued"
+      ? requestJobApproval(gated.id)
+      : gated;
   if (passOnChoice) {
     recordPassOnChoice({ jobId: taskWithGates.id, choice: passOnChoice, ...(requestedBy ? { by: requestedBy } : {}), at: Date.now() });
   }
 
+  // Held for its first go-ahead it is not queued, so it does not say so.
   say(
-    `task queued: ${taskWithGates.id}`
+    taskWithGates.status === "awaiting_approval" && firstGoAhead
+      ? `task created, awaiting a go-ahead: ${taskWithGates.id}`
+      : `task queued: ${taskWithGates.id}`
   );
   say(
     `selected Function: ${jobResolution.job.label}`
@@ -1325,6 +1386,7 @@ export function createTask(
   if (requestedBy) say(`asked for by: ${requestedBy}`);
   if (client) say(`for: ${client.name} (${client.id})`);
   if (work) say(`work: ${work.name} (${work.id})`);
+  if (workType.source === "type") say(`work type: ${labelForWorkType(workType.typeId, getPracticeSetting(enterpriseOfFunction).customMatterTypes)}`);
   say(
     `selected worker: ${workerResolution.worker.displayName ?? workerResolution.worker.name}`
   );
@@ -1350,6 +1412,10 @@ export function createTask(
     say(
       `status: awaiting Artefact approval (${artefactContext.artefactApprovalDependencies?.join(", ")})`
     );
+  }
+
+  if (firstGoAhead) {
+    for (const line of formatFirstGoAheadLines(taskWithGates.id)) say(line);
   }
 
   broadcastEvent(

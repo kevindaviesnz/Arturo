@@ -32,7 +32,7 @@ Ironvale Mining runs two collaborating Functions and keeps every operational act
 /delegation request "Analyse a synthetic scenario where slope-monitoring data suggests movement near an active bench: evidence needed, high-level stabilisation options, exclusion-zone considerations, and the decisions a mine manager must make. Do not issue an operational instruction." --from "Operations Planning" --to "Geotechnical Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

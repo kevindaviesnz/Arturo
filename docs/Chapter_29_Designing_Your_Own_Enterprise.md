@@ -173,7 +173,7 @@ Add a supported capability-based gate:
 The review Task should be `awaiting_approval`. Approve it using its ID:
 
 ```text
-/approve <review-task-id>
+/approve <review-task-id> --as "<your name>"
 /approval-status <review-task-id>
 /task inspect <review-task-id>
 ```

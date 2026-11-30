@@ -31,8 +31,8 @@ A synthetic BOM lives at `cli/scenario_harness/assets/bom.txt`.
 ## Estimate from the exact Artefact, then approve
 
 ```text
-/task create "Analyse the supplied bill of materials and estimate the material quantities needed, then list every missing price and input required for a real quote. Use only the supplied bill of materials; do not invent prices or suppliers." --input-artefact artefact-1@1
-/approve <task-id>
+/task create "Analyse the supplied bill of materials and estimate the material quantities needed, then list every missing price and input required for a real quote. Use only the supplied bill of materials; do not invent prices or suppliers." --input-artefact artefact-1@1 --type general
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```
