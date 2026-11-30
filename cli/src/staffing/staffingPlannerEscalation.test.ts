@@ -6,6 +6,7 @@ import { createStaffingPlan } from "./staffingPlanner";
 
 vi.mock("../llm/llmClient", () => ({
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
   generateWithConfiguredLlm: vi.fn(),
   generateWithPaidEscalation: vi.fn(),
 }));

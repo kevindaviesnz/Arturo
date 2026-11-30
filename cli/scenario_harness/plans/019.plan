@@ -1,6 +1,4 @@
 # Scenario 019 — Newsroom fact-check desk: draft, reject, approve, human editor sign-off
-/reset
-yes
 /enterprise
 Meridian Newsroom
 Publish only what has been checked, with an editor accountable for every claim.

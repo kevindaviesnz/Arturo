@@ -3,8 +3,6 @@
 #
 # /staff proposes a model-generated plan, so the number of Workers varies; the
 # @staff directive answers the per-Worker review until the plan is applied.
-/reset
-yes
 @timeout 240
 /enterprise
 Harbour Youth Trust

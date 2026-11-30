@@ -22,6 +22,7 @@ const allowedRuntimeTableNames =
 const allowedRuntimeColumnNames =
   new Set([
     "workflow_definition",
+    "worker_id",
     "archetype",
     "system",
     "availability",
@@ -663,6 +664,26 @@ export function migrateRuntimeDatabase(
       PRIMARY KEY (enterprise_id, worker_name)
     );
 
+    CREATE TABLE IF NOT EXISTS ai_acceptance_seen (
+      scope TEXT PRIMARY KEY,
+      seen_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS terminal_only_marks (
+      enterprise_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      target TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (enterprise_id, kind, target)
+    );
+
+    CREATE TABLE IF NOT EXISTS go_ahead_rights (
+      enterprise_id TEXT NOT NULL,
+      worker_name TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (enterprise_id, worker_name)
+    );
+
     CREATE TABLE IF NOT EXISTS authority_changes (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       record_json TEXT NOT NULL
@@ -704,6 +725,28 @@ export function migrateRuntimeDatabase(
     CREATE TABLE IF NOT EXISTS result_sign_offs (
       job_id TEXT PRIMARY KEY,
       record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS task_authors (
+      job_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS result_ai_acceptances (
+      job_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sign_off_rules (
+      function_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_sign_off_grants (
+      function_id TEXT NOT NULL,
+      worker_id TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (function_id, worker_id)
     );
 
     CREATE TABLE IF NOT EXISTS approval_chains (
@@ -858,9 +901,19 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS keep_signed_records (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");
+  // Stable Worker IDs (worker sign-off final, point 15). Workers saved before
+  // this get one now, once; it never changes after that.
+  addColumnIfMissing(db, "workers", "worker_id", "TEXT");
+  db.prepare("UPDATE workers SET worker_id = 'wkr-' || lower(hex(randomblob(16))) WHERE worker_id IS NULL OR worker_id = ''").run();
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS workers_worker_id ON workers(worker_id)");
 
   addColumnIfMissing(
     db,

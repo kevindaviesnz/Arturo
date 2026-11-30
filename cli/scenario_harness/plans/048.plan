@@ -1,6 +1,4 @@
 # Scenario 048 — Smart port operations (capstone): four Functions, deny, governance, schedule, memory, delegation, human
-/reset
-yes
 /enterprise
 Meridian Smart Port
 Run the port safely and efficiently with evidence-led analysis and accountable human control of every physical action.

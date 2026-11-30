@@ -78,7 +78,7 @@ export function createFullHelpText(): string {
         '/workers --capability "<capability>"',
         '/workers remove "<worker-name>"',
         "/capabilities [<capability>]",
-        "/reset",
+        "/reset (refused here; wipe from the maintained terminal: npm run ui)",
         "/exit",
       ],
     },

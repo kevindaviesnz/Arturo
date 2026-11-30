@@ -8,7 +8,7 @@ import { ENROLMENT_LINK_LIFE_MS, OFF_TERMINAL_LINK_LIFE_MS } from "../runtime/ch
 import { clearJobs, enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { hashResult } from "../runtime/resultSignOff";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
-import { addEnterprisePerson } from "../testing/cliTestSetup";
+import { addEnterprisePerson, ensureTestAuthor } from "../testing/cliTestSetup";
 import { setAsideTaskResult } from "../task/taskSetAside";
 import { signOffTaskResult } from "../task/taskSignOff";
 import {
@@ -190,7 +190,7 @@ describe("off-terminal links are revoked on sign-off, set-aside, a role change o
 
   const finished = (output = "The lease is one-sided.") =>
     replaceJob({
-      ...enqueueJob("Review the lease.", undefined, {
+      ...enqueueJob("Review the lease.", ensureTestAuthor(), {
         businessFunctionId: FUNCTION_ID,
         enterpriseId,
       }),

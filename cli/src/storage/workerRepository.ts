@@ -15,12 +15,22 @@ import type {
   AgentArchetype,
 } from "../agents/agentArchetype";
 
+import crypto from "node:crypto";
+
 import {
   runtimeDb,
 } from "./runtimeDatabase";
 
 export type PersistedWorker = {
   name: string;
+
+  /**
+   * The Worker's stable ID. Set once when the Worker is first saved and kept
+   * across every later save under the same name and kind. Grants and the
+   * own-work check key on this, never only on a name (worker sign-off
+   * final, section 1 point 15).
+   */
+  id?: string;
 
   displayName?: string;
 
@@ -124,6 +134,8 @@ export function toWorkerRow(
   return {
     name:
       worker.name,
+    workerId:
+      worker.id ?? null,
     displayName:
       worker.displayName ?? null,
     email:
@@ -166,6 +178,8 @@ export function fromWorkerRow(
   return {
     name:
       row.name,
+    id:
+      row.workerId ?? undefined,
     displayName:
       row.displayName ?? undefined,
     email:
@@ -226,7 +240,8 @@ export function saveWorker(
         system,
         availability,
         human_mode,
-        workflow_definition
+        workflow_definition,
+        worker_id
       )
       VALUES (
         @name,
@@ -241,7 +256,8 @@ export function saveWorker(
         @system,
         @availability,
         @humanMode,
-        @workflowDefinition
+        @workflowDefinition,
+        @workerId
       )
     `)
     .run(
@@ -276,7 +292,8 @@ export function loadWorkers():
           system,
           availability,
           human_mode as humanMode,
-          workflow_definition as workflowDefinition
+          workflow_definition as workflowDefinition,
+          worker_id as workerId
         FROM workers
         ORDER BY name ASC
       `)
@@ -285,6 +302,16 @@ export function loadWorkers():
   return rows.map(
     fromWorkerRow
   );
+}
+
+/**
+ * A new stable Worker ID. Random, so a Worker removed and registered again
+ * under the same name is a different Worker.
+ *
+ * PURE apart from randomness.
+ */
+export function newWorkerId(): string {
+  return `wkr-${crypto.randomUUID()}`;
 }
 
 /**

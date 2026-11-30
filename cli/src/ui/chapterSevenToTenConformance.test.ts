@@ -9,6 +9,7 @@ import {
 
 vi.mock("../llm/llmClient", () => ({
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
   generateWithConfiguredLlm: vi.fn(async ({ prompt }: { prompt: string }) => ({
     response: prompt.includes("You measure outcomes for an Arturo Business Function Runtime")
       ? JSON.stringify({

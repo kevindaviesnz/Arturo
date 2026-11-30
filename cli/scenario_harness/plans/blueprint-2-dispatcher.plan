@@ -3,8 +3,6 @@
 # The AI Worker never claims to have picked anything off a shelf. It produces
 # directives; the physical work is a Human Task assigned to a named person, and
 # it stays open until that person records what they actually did.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

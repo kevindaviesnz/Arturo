@@ -106,12 +106,16 @@ the eventual result is correct, safe, or externally verified.
 | Command | What it does |
 |---|---|
 | `/clear` | Clear the terminal display without deleting Arturo records. |
-| `/reset` | Delete application state and return Arturo to first-use state. |
+| `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
+| `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
+| `/sign-off-rule` | Say who may sign off a business function's work: only a person, or a person or an AI worker the owner has given a grant. |
 | `/help` | Show the command overview or detailed help for one command. |
 | `/exit` | Stop the native terminal interface. |
 
-`/clear` affects the display only. `/reset` is destructive, asks for
-confirmation, and has no undo.
+`/clear` affects the display only. `/reset` asks the owner to sign in, offers a
+copy of signed records first, needs the business name typed, and has no undo.
+It does not undo anything already sent outside Arturo, and it is not a privacy
+tool.
 
 ## Older names Arturo still accepts
 

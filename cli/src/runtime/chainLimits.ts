@@ -78,3 +78,38 @@ export function resolveOffTerminalLinkLifeMs(requestedMs?: number): number {
   }
   return Math.min(Math.floor(requestedMs), OFF_TERMINAL_LINK_LIFE_MS);
 }
+
+/**
+ * How long a pending /reset question stays open (reset brief final, story 1).
+ * After this it is cleared, and the person types /reset again.
+ */
+export const RESET_CONFIRMATION_MINUTES = 5;
+
+/** Wrong business names in a row before the /reset question ends (story 6). */
+export const RESET_NAME_MISSES = 2;
+
+/**
+ * The wait before switching "keep signed records" off, or lifting a legal
+ * hold, takes effect: the agreed loosening pattern (reset brief final, story 5).
+ */
+export const KEEP_SIGNED_RECORDS_LOOSENING_HOURS = 12;
+
+/**
+ * AI acts in a row an AI worker's acceptance may make: an AI-written result
+ * and one AI acceptance. Only a person's verified sign-off resets the count
+ * (worker sign-off final, point 6).
+ */
+export const AI_ACCEPTANCE_MAX_AI_ACTS = 2;
+
+/**
+ * The largest shared sign-off bundle given to an AI signer, in characters. A
+ * bundle bigger than this is refused, never shortened (worker sign-off
+ * final, point 18).
+ */
+export const SIGN_OFF_BUNDLE_MAX_CHARS = 60_000;
+
+/**
+ * The wait before a loosening of who may sign off takes effect: an AI grant,
+ * or switching off "a person must sign off" (worker sign-off final, point 8).
+ */
+export const SIGN_OFF_LOOSENING_HOURS = 12;

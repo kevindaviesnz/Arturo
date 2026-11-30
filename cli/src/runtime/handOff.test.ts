@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ensureTestAuthor } from "../testing/cliTestSetup";
 import { addWorker, clearWorkers, createHumanWorker } from "../control/workers";
 import { clearBusinessFunctionDefinitions, saveBusinessFunctionDefinition } from "../business/businessFunctionDefinitionStore";
 import { createBusinessFunctionDefinition } from "../business/businessFunctionDefinition";
@@ -54,7 +55,7 @@ describe("handing a signed-off result to the next person", () => {
 
   const brief = (text = "Brief: burgundy.") =>
     replaceJob({
-      ...enqueueJob("Write one brief.", "Design Brief Creator", { businessFunctionId: FUNCTION_ID, enterpriseId: "e-1", inputArtefactRefs: ["artefact-5@1"] }),
+      ...enqueueJob("Write one brief.", ensureTestAuthor("Design Brief Creator"), { businessFunctionId: FUNCTION_ID, enterpriseId: "e-1", inputArtefactRefs: ["artefact-5@1"] }),
       status: "completed",
       output: `${AI}${text}`,
     });

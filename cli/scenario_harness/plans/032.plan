@@ -1,6 +1,4 @@
 # Scenario 032 — Water utility operations: three Functions, deny policy, delegation, human decision
-/reset
-yes
 /enterprise
 Aqua Regional
 Deliver safe water with evidence-led analysis and accountable human control of every network action.

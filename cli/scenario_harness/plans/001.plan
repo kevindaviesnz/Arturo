@@ -1,6 +1,4 @@
 # Scenario 001 — Solar customer education (canonical working flow)
-/reset
-yes
 /enterprise
 BrightSky Solar
 Help residential solar customers make good decisions with honest, uncertainty-aware information.

@@ -3,10 +3,18 @@ import { continueRouteAfterSignOff, recordCheckSeenAtSignOff, signOffAlongside }
 import { resolveApprovalCommandIdentity } from "../repl/approvalCommands";
 import { getJob } from "../runtime/jobQueue";
 import {
+  AI_WORKER_LABEL,
+  formatSignerName,
+  NO_PERSON_SIGNED,
+  readAiAcceptanceStanding,
   readResultSignOffStanding,
   recordResultSignOff,
   refuseResultSignOff,
 } from "../runtime/resultSignOff";
+import { getWorker, getWorkerById } from "../control/workers";
+import { getAiSignOffGrant } from "../business/signOffRules";
+import { formatNzTime } from "../core/nzTime";
+import { resolveTaskAuthor } from "../runtime/taskAuthor";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
 import { deliverHandOff } from "../runtime/handOff";
 import { readResultSetAsideStanding } from "../runtime/resultSetAside";
@@ -28,6 +36,10 @@ import {
   type EmailAcceptanceInput,
 } from "../staffing/emailAcceptance";
 import { revokeOffTerminalLinksForJob } from "../offterminal/offTerminalLinks";
+import { BOT_SESSION_SIGN_OFF_REFUSAL, isBotSessionActive } from "../bot/botSession";
+import { refuseOwnWork } from "./ownWork";
+import { isPersonWorker, refuseAiSigner } from "./aiSignerGate";
+import { assembleSignOffBundle, type SignOffBundle } from "./signOffBundle";
 
 export type TaskSignOffOutcome = {
   readonly signedOff: boolean;
@@ -92,13 +104,28 @@ function parseEmailAcceptanceArgs(args: readonly string[]): {
  * SIDE EFFECT: May write a signed sign-off and broadcast a runtime event.
  */
 export function signOffTaskResult(
-  args: readonly string[]
+  args: readonly string[],
+  options: { readonly aiAcceptance?: AiAcceptanceAnswer } = {}
 ): TaskSignOffOutcome {
   const refused = (message: string, code?: string): TaskSignOffOutcome => ({
     signedOff: false,
     message,
     ...(code ? { code } : {}),
   });
+
+  // Bot mode records no sign-off of any kind, whatever --approve or --as
+  // says. Checked first, before anything is resolved or written.
+  if (isBotSessionActive()) {
+    broadcastEvent("job.result_sign_off_refused", "warn", "Sign-off refused: bot mode records no sign-off");
+    return refused(BOT_SESSION_SIGN_OFF_REFUSAL, "bot_mode");
+  }
+
+  // An AI worker's acceptance, after its single model call answered accept
+  // (task/aiAcceptance.ts). Every refusal runs again here, before anything
+  // is written, and the record goes through the same recordResultSignOff.
+  if (options.aiAcceptance) {
+    return recordAiAcceptance(args[0] ?? "", options.aiAcceptance);
+  }
 
   let identity;
   try {
@@ -127,6 +154,44 @@ export function signOffTaskResult(
       `${taskId} is a check of ${checking.sourceTaskId}, kept with it. Sign off ${checking.sourceTaskId} instead. Nothing was recorded.`
     );
   }
+
+  // Who is signing, by kind. Only a person's sign-off can be recorded until
+  // the owner can grant an AI worker the right (worker sign-off final, build
+  // step 6). An AI worker, or a Worker whose kind can't be read, is refused
+  // here and on the off-terminal path and with an emailed-acceptance note,
+  // all of which come through this function (point 17). Fail closed.
+  const signerWorker = getWorker(identity.registryName);
+  if (!isPersonWorker(signerWorker)) {
+    // The hard gate first (task/aiSignerGate.ts): keyed on the stable Worker
+    // ID and kind, re-evaluated now, and refusing wherever an AI worker would
+    // be refused. Until AI grants exist it always refuses.
+    const gate = refuseAiSigner({ job, signerWorkerId: signerWorker?.id, signerName: identity.workerName });
+    if (gate) {
+      broadcastEvent("job.result_sign_off_refused", "warn", `Sign-off of Task ${taskId} refused: ${gate.code}`);
+      return refused(gate.message, gate.code);
+    }
+    const name = identity.workerName;
+    const message = signerWorker?.kind === "ai"
+      ? `${name} ${AI_WORKER_LABEL} is an AI worker. An AI worker can't accept a result here: no AI worker has been given that right. Nothing was recorded.`
+      : `Arturo can't tell whether ${name} is a person, so ${name} can't sign this off. Nothing was recorded.`;
+    broadcastEvent("job.result_sign_off_refused", "warn", `Sign-off of Task ${taskId} refused: ${name} is not a person`);
+    return refused(message, "signer_not_person");
+  }
+  if (!signerWorker) return refused(USAGE);
+
+  // Nobody signs off their own work, and an author Arturo can't tell apart
+  // fails closed (worker sign-off final, Story 3). Keyed on the stable Worker
+  // ID as well as the name, so --as cannot get round it.
+  const ownWork = refuseOwnWork(job, identity.registryName, identity.workerName);
+  if (ownWork) {
+    broadcastEvent(
+      "job.result_sign_off_refused",
+      "warn",
+      `Sign-off of Task ${taskId} refused: ${ownWork.code === "own_work" ? `${identity.workerName} did the work` : "who did the work is unclear"}`
+    );
+    return refused(ownWork.message, ownWork.code);
+  }
+  const author = resolveTaskAuthor(job);
 
   // The person's sign-off right, checked again here so a grant taken away
   // (or never given) cannot be bypassed by an approval-capable mode alone.
@@ -195,6 +260,9 @@ export function signOffTaskResult(
     return refused(`${locked} Nothing was recorded.`);
   }
 
+  // One person's sign-off per result. An AI worker's acceptance is a
+  // separate record and does not stop a person signing it off: only a
+  // person's sign-off releases work (worker sign-off final, point 17).
   const standing = readResultSignOffStanding(job);
   if (standing.state === "signed") {
     return refused(
@@ -224,7 +292,14 @@ export function signOffTaskResult(
   const signedAt = Date.now();
   let acceptanceLine: string | undefined;
   runtimeDb.transaction(() => {
-    recordResultSignOff(job, identity.workerName, signedAt, signOffAlongside(job));
+    recordResultSignOff(job, identity.workerName, signedAt, signOffAlongside(job), {
+      kind: "person",
+      ...(signerWorker.id ? { workerId: signerWorker.id } : {}),
+      ...(author.state === "known" ? { authorWorkerId: author.workerId } : {}),
+      // The same bundle an AI signer would be given, bound by its hash
+      // (worker sign-off final, point 18). Read it with /task bundle.
+      bundleSha256: assembleSignOffBundle(job).sha256,
+    });
     revokeOffTerminalLinksForJob(job.id, signedAt);
     recordNextAction("after-sign-off", job.id, signedAt, identity.workerName);
     if (acceptanceInput) {
@@ -289,4 +364,101 @@ export function runAfterSignOff(job: Job, signedOffBy: string): { readonly route
     );
   }
   return { routeLine, handOff };
+}
+
+
+/**
+ * What an AI worker's single model call answered, with what it ran under.
+ * Only an "accept" answer is ever passed here.
+ */
+export type AiAcceptanceAnswer = {
+  readonly signerWorkerId: string;
+  readonly model: string;
+  readonly provider: string;
+  readonly settingsHash: string;
+  /** The SHA-256 of the bundle the model was given. */
+  readonly bundleSha256: string;
+};
+
+/**
+ * Why this AI worker may not accept this result now, or undefined when it
+ * may. Run before the model call and again after it, inside
+ * signOffTaskResult, so nothing that changed meanwhile is missed.
+ *
+ * SIDE EFFECT: Reads records (see refuseAiSigner).
+ */
+export function refuseAiAcceptance(
+  job: Job,
+  signerWorkerId: string,
+  signerModel: string,
+  bundle: SignOffBundle
+): { readonly message: string; readonly code: string } | undefined {
+  const signer = getWorkerById(signerWorkerId);
+  if (!signer || signer.kind !== "ai") {
+    return { message: "Only a registered AI worker can accept a result this way. Nothing was recorded.", code: "ai_signer_kind_unknown" };
+  }
+  const checking = passOnChecking(job.id);
+  if (checking) return { message: `${job.id} is a check of ${checking.sourceTaskId}, kept with it. Nothing was recorded.`, code: "check_not_signable" };
+  const person = readResultSignOffStanding(job);
+  if (person.state === "signed") return { message: `${job.id} was already signed off by ${person.signOff.worker}. Nothing was recorded.`, code: "already_signed" };
+  const accepted = readAiAcceptanceStanding(job);
+  if (accepted.state === "signed") return { message: `${job.id} was already accepted by ${formatSignerName(accepted.signOff)}. Nothing was recorded.`, code: "already_accepted" };
+  if (accepted.state === "unverified") return { message: `An AI acceptance is stored for ${job.id} but does not verify. A person must sign it off. Nothing was recorded.`, code: "acceptance_unverified" };
+  const setAside = readResultSetAsideStanding(job);
+  if (setAside.state === "set_aside") return { message: `${setAside.setAside.worker} set ${job.id} aside. Nothing was recorded.`, code: "set_aside" };
+  const ownWork = refuseOwnWork(job, signer.name, signer.displayName ?? signer.name);
+  if (ownWork) return ownWork;
+  const outOfOrder = refuseSignOffOrder(job);
+  if (outOfOrder) return { message: outOfOrder.message, code: outOfOrder.code ?? "order" };
+  const locked = refuseWorkUnderLocks({ workId: job.workId, enterpriseId: job.enterpriseId, functionId: job.businessFunctionId, when: "signoff" });
+  if (locked) return { message: `${locked} Nothing was recorded.`, code: "locked" };
+  const gate = refuseAiSigner({ job, signerWorkerId, signerName: signer.name, signerModel, bundle });
+  if (gate) return gate;
+  return undefined;
+}
+
+/** SIDE EFFECT: May write a signed AI acceptance and broadcast an event. */
+function recordAiAcceptance(taskId: string, answer: AiAcceptanceAnswer): TaskSignOffOutcome {
+  const refused = (message: string, code?: string): TaskSignOffOutcome => ({ signedOff: false, message, ...(code ? { code } : {}) });
+  const job = getJob(taskId);
+  const refusal = refuseResultSignOff(job, taskId);
+  if (!job || refusal) return refused(refusal ?? "There is no such Task. Nothing was recorded.");
+  const bundle = assembleSignOffBundle(job);
+  if (bundle.sha256 !== answer.bundleSha256) {
+    return refused(`${taskId} changed while the AI worker was reading it, so its answer does not count. Nothing was recorded.`, "bundle_changed");
+  }
+  const again = refuseAiAcceptance(job, answer.signerWorkerId, answer.model, bundle);
+  if (again) {
+    broadcastEvent("job.result_sign_off_refused", "warn", `AI acceptance of Task ${taskId} refused after the model answered: ${again.code}`);
+    return refused(again.message, again.code);
+  }
+  const signer = getWorkerById(answer.signerWorkerId)!;
+  const grant = getAiSignOffGrant({ functionId: job.businessFunctionId, workerId: answer.signerWorkerId });
+  const author = resolveTaskAuthor(job);
+  if (!grant || author.state !== "known") return refused("The AI worker's grant or the author could not be confirmed. Nothing was recorded.", "ai_signer_no_grant");
+  const acceptedAt = Date.now();
+  runtimeDb.transaction(() => {
+    recordResultSignOff(job, signer.name, acceptedAt, signOffAlongside(job), {
+      kind: "ai",
+      workerId: answer.signerWorkerId,
+      authorWorkerId: author.workerId,
+      grantId: grant.grantId,
+      model: answer.model,
+      provider: answer.provider,
+      settingsHash: answer.settingsHash,
+      bundleSha256: answer.bundleSha256,
+    });
+  })();
+  // An AI acceptance releases nothing: no route goes on and nothing is
+  // handed to a person as signed off (point 17).
+  broadcastEvent("job.result_ai_accepted", "info", `Result of Task ${taskId} accepted by ${signer.name} ${AI_WORKER_LABEL}. No person has signed it off.`);
+  return {
+    signedOff: true,
+    message: [
+      `Accepted by ${signer.name} ${AI_WORKER_LABEL}.`,
+      formatNzTime(acceptedAt),
+      NO_PERSON_SIGNED,
+    ].join("\n"),
+    code: "ai_accepted",
+  };
 }

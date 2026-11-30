@@ -11,6 +11,7 @@ import { listRuntimeEventStore } from "../runtime/runtimeEventStore";
 import { listAllOperationalMemory } from "../memory/operationalMemoryStore";
 import type { WorkStreamEntry } from "./uiState";
 import { formatHandBackCount, formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
+import { formatSignOffHomeLines } from "../business/signOffHomeLines";
 
 function percentage(part: number, total: number): string {
   return total === 0 ? "—" : `${Math.round((part / total) * 100)}%`;
@@ -105,6 +106,10 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
           body: formatHandBackWaitingSection() as string,
         }]
       : []),
+    ...((): WorkStreamEntry[] => {
+      const signOff = formatSignOffHomeLines();
+      return signOff.length ? [{ actor: "Arturo", label: "Sign-offs", body: signOff.join("\n") }] : [];
+    })(),
     {
       actor: "Arturo",
       label: "Next move",
@@ -122,16 +127,18 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
 /** What's waiting: its own section for handed-back drafts, plus any other waits. */
 export function createWhatsWaitingEntries(): readonly WorkStreamEntry[] {
   const section = formatHandBackWaitingSection();
+  const signOff = formatSignOffHomeLines();
+  const signOffEntry: WorkStreamEntry[] = signOff.length ? [{ actor: "Arturo", label: "Sign-offs", body: signOff.join("\n") }] : [];
   if (!section) {
     return [{
       actor: "Arturo",
       label: "What's waiting",
       body: "Nothing needs a new signer.",
-    }];
+    }, ...signOffEntry];
   }
   return [{
     actor: "Arturo",
     label: "What's waiting",
     body: section,
-  }];
+  }, ...signOffEntry];
 }

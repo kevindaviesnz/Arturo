@@ -13,8 +13,6 @@
 #
 # Deliberately has no Human Worker in it at all. Nothing here needs approval,
 # because nothing here reaches outside Arturo: the reply is drafted, not sent.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

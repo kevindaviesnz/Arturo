@@ -5,8 +5,6 @@
 # operator asked for; this shows work nobody asked for, at the moment it is
 # created. The last /timeline is the payload: Task completed, Event published,
 # Function evaluated, Task created — four records, one typed command.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

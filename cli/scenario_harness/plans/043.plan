@@ -1,6 +1,4 @@
 # Scenario 043 — Mining operations safety: deny policy, delegation, memory, human sign-off
-/reset
-yes
 /enterprise
 Ironvale Mining
 Operate safely with evidence-led analysis and accountable human control of every operational action.

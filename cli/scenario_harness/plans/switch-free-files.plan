@@ -1,5 +1,3 @@
-/reset
-yes
 @timeout 90
 /enterprise
 Threadline

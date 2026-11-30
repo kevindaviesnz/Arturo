@@ -69,6 +69,13 @@ deployment, and the product should not be represented as such.
    `APPROVAL_SIGNING_SECRET` (or `APPROVAL_SIGNING_SECRET_FILE` outside the data
    directory). An attacker who can write the location of that secret can still re-sign
    approvals and off-terminal events.
+   A reset rotates the local auto-provisioned key, but an external
+   `APPROVAL_SIGNING_SECRET_FILE` survives. Anyone who holds that file can still re-check,
+   and forge, old signatures. The reset brief does not close item 1.
+   AI workers' grants (`ai_sign_off_grants`), the rules for who may sign off each business
+   function (`sign_off_rules`) and AI workers' acceptances (`result_ai_acceptances`) are signed
+   with the same local key as people's sign-offs, so anyone who can read the data folder can
+   forge any of them. The worker sign-off brief does not close item 1.
 2. **Policy-rule integrity still shares local-key and migration caveats.** Governance
    rules are now HMAC-signed, including their evaluation order. That closes the previous
    "edit the SQLite row from deny to allow" gap for an attacker who can alter only the
@@ -100,6 +107,10 @@ deployment, and the product should not be represented as such.
    one-time code and a usable device check is in place. Naming stand-ins, starting
    enrolment, confirming a credential, and switching the path on stay at the terminal.
    HMACs attest runtime records, not legal signatures or proof against a compromised host.
+   Owner verification for `/reset` depends on sign-in. If sign-in is off, or Arturo cannot
+   tell that the person is the owner, `/reset` is refused. The reset record says whether the
+   owner was verified. A signed-in owner role does not by itself prove who is at the
+   keyboard; it is stronger than the trusted-host default.
 
 5. **Loopback network surface.** Agent-supplied capability URLs may still reach
    `http://localhost` services. The off-terminal sign-off listener binds only `127.0.0.1`
@@ -112,6 +123,11 @@ deployment, and the product should not be represented as such.
 
 6. **Multi-tenant isolation, tamper-proof audit, backup/retention/recovery.** Not provided.
    "Persistent records" are durable, not compliance-grade tamper-evident audit.
+   The `/reset` copy and the reset record are durable but not tamper-proof. A wipe by the
+   owner, with the copy declined (and the "keep signed records" setting off, and no legal
+   hold), destroys signed history, and that is the business's responsibility. Backup,
+   retention and recovery are still not provided as a product, and still sit in the
+   direction of travel below as a prerequisite for any public or hosted offering.
 7. **Bot mode can satisfy the human-approval gate.** `npm run ui bot -- --approve`
    registers an automated operator (`cli/src/bot/botOperator.ts`) as a `guardian` Human
    and signs governed work under it. The approval chain then proves that *a script*
@@ -135,6 +151,18 @@ deployment, and the product should not be represented as such.
    script recorded under a real person's name — while telling the operator nothing had
    been approved. If either the refusal or the `--as` attribution is ever made conditional
    on anything else, that failure returns.
+
+   Bot mode, including `--approve` and `--as`, never produces sign-offs of any kind:
+   neither a person's sign-off nor an AI worker's acceptance (worker sign-off final). The
+   driver turns down every `/task signoff` line before it is typed, whatever the run was
+   started with and whatever name `--as` gives (`refuseBotSignOff` in `cli/src/bot/botDriver.ts`),
+   and `signOffTaskResult` — the one write path — refuses again while the process has been
+   driven by a bot (`cli/src/bot/botSession.ts`), for the rest of that process. `--approve`
+   still lets a run give go-aheads, which are not sign-offs.
+
+   No model and no scripted plan confirms a wipe. `/reset` stays in the bot's
+   `AUTO_DENIED` list, and its confirmation needs the owner's password and the typed
+   business name, which no plan supplies.
 8. **Procedure and policy integrity share the local-key caveat.** Procedure and policy
    signatures use the same runtime signing key as approvals, so item 1 applies: an attacker
    who can read a local co-located key can forge a Procedure or policy just as they can
@@ -564,6 +592,17 @@ deployment, and the product should not be represented as such.
     HMAC-signed with the local signing key (item 24), so an edited rule is not followed, with the
     local-key caveat of item 1; and "who set it" is a name chosen on a page that trusts whoever is
     at the computer (item 10).
+    Since the worker sign-off brief, a chain may end in an AI worker's acceptance only where its
+    rules allow one (`refuseAiSigner`, `refuseAiChain`: a business function answered "a person or
+    an AI worker", an owner-signed grant whose 12-hour wait has passed, a different model from the
+    one that wrote it, every source readable, at most 2 AI acts in a row, nothing built on a
+    result only an AI worker accepted). That acceptance is model judgement, not human assurance.
+    A person must sign off locked work, work marked for sign-off at the terminal only, and anything
+    leaving the business (item 26). (The terminal-only mark is not in the code yet; when it is, the
+    gate must refuse it.) The AI worker may answer only accept or decline, with no tools; the
+    structured answer fixes the form, not the judgement: this limit is reduced, not closed. A
+    different model or provider reduces correlated error; it does not make the reviewer
+    independent.
 
 24. **A result can go along a route of steps a person set, before anyone signs it off.** A person
     who can sign off work may set a business function so that its results go along a route of at
@@ -605,6 +644,9 @@ deployment, and the product should not be represented as such.
     result before it, not every earlier one. Signing off any one document records who accepted
     it; it does not show the signer is qualified to supervise the work (a lawyer's review, for
     a law practice), which remains the business's duty.
+    A route may end in an AI worker's acceptance only where the worker sign-off rules allow it
+    (item 23), and that is marked: "Accepted by <name> (AI worker)" and "No person has signed this
+    off." An AI acceptance does not let a route go on and is not a sign-off of the run.
 
 
 25. **The company page, and the HTTP servers that served it, are gone.** `cli/src/company`
@@ -627,6 +669,27 @@ deployment, and the product should not be represented as such.
     behind a tunnel, loopback is not proof of presence at the host (item 5); the
     real-person test gate must be passed on the business's own tunnel before a hosted
     relay is considered.
+    Visibility parity (a person and an AI signer are given the same sign-off bundle,
+    `/task bundle`) is a convention at a shared host until a later brief: anyone at the
+    terminal can read any result. No new limit on what a person can see ships until then.
+
+26. **Only a person's sign-off releases work outside Arturo.** An AI worker's acceptance of a
+    result, where the worker sign-off rules allow one at all, is model judgement, not human
+    assurance, and never lets work leave the business: a send, a filing, or a hand-off to a
+    person or a client. Anything whose destination is outside Arturo, a client record, or
+    unknown counts as leaving and fails closed. Today `refuseUnacceptedHandOver` and
+    `describeHandedWork` (`cli/src/runtime/resultSignOff.ts`) treat only a person's verified
+    sign-off as enough to put AI-written work in front of a person, and a record whose signer
+    kind can't be read counts as unverified. This item is a precondition for any later brief
+    about sending or filing: such a path must check for a person's sign-off by kind, not for
+    "signed". An AI signer is also refused, before anything is written, wherever an AI worker
+    could not do the work (`refuseAiSigner` in `cli/src/task/aiSignerGate.ts`: the start-time
+    lock check with the Task's creation time, an unknown signer kind treated as AI, and no
+    owner-signed grant, then the business function's rule, the same-model rule, unread sources,
+    the cap of 2 AI acts in a row and the bundle size). An AI acceptance is a separate record
+    (`result_ai_acceptances`): `readResultSignOffStanding` reads people's sign-offs only, so an AI
+    acceptance never counts as "signed", and a person can still sign the result off; theirs is
+    the one that releases it. Bot mode records neither (item 7).
 
 ## Direction of travel
 

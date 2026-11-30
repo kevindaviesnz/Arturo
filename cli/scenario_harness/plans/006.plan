@@ -1,6 +1,4 @@
 # Scenario 006 — Investment assessment (canonical; model-routing + approve)
-/reset
-yes
 /model-routing
 /enterprise
 Harbour Capital Partners

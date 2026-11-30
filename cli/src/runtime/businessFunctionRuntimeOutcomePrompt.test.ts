@@ -15,6 +15,7 @@ vi.mock("../llm/llmClient", () => ({
   }),
   generateWithPaidEscalation: vi.fn(),
   resolveConfiguredProvider: () => ({ provider: "ollama", routingMode: "single" }),
+  resolveConfiguredModel: (model: string) => model,
 }));
 
 import { OUTCOME_WITHHELD, reasonAboutRuntimeJobOutcome } from "./businessFunctionRuntimeOutcome";

@@ -14,13 +14,14 @@
 
 import crypto from "node:crypto";
 
-import { generateWithConfiguredLlm, resolveConfiguredProvider } from "../llm/llmClient";
+import { generateWithConfiguredLlm, resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { clearPersistedProviderSends, insertProviderSend, loadProviderSends } from "../storage/providerSendRepository";
 import type { Job } from "./jobQueue";
 import { appendRuntimeEventToStore } from "./runtimeEventStore";
 
 /** "web-search": the search words of a web step, sent to the search provider (S4: every query is logged as a send). */
-export type ProviderSendPurpose = "task" | "outcome-assessment" | "web-search";
+/** "sign-off": an AI worker's single call to accept or decline a result (worker sign-off final, story 4). */
+export type ProviderSendPurpose = "task" | "outcome-assessment" | "web-search" | "sign-off";
 
 export type ProviderSend = {
   readonly id: string;
@@ -35,6 +36,12 @@ export type ProviderSend = {
   /** When the send started, stored before the provider is called. */
   readonly at: number;
   readonly provider: string;
+  /**
+   * The model the call went to (worker sign-off final, point 5). Absent on
+   * sends logged before it was recorded: which model wrote the result is then
+   * unknown, and an AI worker's acceptance of it is refused (fail closed).
+   */
+  readonly model?: string;
   readonly routingMode: "single" | "local-first";
   /** True when an earlier run of the same Task had already sent. */
   readonly repeat: boolean;
@@ -71,12 +78,13 @@ export function recordProviderSend(
   job: Pick<Job, "id" | "startedAt" | "createdAt" | "completedAt">,
   purpose: ProviderSendPurpose,
   call: number,
-  now = Date.now()
+  now = Date.now(),
+  model?: string
 ): ProviderSend {
   const run = runOf(job, purpose, job.completedAt);
   const repeat = wouldRepeatSend(job, purpose, run);
   const { provider, routingMode } = resolveConfiguredProvider();
-  const send: ProviderSend = { id: `psend-${crypto.randomUUID()}`, jobId: job.id, jobCreatedAt: job.createdAt, purpose, run, call, at: now, provider, routingMode, repeat };
+  const send: ProviderSend = { id: `psend-${crypto.randomUUID()}`, jobId: job.id, jobCreatedAt: job.createdAt, purpose, run, call, at: now, provider, ...(model ? { model } : {}), routingMode, repeat };
   insertProviderSend(send);
   if (repeat && call === 1) {
     appendRuntimeEventToStore({
@@ -133,7 +141,7 @@ export function createLoggedProviderCaller(
   let calls = 0;
   return async (request) => {
     calls += 1;
-    recordProviderSend(job, purpose, calls);
+    recordProviderSend(job, purpose, calls, Date.now(), resolveConfiguredModel(request.model));
     return generateWithConfiguredLlm(request);
   };
 }

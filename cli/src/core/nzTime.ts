@@ -72,3 +72,19 @@ export function formatNzDay(value: number | string | Date | undefined | null): s
   const part = (type: string) => DAY.formatToParts(date).find((one) => one.type === type)?.value ?? "";
   return `${part("day")} ${part("month")} ${part("year")}`;
 }
+
+/**
+ * "9:26 pm NZDT on 27 Nov": the time first, then the day, with no year, as
+ * Mia's loosening line in the worker sign-off final reads ("This changes at
+ * 9:26 pm NZDT on 27 Nov unless you cancel."). For a time within the next
+ * day or so; anything read later or exported uses formatNzTime. An empty or
+ * unreadable time gives "".
+ *
+ * PURE: No side effects.
+ */
+export function formatNzTimeThenDay(value: number | string | Date | undefined | null): string {
+  const date = dateOf(value);
+  if (!date) return "";
+  const part = (type: string) => AT.formatToParts(date).find((one) => one.type === type)?.value ?? "";
+  return `${part("hour")}:${part("minute")} ${part("dayPeriod").toLowerCase()} ${zoneLabel(part("timeZoneName"))} on ${part("day")} ${part("month")}`;
+}

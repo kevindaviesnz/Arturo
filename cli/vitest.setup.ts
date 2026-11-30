@@ -32,3 +32,14 @@ process.env.NO_COLOR = "1";
 // path by setting process.stdin.isTTY; if CI is left set, that opt-in is
 // ignored and the guided-flow assertions fail only in CI.
 delete process.env.CI;
+
+// /reset writes its reset record and the offered copy outside the data
+// directory, by default in ~/Arturo copies. A test run must never write into
+// the operator's home folder, so it gets its own folder in the system temp
+// directory, beside (not inside) the per-process test data directory.
+if (!process.env.ARTURO_RESET_COPY_DIRECTORY) {
+  process.env.ARTURO_RESET_COPY_DIRECTORY = require("node:path").join(
+    require("node:os").tmpdir(),
+    `arturo-test-copies-${process.pid}`
+  );
+}

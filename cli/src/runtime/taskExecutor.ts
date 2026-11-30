@@ -20,6 +20,7 @@ import {
 
 import {
   generateWithConfiguredLlm,
+  resolveConfiguredModel,
 } from "../llm/llmClient";
 
 import {
@@ -653,7 +654,7 @@ export async function executeWorkerJob(
         }
       }
       modelCalls += 1;
-      recordProviderSend(executionJob, "task", modelCalls);
+      recordProviderSend(executionJob, "task", modelCalls, Date.now(), resolveConfiguredModel(request.model));
       if (job.workId) {
         recordWorkSend(executionJob, modelCalls);
       }

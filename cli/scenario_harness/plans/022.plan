@@ -1,6 +1,4 @@
 # Scenario 022 — University research administration: governance, schedule, memory, human sign-off
-/reset
-yes
 /enterprise
 Kauri University Research Office
 Support sound research administration with accountable human decisions on every submission.

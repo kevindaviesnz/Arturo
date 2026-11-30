@@ -1,6 +1,4 @@
 # Switch-free walkthrough of the guided menus.
-/reset
-yes
 @timeout 90
 /enterprise
 Wexley Legal

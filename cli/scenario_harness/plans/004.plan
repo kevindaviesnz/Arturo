@@ -1,6 +1,4 @@
 # Scenario 004 — Insurance claim triage (canonical; demonstrates /reject)
-/reset
-yes
 /enterprise
 Southern Shield Insurance
 Handle claims consistently, fairly, and using sufficient evidence.

@@ -1,6 +1,4 @@
 # Scenario 010 — Security incident investigation (event + bounded task + human escalation)
-/reset
-yes
 /enterprise
 Harbour Financial Group
 Investigate security concerns using verified evidence and controlled escalation.

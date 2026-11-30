@@ -15,6 +15,14 @@ import {
 } from "../runtime/runtimeEventPublisher";
 
 import {
+  parseUiInputTokens,
+} from "../ui/uiState";
+
+import {
+  markBotSessionActive,
+} from "./botSession";
+
+import {
   hasWorkInFlight,
 } from "../runtime/jobQueue";
 
@@ -99,6 +107,25 @@ export function refuseUnauthorisedApproval(
     "Nothing was typed. Had it been, the sign-off would have been saved under the",
     "name of the one person here who is allowed to approve — as though they had",
     "made the decision themselves.",
+  ].join("\n");
+}
+
+/**
+ * Turns down any line that would sign a result off, whatever the run was
+ * started with. Bot mode records no sign-off of any kind -- not with
+ * --approve, and not under a name given with --as (worker sign-off final,
+ * section 1 point 10). `--approve` still lets a run give go-aheads, which are
+ * not sign-offs. `signOffTaskResult` refuses again behind this
+ * (bot/botSession.ts).
+ *
+ * PURE: No side effects.
+ */
+export function refuseBotSignOff(line: string): string | undefined {
+  const tokens = parseUiInputTokens(line.trim());
+  if (tokens[0]?.toLowerCase() !== "/task" || tokens[1]?.toLowerCase() !== "signoff") return undefined;
+  return [
+    "Bot mode never signs a result off, even with --approve and even when the line names someone with --as.",
+    "Nothing was typed. A sign-off records that a named person read the result and accepts it, and a script cannot do that.",
   ].join("\n");
 }
 
@@ -239,6 +266,9 @@ export async function runBotSession(input: {
   /** Registers the approver. Injected so tests do not write the registry. */
   readonly ensureApprover?: () => void;
 }): Promise<BotSessionSummary> {
+  // Set here as well as in startBotRun, so no way into a bot session can
+  // leave a sign-off recordable (bot/botSession.ts).
+  markBotSessionActive();
   const sleep = input.sleep ?? sleepFor;
   const isWorkInFlight = input.isWorkInFlight ?? hasWorkInFlight;
   const emit =
@@ -338,6 +368,7 @@ export async function runBotSession(input: {
     // can read, which is why /reset is allowed from one — but signing off
     // governed work is not a matter of where the line came from.
     const refusal =
+      refuseBotSignOff(proposed) ??
       refuseUnauthorisedApproval(proposed, input.mode.mayApprove) ??
       (input.mode.kind === "auto" ? isDeniedAutoLine(proposed) : undefined);
     if (refusal) {

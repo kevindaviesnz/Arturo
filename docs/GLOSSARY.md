@@ -35,7 +35,8 @@ This page explains Arturo's main words in plain English.
 | Provenance | Where information came from. Arturo often calls this its evidence source or evidence status. |
 | Runtime | Arturo's older internal name for the operating process behind a running Function. Most users can use `/function start` and do not need this term. |
 | Scope | The part of Arturo where a rule or Memory entry applies. |
-| Sign-off | A signed Human decision recording that a named person read a finished AI result and accepts it. Sign-off records acceptance; it does not prove the result is correct. |
+| Sign-off | A person's signed record that a named person read a finished result and accepts it ("Signed off by <name>"). It records that a named worker accepted the result; it does not prove the result is correct, and it is not professional review. Only a person's sign-off releases work outside Arturo. |
+| AI acceptance | An AI worker's signed record that it accepted a finished result, where the owner has allowed it ("Accepted by <name> (AI worker)", with "No person has signed this off."). Named separately from a sign-off and counted apart. It records that a named worker accepted the result; it does not prove the result is correct, it is not professional review, it is model judgement and not human assurance, and it releases nothing outside Arturo. A person can still sign the result off. Never called "Approve", "Approved", "reviewed" or "no issues". |
 | Signal | Information that a running Function can examine, often carried by an Event. |
 | Synthetic data | Made-up information used for safe testing or demonstration. It must not contain real private records. |
 | Teaching exercise | A chapter's worked example, built from Synthetic data and a made-up Enterprise such as Ethical Toys. It shows how Arturo's commands behave, not a real safety, legal, or business judgement — never substitute it for one. |

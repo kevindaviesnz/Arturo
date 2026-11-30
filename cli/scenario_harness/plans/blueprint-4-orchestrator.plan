@@ -3,8 +3,6 @@
 # The point to film is the pair of lists: /tasks showing the AI's work and
 # /human-tasks showing the person's, both open at once, neither waiting on the
 # other. Then a third Task that can only be written once both have reported.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

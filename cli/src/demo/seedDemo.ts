@@ -12,8 +12,8 @@ import "dotenv/config";
 import { join } from "node:path";
 import {
   handleUiCommand,
-  handleUiResetConfirmation,
 } from "../ui/uiCommandHandlers";
+import { resetForDemonstration } from "../reset/resetWipe";
 import { getEnterpriseByName, listEnterprises } from "../enterprise/enterpriseStore";
 import { assignWorkerOwnership, listEnterpriseWorkers } from "../identity/organisationIdentity";
 import { listBusinessFunctionDefinitions } from "../business/businessFunctionDefinitionStore";
@@ -97,8 +97,13 @@ async function runStep(
  * SIDE EFFECT: Deletes all local Arturo state.
  */
 async function resetBeforeSeeding(): Promise<void> {
-  await handleUiCommand("/reset", []);
-  handleUiResetConfirmation("yes");
+  // Not /reset: that needs the owner and a typed business name, and no script
+  // may confirm a wipe (reset brief final). The demonstration route refuses
+  // once anything has been signed or given a go-ahead.
+  const outcome = resetForDemonstration();
+  if (!outcome.wiped) {
+    throw new Error(`Demo seeding refused: ${outcome.refused}`);
+  }
 
   if (listEnterprises().length > 0 || listJobs().length > 0) {
     throw new Error(

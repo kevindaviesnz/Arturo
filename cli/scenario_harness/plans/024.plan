@@ -1,6 +1,4 @@
 # Scenario 024 — Airline disruption management: two Functions, delegation, schedule, human decision
-/reset
-yes
 /enterprise
 Aotearoa Air Ops
 Manage disruption with clear evidence and accountable human decisions for every passenger impact.

@@ -1,6 +1,4 @@
 # Scenario 035 — Telecom NOC: event rule chains a completed analysis to the next stage
-/reset
-yes
 /enterprise
 Meridian Telecom NOC
 Keep the network up with evidence-led analysis and accountable human control of every change.

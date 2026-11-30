@@ -1,6 +1,4 @@
 # Scenario 038 — Pharmaceutical manufacturing deviation review: governance, delegation, human sign-off
-/reset
-yes
 /enterprise
 Amberton Pharma
 Make medicines to specification, with a quality person accountable for every deviation decision.

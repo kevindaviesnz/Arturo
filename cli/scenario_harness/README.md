@@ -42,7 +42,7 @@ scenario_harness/txt_to_md.sh \
 | Line | Effect |
 |------|--------|
 | `/command ...` | sent to the UI verbatim; may contain `{{VAR}}` |
-| `yes` / `1` / free text | sent as a reply (menu answers, `/reset` confirmation) |
+| `yes` / `1` / free text | sent as a reply (menu answers, confirmations) |
 | `@cap VAR {regex}` | after the **next** sent command, capture regex group 1 into `VAR` |
 | `@staff /staff ...` | send the staff command, then answer `yes` once per proposed Worker |
 | `@wait N` | sleep N seconds so the runtime can execute queued model work |
@@ -126,13 +126,11 @@ a real pty, which bot mode cannot. Differences worth knowing:
 | `@timeout` | per-command expect timeout | no effect — each command is awaited; announced once per run |
 | unknown `@directive` | may pass silently | shown as an entry, and `botPlanSource.test.ts` fails |
 
-**Most plans open with `/reset`.** Bot mode stops before the first line and names
-`ui:bot:isolated`; `--yes` is the only way past it. Do not point it at an
-installation whose state matters.
-
-`ui:bot:isolated` passes `--yes` itself, so it just runs — it resets `.data/bot`,
-which exists to be reset. Warning about that would be recommending the command
-you already typed.
+**Plans do not open with `/reset`.** No script can confirm a wipe: `/reset`
+needs the owner's password and the typed business name, and the bot refuses it.
+Each harness run gets a fresh `.data/<name>` folder instead, and
+`ui:bot:isolated` runs in a new temporary folder every time. `planResetsState`
+still stops any plan that contains `/reset` and names `ui:bot:isolated`.
 
 `--approve` lets the run sign off governed work as `Arturo Bot (automated, not a
 person)`. That name is inside the signed decision and marked as bot-signed

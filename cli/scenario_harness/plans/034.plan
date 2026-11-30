@@ -1,6 +1,4 @@
 # Scenario 034 — Online platform trust & safety: governance, scoped Memory, reject, human decision
-/reset
-yes
 /enterprise
 Beacon Platform Trust
 Moderate consistently and fairly, with a person accountable for every enforcement decision.

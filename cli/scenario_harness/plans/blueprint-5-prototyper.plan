@@ -4,8 +4,6 @@
 # thing to notice is that the AI is not told "make it stronger" — it is given
 # what actually happened when a person dropped the box, and both rounds stay on
 # the record so the change can be traced to the test that caused it.
-/reset
-yes
 /clear
 @timeout 300
 /enterprise

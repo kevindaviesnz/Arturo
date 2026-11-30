@@ -11,8 +11,6 @@
 #
 # /start, /workflow and /run are deliberately absent: they moved to /help all
 # rather than be given coverage they had not earned.
-/reset
-yes
 /clear
 @timeout 300
 @note the reference lookups, which need nothing set up

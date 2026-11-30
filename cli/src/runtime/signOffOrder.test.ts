@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ensureTestAuthor } from "../testing/cliTestSetup";
 import { addWorker, clearWorkers, createHumanWorker } from "../control/workers";
 import { clearBusinessFunctionDefinitions, saveBusinessFunctionDefinition } from "../business/businessFunctionDefinitionStore";
 import { createBusinessFunctionDefinition } from "../business/businessFunctionDefinition";
@@ -35,7 +36,7 @@ describe("sign-off order (B10, G-A4)", () => {
   /** A finished result, built on `from` when given. */
   const step = (text: string, from?: Job, over: Partial<Job> = {}): Job =>
     replaceJob({
-      ...enqueueJob(`Write: ${text}`, "Drafting AI worker", { businessFunctionId: FUNCTION_ID, enterpriseId: "e-1", ...(from ? { sourceTaskId: from.id } : {}) }),
+      ...enqueueJob(`Write: ${text}`, ensureTestAuthor("Drafting AI worker"), { businessFunctionId: FUNCTION_ID, enterpriseId: "e-1", ...(from ? { sourceTaskId: from.id } : {}) }),
       status: "completed",
       output: `${AI}${text}`,
       completedAt: Date.now(),

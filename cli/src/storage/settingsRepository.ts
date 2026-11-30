@@ -45,3 +45,8 @@ export function clearRuntimeSetting(
     "DELETE FROM runtime_settings WHERE key = ?"
   ).run(key);
 }
+
+/** SIDE EFFECT: Deletes every runtime setting (tests and /reset). */
+export function clearAllRuntimeSettings(): void {
+  runtimeDb.prepare("DELETE FROM runtime_settings").run();
+}

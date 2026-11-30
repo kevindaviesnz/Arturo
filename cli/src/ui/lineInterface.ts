@@ -14,8 +14,12 @@ import { clearBackgroundOutputRepl, registerBackgroundOutputRepl } from "../repl
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { SUPPLIED_ARTEFACTS_END } from "../artefacts/artefactStore";
 import { describeActivity, startActivityIndicator } from "./uiActivityIndicator";
+import { isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { dropFromReadlineHistory, maskEcho, treatSubmittedLine } from "./uiSecretLine";
+import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
 import { formatHandBackSessionLine, listOpenHandBacks } from "../staffing/handBack";
+import { formatSignOffSessionStart } from "../business/signOffHomeLines";
 
 // Only the markup the shared formatters actually emit. Matching anything in
 // braces also deleted every JSON object from a supplied document on its way to
@@ -823,6 +827,9 @@ export type LineInterfaceOptions = {
 export function startLineInterface(
   options: LineInterfaceOptions = {}
 ): void {
+  // A wipe that stopped part-way is finished before anything else reads the
+  // records (brief: the registry, step 4).
+  const finishedReset = finishInterruptedReset();
   startWorkerRuntime();
   startBusinessFunctionRuntimeCoordinator();
   startEventScheduleRuntime();
@@ -839,6 +846,13 @@ export function startLineInterface(
     ...loadCommandHistory(),
   ].reverse();
   let closed = false;
+  // The /reset owner sign-in asks for a password: while it does, typed text
+  // is not echoed (uiSecretLine.ts).
+  const writable = rl as readline.Interface & { _writeToOutput?: (text: string) => void };
+  const writeToOutput = writable._writeToOutput?.bind(rl);
+  if (writeToOutput) {
+    writable._writeToOutput = (text: string) => writeToOutput(maskEcho(text, isOwnerSignInSecret() && !text.includes("arturo")));
+  }
   // The prompt carried a counter line — Functions, Workers, Tasks, Workflow
   // runs, Humans, Human tasks, Approvals, model, session tokens — above every
   // single turn. It repeated whether or not anything had changed, and none of
@@ -855,6 +869,9 @@ export function startLineInterface(
     process.stdout.write("\u001b]0;Arturo · Native Terminal\u0007");
   }
   process.stdout.write(`${renderBanner()}\n`);
+  if (finishedReset) {
+    process.stdout.write(`\n${colour(finishedReset, ansi.mint)}\n`);
+  }
   const startupHint = formatEmptyEnterpriseHint(listEnterprises().length);
   if (startupHint) {
     process.stdout.write(`\n${colour(startupHint, ansi.mint)}\n`);
@@ -862,6 +879,17 @@ export function startLineInterface(
   const handBackLine = formatHandBackSessionLine(listOpenHandBacks().length);
   if (handBackLine) {
     process.stdout.write(`\n${colour(handBackLine, ansi.mint)}\n`);
+  }
+  // The sign-off Home lines: a quiet line, never red or flashing (worker
+  // sign-off final, stories 7 and 9). A failure to read them never stops
+  // the terminal from starting.
+  try {
+    const signOffLines = formatSignOffSessionStart();
+    if (signOffLines.length) {
+      process.stdout.write(`\n${colour(signOffLines.join("\n"), ansi.mint)}\n`);
+    }
+  } catch {
+    // Shown again next session.
   }
   const botMode =
     options.bot && options.bot.kind !== "human" ? options.bot : undefined;
@@ -953,6 +981,11 @@ export function startLineInterface(
 
   rl.on("line", async (input) => {
     const submitted = input.trim();
+    const secret = isOwnerSignInSecret();
+    const treated = treatSubmittedLine(submitted, secret);
+    if (secret) {
+      dropFromReadlineHistory((rl as readline.Interface & { history: string[] }).history, input);
+    }
     const control = classifyUiLine(submitted);
     if (control === "empty") {
       // An empty line is how the operator hands a paused run back to the bot,
@@ -974,11 +1007,11 @@ export function startLineInterface(
         return;
       }
     }
-    if (control === "exit") {
+    if (control === "exit" && !secret) {
       rl.close();
       return;
     }
-    if (control === "clear") {
+    if (control === "clear" && !secret) {
       console.clear();
       process.stdout.write(`${renderBanner()}\n`);
       refreshPrompt();
@@ -992,20 +1025,20 @@ export function startLineInterface(
     }
 
     const activity = startActivityIndicator(
-      describeActivity(submitted),
+      describeActivity(treated.shownAs),
       process.stdout,
       useColour ? `${ansi.mint}` : ""
     );
 
     try {
-      appendCommandHistory(submitted);
+      if (treated.historyLine !== undefined) appendCommandHistory(treated.historyLine);
       // The precedence chain lives in uiLineRouter so a bot driver runs exactly
       // the same one. Anything that only called handleUiCommand could type a
       // command but could not answer a guided-menu question.
       const { entries } = await routeUiLine(submitted);
       activity.stop();
       process.stdout.write(`\n${entries.map(formatLineInterfaceDisplayEntry).join("\n\n")}\n\n`);
-      botTerminal?.notifyTurnComplete(submitted, entries);
+      botTerminal?.notifyTurnComplete(treated.shownAs, entries);
     } catch (error) {
       activity.stop();
       const failure: WorkStreamEntry = {
@@ -1019,7 +1052,7 @@ export function startLineInterface(
       // A bot waiting on this turn is resolved here too. Notifying only on the
       // success path leaves the run hanging for ever on the first command that
       // throws, with no output to say why.
-      botTerminal?.notifyTurnComplete(submitted, [failure]);
+      botTerminal?.notifyTurnComplete(treated.shownAs, [failure]);
     } finally {
       activity.stop();
     }

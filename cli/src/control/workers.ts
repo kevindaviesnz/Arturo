@@ -43,6 +43,7 @@ import {
   clearPersistedWorkers,
   deletePersistedWorker,
   loadWorkers,
+  newWorkerId,
   saveWorker,
 } from "../storage/workerRepository";
 
@@ -114,6 +115,14 @@ export function parseWorkerCapabilities(
 
 export type Worker<I, O> = {
   name: string;
+
+  /**
+   * Stable Worker ID, set when the Worker is first registered and kept for
+   * as long as it stays registered under the same name and kind. A Worker
+   * removed and registered again, or re-registered as a different kind, gets
+   * a new one. Sign-off checks key on this (worker sign-off final, point 15).
+   */
+  id?: string;
 
   displayName?: string;
 
@@ -228,10 +237,49 @@ export function addWorker<I, O>(
       worker
     );
 
-  workers[normalized.name] =
-    normalized;
+  const withId = {
+    ...normalized,
+    id: resolveStableWorkerId(normalized),
+  };
 
-  saveWorker(normalized);
+  workers[normalized.name] =
+    withId;
+
+  saveWorker(withId);
+}
+
+/**
+ * The stable ID a Worker being saved keeps or gets.
+ *
+ * - The same name and kind as the Worker already registered keeps its ID.
+ * - A different kind under the same name is a different Worker: new ID.
+ * - An ID copied from another Worker (a Worker object spread under a new
+ *   name) is never reused: new ID, so two Workers never share one.
+ *
+ * SIDE EFFECT: Reads the in-memory registry; may generate a random ID.
+ */
+function resolveStableWorkerId(worker: Worker<any, any>): string {
+  const prior = workers[worker.name];
+  const keep = prior && prior.kind === worker.kind ? prior.id : undefined;
+  const candidate = worker.id ?? keep;
+  if (candidate && (!prior || prior.kind === worker.kind)) {
+    const usedElsewhere = Object.values(workers).some(
+      (other) => other.id === candidate && other.name !== worker.name
+    );
+    if (!usedElsewhere) return candidate;
+  }
+  return newWorkerId();
+}
+
+/**
+ * Looks up a registered Worker by its stable ID.
+ *
+ * SIDE EFFECT: Reads the in-memory registry.
+ */
+export function getWorkerById(
+  id: string
+): Worker<any, any> | undefined {
+  return Object.values(workers).find((worker) => worker.id === id);
 }
 
 /**
