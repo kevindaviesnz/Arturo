@@ -1,4 +1,5 @@
 import { refuseAiStaffingOnFunction } from "../business/functionMark";
+import { getWorker } from "../control/workers";
 import { runtimeDb } from "../storage/runtimeDatabase";
 
 export type StaffingAssignment = {
@@ -11,6 +12,16 @@ export type StaffingAssignment = {
 export function saveStaffingAssignment(assignment: StaffingAssignment): void {
   const refused = refuseAiStaffingOnFunction(assignment.businessFunctionId, assignment.role);
   if (refused) throw new Error(refused);
+  // The accountable approver must be a person (worker sign-off final,
+  // point 14). A registered Worker that is not a person is refused; a name
+  // not registered yet is kept as today (the approver still has to be added
+  // as a person before they can sign off or give a go-ahead).
+  if (assignment.role === "human-approver" && assignment.workerName.trim()) {
+    const worker = getWorker(assignment.workerName.trim());
+    if (worker && worker.kind !== "human") {
+      throw new Error(`${assignment.workerName} is not a person. The accountable approver for a business function must be a person.`);
+    }
+  }
   runtimeDb.prepare(`
     INSERT OR REPLACE INTO business_function_staffing
       (business_function_id, worker_name, role, human_approval_required, rationale)

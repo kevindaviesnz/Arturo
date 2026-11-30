@@ -215,4 +215,30 @@ describe("sending a sign-off link", () => {
     });
     expect(resent).toEqual({ message: "A new sign-off link was sent to Priya Nair." });
   });
+
+  it('sends no link for work marked "sign off at the terminal only", which waits for the terminal', async () => {
+    const { setUpEnterpriseArea } = await import("../testing/cliTestSetup");
+    const { clearBusinessFunctionDefinitions, listBusinessFunctionDefinitions } = await import("../business/businessFunctionDefinitionStore");
+    const { clearTerminalOnlyMarks, markTerminalOnly } = await import("../business/terminalOnlyMark");
+    try {
+      const started = await startPasskeyEnrolment({ enterpriseId, person: "Priya Nair", reason: "Priya needs to sign off when she is not at the computer.", actor: undefined, now: NOW, env: ENV });
+      if ("refused" in started) throw new Error(started.refused);
+      await enrolmentOptions({ token: started.token, now: NOW, env: ENV });
+      await completeEnrolment({ token: started.token, response: { id: "x" } as RegistrationResponseJSON, now: NOW, env: ENV });
+      confirmPasskeyEnrolment({ enterpriseId, person: "Priya Nair", confirmation: "I spoke to Priya Nair and they set this up.", actor: undefined, now: NOW + CONFIRM_WAIT });
+      expect(setUpEnterpriseArea({ enterpriseId, name: "Leases", purpose: "Leases", helperName: "Lease AI worker", helperKind: "auto", archetype: "creator", approver: "Priya Nair", as: "Kevin Brown" }).created).toBe(true);
+      const functionId = listBusinessFunctionDefinitions().find((one) => one.label === "Leases")!.id;
+      const job = replaceJob({ ...enqueueJob("Review the lease.", undefined, { businessFunctionId: functionId, enterpriseId }), status: "completed", output: "The lease is one-sided." });
+      expect(eligibleSignOffRecipients(job, NOW + CONFIRM_WAIT)).toEqual(["Priya Nair"]);
+
+      expect(markTerminalOnly({ enterpriseId, kind: "function", target: functionId, actor: undefined })).not.toHaveProperty("refused");
+      mails.length = 0;
+      expect(eligibleSignOffRecipients(job, NOW + CONFIRM_WAIT)).toEqual([]);
+      expect(await sendOffTerminalSignOffLinks(job, { now: NOW + CONFIRM_WAIT, env: ENV })).toEqual({ sent: 0, skipped: [] });
+      expect(mails.some((mail) => mail.text.includes("/sign-off/"))).toBe(false);
+    } finally {
+      clearTerminalOnlyMarks();
+      clearBusinessFunctionDefinitions();
+    }
+  });
 });

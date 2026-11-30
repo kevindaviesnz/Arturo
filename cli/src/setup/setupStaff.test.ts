@@ -81,7 +81,7 @@ describe("the /setup staff step", () => {
     const amy = listPeople(enterpriseId).find((person) => person.name === "Amy Wise");
     expect(amy?.canSignOff).toBe(true);
     expect(listEnterpriseMemberships(enterpriseId).length).toBeGreaterThan(0);
-    expect(formatStaffList(enterpriseId)).toContain("can sign off work and give go-aheads");
+    expect(formatStaffList(enterpriseId)).toContain("Signs off: Yes · Gives go-aheads: Yes");
     expect(flat(after)).toContain("Drafting needs an AI worker");
     expect(flat(after)).toContain('Add "Drafting drafter"');
   });
@@ -96,15 +96,21 @@ describe("the /setup staff step", () => {
     const drafts = replyToStaffStep("1");
     if ("back" in drafts) throw new Error("should not go back");
     expect(flat(drafts)).toContain("drafts for");
-    const done = replyToStaffStep("2");
+    const asked = replyToStaffStep("2");
+    if ("back" in asked) throw new Error("should not go back");
+    // Worker sign-off final, point 4: who may sign off is asked per Function, nothing pre-selected.
+    expect(flat(asked)).toMatch(/Who may sign off\s+Drafting\s+work\?/);
+    expect(flat(asked)).toMatch(/3\s+Decide later \(only a person until\s+then\)/);
+    const done = replyToStaffStep("");
     if ("back" in done) throw new Error("should not go back");
+    expect(flat(done)).toMatch(/Who signs off:\s+Only a person\s+\(not\s+answered\)/);
     expect(listStaffingAssignments(functionId).some((row) => row.workerName === "Drafting drafter" && row.role === "ai")).toBe(true);
     expect(listWorkers().some((worker) => worker.name === "Drafting drafter" && worker.kind === "ai")).toBe(true);
     expect(refuseStaffNotReady(enterpriseId)).toBeUndefined();
     expect(firstMissingSetupStep(enterpriseId)).toBeUndefined();
     expect(flat(done)).toContain("Staff are in place");
     expect(flat(done)).not.toContain("Staff complete");
-    expect(flat(done)).toContain("can sign off work and give go-aheads");
+    expect(flat(done)).toMatch(/Signs off: Yes\s+·\s+Gives go-aheads: Yes/);
   });
 
   it("counts a people-only Function as staffed with a signer and no AI worker, and will not add one", () => {

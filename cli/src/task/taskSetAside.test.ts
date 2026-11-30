@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ensureTestAuthor } from "../testing/cliTestSetup";
 import { addWorker, clearWorkers, createHumanWorker } from "../control/workers";
 import { clearJobs, enqueueJob, getJob, replaceJob } from "../runtime/jobQueue";
 import { clearResultSignOffs, readResultSignOffStanding, refuseUnacceptedHandOver } from "../runtime/resultSignOff";
@@ -35,7 +36,7 @@ describe("setting a result aside: read, and not accepted", () => {
   afterEach(reset);
 
   const review = (output = `${AI}Clause 4 favours the Client.`) =>
-    replaceJob({ ...enqueueJob("Review the agreement.", "Contract Reviewer", { businessFunctionId: FUNCTION_ID }), status: "completed", output });
+    replaceJob({ ...enqueueJob("Review the agreement.", ensureTestAuthor("Contract Reviewer"), { businessFunctionId: FUNCTION_ID }), status: "completed", output });
 
   it("records who set it aside and why, signed and tied to the exact result", () => {
     const job = review();

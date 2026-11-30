@@ -1,3 +1,4 @@
+import { formatFunctionSignOffLine } from "../business/signOffRules";
 import { describeHandOff, getHandOff } from "../runtime/handOff";
 import { getBusinessFunctionDefinition as findFunctionDefinition } from "../business/businessFunctionDefinitionStore";
 import { functionContinuesByItself, MAX_CHAIN_DEPTH } from "../runtime/followUpChain";
@@ -415,6 +416,7 @@ export function formatBusinessFunctionDetail(
       `  Status:        ${definition.status}`,
       `  Operating state: ${runtime.state}`,
       ...formatBusinessFunctionStaffLines(definition.id),
+      formatFunctionSignOffLine(definition.id),
     ].join("\n");
   }
 
@@ -426,6 +428,7 @@ export function formatBusinessFunctionDetail(
     `  Description:   ${formatBusinessFunctionDescription(definition.description)}`,
     `  Status:        ${definition.status}`,
     ...formatBusinessFunctionStaffLines(definition.id),
+    formatFunctionSignOffLine(definition.id),
     `  Created:       ${formatTimestamp(definition.createdAt)}`,
     `  Updated:       ${formatTimestamp(definition.updatedAt)}`,
     "",

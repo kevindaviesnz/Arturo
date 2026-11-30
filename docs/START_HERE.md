@@ -141,10 +141,27 @@ The current Arturo CLI (`npm run ui`) can:
 - publish Events;
 - apply Governance policies;
 - record signed go-ahead approvals, result sign-offs, and Human Tasks;
+- where the owner allows it, record an AI worker's acceptance of a result,
+  kept apart from a person's sign-off;
 - store labelled Operational Memory;
 - show Health and Timeline records;
 - provide read-only Worker Chat; and
 - use a local model first, with optional controlled external model use.
+
+## Who should sign off
+
+Setup asks, for each business function, who may sign off its work: only a
+person, a person or an AI worker, or decide later (only a person until then).
+A professional's duty is not discharged by Arturo: an AI worker's acceptance is
+model judgement, not professional review, and a person's sign-off records only
+that they accepted the result. For an accounting practice, for example, choose
+"Only a person" for:
+
+- annual accounts and SES-2 compilation reports;
+- income tax, GST and PAYE returns;
+- anything to or from IRD;
+- client advice and engagement letters; and
+- client onboarding, including AML/CFT checks.
 
 ## What Arturo cannot promise today
 

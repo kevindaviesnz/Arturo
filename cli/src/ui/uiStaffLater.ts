@@ -12,7 +12,7 @@ import { isInteractiveSession } from "../core/interactivity";
 import { addWorker, createHumanWorker, getWorker, listWorkers, registerAiWorker } from "../control/workers";
 import { safelyRemoveWorker } from "../control/workerRemoval";
 import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
-import { isOwner, listPeople, maySignOff, setSignOffRight, type Account } from "../identity/companySignIn";
+import { isOwner, listPeople, mayGiveGoAhead, maySignOff, setGoAheadRight, setSignOffRight, type Account } from "../identity/companySignIn";
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
 import { effectiveFunctionMark, isBlockingFunctionMark } from "../business/functionMark";
@@ -246,28 +246,33 @@ export async function replyToLaterStaff(reply: string): Promise<readonly WorkStr
     pending = { stage: "role-what", enterpriseId: pending.enterpriseId, as: pending.as, person: people[picked - 1]!.name };
     const person = pending.person;
     const can = maySignOff(pending.enterpriseId, person);
+    const goAheads = mayGiveGoAhead(pending.enterpriseId, person);
     return [entry("Sign-off right.", [
-      `${person} ${can ? "can" : "cannot"} sign off work and give go-aheads.`,
+      `${person}: Signs off: ${can ? "Yes" : "No"} · Gives go-aheads: ${goAheads ? "Yes" : "No"}.`,
       "",
       "1  They can sign off work and give go-aheads",
       "2  They cannot sign off work or give go-aheads",
+      "3  They can sign off work, but not give go-aheads",
     ].join("\n"))];
   }
 
   if (pending.stage === "role-what") {
-    const picked = choice(trimmed, 2);
-    if (!picked) return [entry("Sign-off right.", "Reply with 1 or 2.")];
-    const outcome = setSignOffRight({
-      enterpriseId: pending.enterpriseId,
-      person: pending.person,
-      canSignOff: picked === 1,
-      actor: actorOf(pending.enterpriseId, pending.as),
-    });
+    const picked = choice(trimmed, 3);
+    if (!picked) return [entry("Sign-off right.", "Reply with 1, 2 or 3.")];
+    const actor = actorOf(pending.enterpriseId, pending.as);
     const enterpriseId = pending.enterpriseId;
+    const person = pending.person;
     const as = pending.as;
     pending = { stage: "menu", enterpriseId, as };
-    if ("refused" in outcome) return [entry("Sign-off right.", `${outcome.refused}\n\n${menuBody(enterpriseId)}`)];
-    return [entry("Sign-off right.", `${outcome.message}\n\n${menuBody(enterpriseId)}`)];
+    // The two rights change separately (worker sign-off final, story 2):
+    // 1 gives both, 2 takes both, 3 keeps sign-off and takes go-aheads.
+    const signOff = setSignOffRight({ enterpriseId, person, canSignOff: picked !== 2, actor });
+    if ("refused" in signOff) return [entry("Sign-off right.", `${signOff.refused}\n\n${menuBody(enterpriseId)}`)];
+    if (picked === 2) return [entry("Sign-off right.", `${signOff.message}\n\n${menuBody(enterpriseId)}`)];
+    const goAhead = setGoAheadRight({ enterpriseId, person, canGiveGoAheads: picked === 1, actor });
+    if ("refused" in goAhead) return [entry("Sign-off right.", `${goAhead.refused}\n\n${menuBody(enterpriseId)}`)];
+    const message = picked === 1 ? `${person} can now sign off work and give go-aheads.` : goAhead.message;
+    return [entry("Sign-off right.", `${message}\n\n${menuBody(enterpriseId)}`)];
   }
 
   if (pending.stage === "drafts-worker") {

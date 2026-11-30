@@ -14,6 +14,7 @@ import {
 
 import {
   describeResultSignOff,
+  readAiAcceptanceStanding,
   readResultSignOffStanding,
 } from "../runtime/resultSignOff";
 
@@ -375,7 +376,8 @@ export function formatCurrentJobSection(
       ? [`Checked: ${
           // Once a person has signed it off, "nobody has checked it" is no
           // longer true; the sign-off line below says who did and what that means.
-          readResultSignOffStanding(job).state === "signed"
+          // An AI worker's acceptance does not change it (worker sign-off final).
+          isSignedOffByPerson(job)
             ? describeEvidenceStatus(job.output ?? job.rawOutput)?.replace(" Nobody has checked it.", "")
             : describeEvidenceStatus(job.output ?? job.rawOutput)
         }`]
@@ -385,7 +387,7 @@ export function formatCurrentJobSection(
     ...describeRecordedDecisions(
       getApprovalChain(job.id) ?? { decisions: [] }
     ).map((line) => `Decision: ${line}`),
-    ...[describeResultSignOff(job, readResultSignOffStanding(job))].flatMap(
+    ...[describeResultSignOff(job, readResultSignOffStanding(job), readAiAcceptanceStanding(job))].flatMap(
       (line) => (line ? [`Sign-off: ${line}`] : [])
     ),
     "",
@@ -751,4 +753,10 @@ export function readChapterJobInspectionEntry(
         : []),
     ].join("\n"),
   };
+}
+
+/** Whether a person (not an AI worker) has signed this result off. SIDE EFFECT: Reads the stored sign-off. */
+function isSignedOffByPerson(job: Parameters<typeof readResultSignOffStanding>[0]): boolean {
+  // Only a person's sign-off is stored here; an AI acceptance is kept apart.
+  return readResultSignOffStanding(job).state === "signed";
 }

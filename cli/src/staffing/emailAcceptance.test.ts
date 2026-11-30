@@ -16,7 +16,7 @@ import { listRuntimeEventStore } from "../runtime/runtimeEventStore";
 import { clearResultSignOffs, hashResult, readResultSignOffStanding } from "../runtime/resultSignOff";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { clearStaffingAssignments, saveStaffingAssignment } from "./staffingStore";
-import { addEnterprisePerson } from "../testing/cliTestSetup";
+import { addEnterprisePerson, ensureTestAuthor } from "../testing/cliTestSetup";
 import { signOffTaskResult } from "../task/taskSignOff";
 import {
   clearEmailAcceptances,
@@ -70,7 +70,7 @@ describe("freelancer emailed-acceptance note", () => {
 
   const finished = () =>
     replaceJob({
-      ...enqueueJob("Review chapter 3 edits.", undefined, { businessFunctionId: functionId(), enterpriseId }),
+      ...enqueueJob("Review chapter 3 edits.", ensureTestAuthor(), { businessFunctionId: functionId(), enterpriseId }),
       status: "completed",
       output: "The chapter is ready.",
     });

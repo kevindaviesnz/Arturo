@@ -25,7 +25,7 @@
 
 import { formatNzTime } from "../core/nzTime";
 import { peopleOf } from "../clients/clientCommands";
-import { maySignOff } from "../identity/companySignIn";
+import { goAheadWithheld, maySignOff } from "../identity/companySignIn";
 import { resolveConfiguredProvider } from "../llm/llmClient";
 import { getEffectiveModelName } from "../llm/modelSelection";
 
@@ -105,7 +105,7 @@ export function setterStillSigns(enterpriseId: string, setBy: string): boolean {
   const wanted = setBy.trim().toLowerCase();
   if (!wanted) return false;
   const person = peopleOf(enterpriseId).find((name) => name.toLowerCase() === wanted);
-  return Boolean(person) && maySignOff(enterpriseId, person!);
+  return Boolean(person) && maySignOff(enterpriseId, person!) && !goAheadWithheld(enterpriseId, person!);
 }
 
 /**

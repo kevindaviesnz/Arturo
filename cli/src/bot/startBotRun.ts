@@ -42,6 +42,10 @@ import {
 } from "./botOperator";
 
 import {
+  markBotSessionActive,
+} from "./botSession";
+
+import {
   isAddHumanWorkerFlowActive,
 } from "../ui/uiAddHumanWorkerFlow";
 
@@ -109,7 +113,8 @@ function approvalWarning(): string {
     // "may", not "will": a script whose approve lines name a person — which is
     // how the scenario plans are written — signs nothing itself, and the closing
     // note says which of the two actually happened.
-    `${BOT_OPERATOR_NAME} may sign off work in this run.`,
+    `${BOT_OPERATOR_NAME} may give go-aheads in this run.`,
+    "It never signs a finished result off: bot mode records no sign-off of any kind.",
     "",
     "Normally a person has to approve that work. Here a script does it",
     "instead, so nobody has actually checked it. The record says so: this",
@@ -179,6 +184,9 @@ export async function startBotRun(
   handBack: () => void,
   formatLineInterfaceDisplayEntry: (entry: WorkStreamEntry) => string
 ): Promise<void> {
+  // From here on this process is bot-driven: no sign-off is recorded in it,
+  // whoever a line names (bot/botSession.ts).
+  markBotSessionActive();
   try {
     const paidRefusal = refusePaidModelRun(mode.mayUsePaidModel);
     if (paidRefusal) {

@@ -12,6 +12,7 @@ import { formatNzTime } from "../core/nzTime";
 import { getJob } from "../runtime/jobQueue";
 import { hashResult, readResultSignOffStanding } from "../runtime/resultSignOff";
 import { signOffAlongside } from "../runtime/resultPassOn";
+import { isTerminalOnly } from "../business/terminalOnlyMark";
 import { setAsideTaskResult } from "../task/taskSetAside";
 import { signOffTaskResult } from "../task/taskSignOff";
 import { matterTypeLabel } from "../work/workRecord";
@@ -167,6 +168,14 @@ export async function handleSignOffRoute(input: {
   }
   if (link.resultSha256 && link.resultSha256 !== hashResult(job.output)) {
     return htmlResult(404, ENDED);
+  }
+  // Marked "sign off at the terminal only": refused here, before any check
+  // or act; it waits for the terminal.
+  if (isTerminalOnly(job)) {
+    if (input.action === "page" || input.action === "") {
+      return htmlResult(200, page("At the Arturo computer only", "<h1>Sign this off at the Arturo computer</h1><p>This work is signed off at the terminal only. Nothing was recorded.</p>"));
+    }
+    return jsonResult(400, { refused: "This work is signed off at the terminal only. Nothing was recorded." });
   }
 
   const usable = usablePasskeys(link.enterpriseId, link.person, now);

@@ -33,6 +33,8 @@ import { runtimeDb } from "../storage/runtimeDatabase";
 import { clearNextActions, recordNextAction } from "./nextActions";
 import { revokeOffTerminalLinksForJob } from "../offterminal/offTerminalLinks";
 import { notifyOffTerminalResultReady } from "../offterminal/signOffEmail";
+import { recordTaskAuthor } from "./taskAuthor";
+import { clearTaskAuthors } from "../storage/taskAuthorRepository";
 
 export type JobStatus =
   | "scheduled"
@@ -784,6 +786,9 @@ export function replaceJob(
     normalizedUpdated.output !== undefined &&
     (previous?.status !== "completed" || previous.output !== normalizedUpdated.output)
   ) {
+    // Who wrote this result, by stable Worker ID, for the own-work check at
+    // sign-off (runtime/taskAuthor.ts).
+    recordTaskAuthor(normalizedUpdated);
     notifyOffTerminalResultReady(normalizedUpdated);
   }
 
@@ -1322,6 +1327,8 @@ export function clearJobs():
   clearPersistedJobs();
   // A next step belongs to its Task; ids are used again once Tasks are cleared.
   clearNextActions();
+  // So is the record of who wrote its result.
+  clearTaskAuthors();
 }
 
 export const jobQueue = {

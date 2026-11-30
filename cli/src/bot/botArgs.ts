@@ -114,7 +114,7 @@ export const BOT_USAGE = [
   "Options (after --, because npm keeps flags for itself):",
   "  npm run ui bot -- --pace 3000      milliseconds thinking before each line",
   "  npm run ui bot -- --type-pace 60   milliseconds per keystroke (0 pastes)",
-  "  npm run ui bot -- --approve        let the bot sign off work needing approval",
+  "  npm run ui bot -- --approve        let the bot give go-aheads (it never signs a result off)",
   "  npm run ui bot -- --paid           let the run spend money on a paid model",
   "  npm run ui bot -- --quiet          no banners or closing summary (for filming)",
   "  npm run ui bot -- --yes            skip the confirmation for a plan that resets",

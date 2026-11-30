@@ -7,7 +7,7 @@ import { clearJobs, enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { clearResultSignOffs, readResultSignOffStanding } from "../runtime/resultSignOff";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
-import { addEnterprisePerson } from "../testing/cliTestSetup";
+import { addEnterprisePerson, ensureTestAuthor } from "../testing/cliTestSetup";
 import { signOffTaskResult } from "./taskSignOff";
 
 const FUNCTION_ID = "e-1:contracts";
@@ -35,7 +35,7 @@ describe("signing a Task's result off from the command", () => {
 
   const finished = () =>
     replaceJob({
-      ...enqueueJob("Review the lease.", undefined, { businessFunctionId: FUNCTION_ID }),
+      ...enqueueJob("Review the lease.", ensureTestAuthor(), { businessFunctionId: FUNCTION_ID }),
       status: "completed",
       output: "The lease is one-sided.",
     });
@@ -105,7 +105,7 @@ describe("the sign-off right (maySignOff)", () => {
 
   const finished = () =>
     replaceJob({
-      ...enqueueJob("Review the lease.", undefined, { businessFunctionId: functionId(), enterpriseId }),
+      ...enqueueJob("Review the lease.", ensureTestAuthor(), { businessFunctionId: functionId(), enterpriseId }),
       status: "completed",
       output: "The lease is one-sided.",
     });

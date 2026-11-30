@@ -19,6 +19,7 @@ import { dropFromReadlineHistory, maskEcho, treatSubmittedLine } from "./uiSecre
 import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
 import { formatHandBackSessionLine, listOpenHandBacks } from "../staffing/handBack";
+import { formatSignOffSessionStart } from "../business/signOffHomeLines";
 
 // Only the markup the shared formatters actually emit. Matching anything in
 // braces also deleted every JSON object from a supplied document on its way to
@@ -878,6 +879,17 @@ export function startLineInterface(
   const handBackLine = formatHandBackSessionLine(listOpenHandBacks().length);
   if (handBackLine) {
     process.stdout.write(`\n${colour(handBackLine, ansi.mint)}\n`);
+  }
+  // The sign-off Home lines: a quiet line, never red or flashing (worker
+  // sign-off final, stories 7 and 9). A failure to read them never stops
+  // the terminal from starting.
+  try {
+    const signOffLines = formatSignOffSessionStart();
+    if (signOffLines.length) {
+      process.stdout.write(`\n${colour(signOffLines.join("\n"), ansi.mint)}\n`);
+    }
+  } catch {
+    // Shown again next session.
   }
   const botMode =
     options.bot && options.bot.kind !== "human" ? options.bot : undefined;

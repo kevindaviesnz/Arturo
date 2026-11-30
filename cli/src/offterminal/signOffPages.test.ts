@@ -9,7 +9,7 @@ import { clearJobs, enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { hashResult, readResultSignOffStanding, clearResultSignOffs } from "../runtime/resultSignOff";
 import { clearResultSetAsides, readResultSetAsideStanding } from "../runtime/resultSetAside";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
-import { addEnterprisePerson } from "../testing/cliTestSetup";
+import { addEnterprisePerson, ensureTestAuthor } from "../testing/cliTestSetup";
 import { setClaimOnceSenderForTests } from "./claimOnceEmail";
 import { requestOffTerminalPathOn } from "./offTerminalPath";
 import { clearOffTerminalPath } from "./offTerminalPathState";
@@ -154,7 +154,7 @@ describe("off-terminal sign-off and set-aside pages", () => {
 
   function finished() {
     return replaceJob({
-      ...enqueueJob("Review the lease.", undefined, { businessFunctionId: FUNCTION_ID, enterpriseId, requestedBy: "Kevin Brown" }),
+      ...enqueueJob("Review the lease.", ensureTestAuthor(), { businessFunctionId: FUNCTION_ID, enterpriseId, requestedBy: "Kevin Brown" }),
       status: "completed",
       output: DRAFT,
     });
