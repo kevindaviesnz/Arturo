@@ -8,6 +8,7 @@
 
 import net from "node:net";
 
+import { HOSTED_RELAY_LOOSENING_REFUSAL, isHostedRelayLooseningComplete, isHostedRelayLooseningCompleteAnywhere } from "./hostedRelayLoosening";
 import { decryptingTunnelHost, resolveSignOffRoute } from "./signOffRoute";
 
 export const PUBLIC_BASE_URL_REFUSAL =
@@ -84,14 +85,25 @@ export function requirePublicBaseUrl(env: NodeJS.ProcessEnv = process.env): stri
 
 /**
  * No off-terminal link is issued unless PUBLIC_BASE_URL is a valid
- * https:// hostname. Further gates (the path being on) are added later.
+ * https:// hostname, the route is allowed, and a hosted relay has a
+ * completed loosening (item 28).
  */
 export function mayIssueOffTerminalLink(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options: { readonly enterpriseId?: string; readonly now?: number; readonly hostedRelayAllowed?: boolean } = {}
 ): PublicBaseUrlResult {
   // The route comes first: a hosted relay that isn't end to end is refused
-  // whatever the hostname (related decisions work list C9).
+  // whatever the hostname (related decisions work list C9). Env alone never
+  // switches a relay on (item 35): a completed loosening is also required.
   const route = resolveSignOffRoute(env);
   if (!route.ok) return { ok: false, refused: route.refused };
+  if (route.route === "hosted-relay") {
+    const allowed = options.hostedRelayAllowed ?? (
+      options.enterpriseId
+        ? isHostedRelayLooseningComplete(options.enterpriseId, options.now)
+        : isHostedRelayLooseningCompleteAnywhere(options.now)
+    );
+    if (!allowed) return { ok: false, refused: HOSTED_RELAY_LOOSENING_REFUSAL };
+  }
   return parsePublicBaseUrl(env.PUBLIC_BASE_URL);
 }

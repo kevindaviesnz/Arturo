@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import http from "node:http";
 
 import { resetNetworkedRuntimeModeForTests } from "../runtime/runtimeSecrets";
+import { HOSTED_RELAY_LOOSENING_REFUSAL } from "./hostedRelayLoosening";
 import {
   SIGN_OFF_LISTENER_HOST,
   startSignOffListener,
@@ -37,7 +38,14 @@ describe("startSignOffListener", () => {
     const own = await start();
     expect(own.route).toBe("own-tunnel");
     expect(own.routeWarnings).toEqual([]);
-    const relay = await start({ APPROVAL_SIGNING_SECRET: VALID_SECRET, ARTURO_SIGN_OFF_ROUTE: "hosted-relay", ARTURO_SIGN_OFF_RELAY_TLS: "passthrough" });
+    await expect(
+      start({ APPROVAL_SIGNING_SECRET: VALID_SECRET, ARTURO_SIGN_OFF_ROUTE: "hosted-relay", ARTURO_SIGN_OFF_RELAY_TLS: "passthrough" })
+    ).rejects.toThrow(HOSTED_RELAY_LOOSENING_REFUSAL);
+    const relay = await startSignOffListener({
+      env: { APPROVAL_SIGNING_SECRET: VALID_SECRET, ARTURO_SIGN_OFF_ROUTE: "hosted-relay", ARTURO_SIGN_OFF_RELAY_TLS: "passthrough" },
+      hostedRelayAllowed: true,
+    });
+    listeners.push(relay);
     expect(relay.route).toBe("hosted-relay");
     expect(relay.routeWarnings.join("\n")).toContain("certificate");
   });

@@ -120,3 +120,11 @@ export const SIGN_OFF_LOOSENING_HOURS = 12;
  * shortens it.
  */
 export const OWNER_CHANGE_LOOSENING_HOURS = 12;
+
+/**
+ * The wait before a hosted relay may be used for off-terminal sign-off
+ * (THREAT_MODEL item 28, Grace's loosening for the phone route). A constant:
+ * no flag, setting or environment variable shortens it. Defaults never loosen
+ * (item 35).
+ */
+export const HOSTED_RELAY_LOOSENING_HOURS = 12;

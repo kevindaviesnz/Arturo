@@ -7,6 +7,7 @@
  * SIDE EFFECT: May send mail, write path, email, passkey or test records.
  */
 
+import { formatHostedRelayStatus } from "./hostedRelayLoosening";
 import { formatSignOffRouteStatus } from "./signOffRoute";
 import { flagValue, resolveEnterprise } from "../clients/clientCommands";
 import { formatNzTime } from "../core/nzTime";
@@ -163,7 +164,7 @@ export async function runOffTerminalCommand(
   }
 
   if (command === "status") {
-    return ok([formatPathStatus(enterprise.id, enterprise.name), formatSignOffRouteStatus(process.env)].join("\n"));
+    return ok([formatPathStatus(enterprise.id, enterprise.name), formatSignOffRouteStatus(process.env), formatHostedRelayStatus(enterprise.id, commandNow())].join("\n"));
   }
 
   if (command === "on") {

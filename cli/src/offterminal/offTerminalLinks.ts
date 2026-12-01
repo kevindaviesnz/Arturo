@@ -106,7 +106,7 @@ function revokeLink(link: OffTerminalLink, now: number): void {
 export function issueOffTerminalLink(
   input: IssueOffTerminalLinkInput
 ): IssuedOffTerminalLink | OffTerminalLinkRefusal {
-  const publicUrl = mayIssueOffTerminalLink(input.env ?? process.env);
+  const publicUrl = mayIssueOffTerminalLink(input.env ?? process.env, { enterpriseId: input.enterpriseId, now: input.now });
   if (!publicUrl.ok) {
     return { refused: publicUrl.refused };
   }

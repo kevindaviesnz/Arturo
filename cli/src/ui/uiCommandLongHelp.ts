@@ -502,7 +502,7 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     ],
     boundaries: [
       "These commands only call the existing off-terminal functions; they add no special cases.",
-      "Go-aheads stay at the terminal. Your own tunnel is the default. A hosted relay is opt-in only (ARTURO_SIGN_OFF_ROUTE=hosted-relay with ARTURO_SIGN_OFF_RELAY_TLS=passthrough), end to end, and comes with a warning about the relay's subdomain certificates. TLS must end at this computer: a relay or tunnel service that decrypts is refused.",
+      "Go-aheads stay at the terminal. Your own tunnel is the default. A hosted relay is a loosening (/off-terminal relay-on): the owner signs in, types a reason, a notice goes out, and a 12-hour wait applies; anyone who can sign off may cancel. It also needs ARTURO_SIGN_OFF_ROUTE=hosted-relay and ARTURO_SIGN_OFF_RELAY_TLS=passthrough, end to end, and comes with a warning about the relay's subdomain certificates. The environment alone does not switch a relay on. TLS must end at this computer: a relay or tunnel service that decrypts is refused.",
       "A recorded acceptance or a passkey on a phone is not a legal signature.",
     ],
   },
