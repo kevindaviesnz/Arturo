@@ -89,4 +89,14 @@ describe("every way of starting work goes through the one start check", () => {
       }
     }
   });
+
+  it("has no caller of the retired compiled /run (runCompiledWorkflow) except its definition", () => {
+    const unexpected: string[] = [];
+    for (const file of files) {
+      if (file.name === "control/runCompiledWorkflow.ts") continue;
+      const count = callsIn(file.text, "runCompiledWorkflow");
+      if (count > 0) unexpected.push(`${file.name}: ${count} runCompiledWorkflow( call(s). The compiled /run is retired; start work with /run --type.`);
+    }
+    expect(unexpected).toEqual([]);
+  });
 });

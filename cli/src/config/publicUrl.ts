@@ -20,9 +20,9 @@ export function normalizePublicBaseUrl(
 }
 
 /**
- * Gets Arturo's public base URL.
- *
- * Uses PUBLIC_BASE_URL when set, otherwise falls back to the local review server.
+ * Raw public base URL helper. Uses PUBLIC_BASE_URL when set, otherwise falls
+ * back to http://localhost:8788. This is not a print path: never use it alone
+ * to build a review or Human Task link (use servedReviewLink).
  *
  * @returns Public base URL.
  *
@@ -41,9 +41,10 @@ export function getPublicBaseUrl():
  *
  * @param jobId Review job id.
  * @param token Raw decision token.
- * @returns External review URL.
+ * @returns A URL only when review links are served and PUBLIC_BASE_URL is
+ *   accepted; otherwise /human-task <id>.
  *
- * SIDE EFFECT: Reads process.env through getPublicBaseUrl.
+ * SIDE EFFECT: Reads the review-surface flag and PUBLIC_BASE_URL through servedReviewLink.
  */
 export function buildReviewUrl(
   jobId: string,
@@ -63,9 +64,10 @@ export function buildReviewUrl(
  *
  * @param taskId Human task id.
  * @param token Signed human task token.
- * @returns External human task URL.
+ * @returns A URL only when review links are served and PUBLIC_BASE_URL is
+ *   accepted; otherwise /human-task <id>.
  *
- * SIDE EFFECT: Reads process.env through getPublicBaseUrl.
+ * SIDE EFFECT: Reads the review-surface flag and PUBLIC_BASE_URL through servedReviewLink.
  */
 export function buildHumanTaskUrl(
   taskId: string,

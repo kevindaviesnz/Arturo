@@ -142,6 +142,7 @@ import {
 import { createUiOverviewEntries, createWhatsWaitingEntries } from "./uiOverviewEntries";
 import { formatWeeklyEmailAcceptances } from "../staffing/emailAcceptance";
 import { runOffTerminalCommand } from "../offterminal/offTerminalCommands";
+import { runHostedRelayCommand } from "../offterminal/hostedRelayCommand";
 import { isOwner } from "../identity/companySignIn";
 import {
   formatSetupRequiredBody,
@@ -9822,6 +9823,10 @@ export async function handleUiCommand(
   }
 
   if (command === "/off-terminal") {
+    const sub = (args[0] ?? "").trim().toLowerCase();
+    if (sub === "relay-on" || sub === "relay-cancel" || sub === "relay-off") {
+      return runHostedRelayCommand(args);
+    }
     const outcome = await runOffTerminalCommand(args);
     return [{ actor: "Arturo", label: outcome.refused ? REFUSED_LABEL : "Off-terminal sign-off", body: outcome.text }];
   }

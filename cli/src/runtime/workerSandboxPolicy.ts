@@ -10,6 +10,11 @@ import type {
 
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { isOffTerminalPathOn } from "../offterminal/offTerminalPathState";
+import { resolveRuntimeDataDirectory } from "../storage/runtimeStoragePaths";
+import { getPracticeSetting } from "../work/practiceSetting";
+import { isWorkTypeLocked } from "../work/workRecord";
+import { effectiveNoAi, listWorkFor } from "../work/workStore";
+import { isMarkedTestFolder } from "./testFolder";
 
 export const HOST_EFFECT_WORKER_CAPABILITIES = [
   "file-read",
@@ -61,6 +66,27 @@ export function resolveWorkerSandboxMode(
 }
 
 /**
+ * Facts used to decide whether trusted-host-dev may be used (Grace's item 3).
+ * Missing a test-folder marker fails closed.
+ */
+export type TrustedHostDevFacts = {
+  readonly offTerminalOn: boolean;
+  readonly lawPractice: boolean;
+  readonly hasLockedWork: boolean;
+  readonly hasNoAiWork: boolean;
+  readonly isTestFolder: boolean;
+};
+
+/** A developer's own test folder with nothing that refuses trusted-host-dev. PURE. */
+export const TRUSTED_HOST_DEV_ALLOWED: TrustedHostDevFacts = {
+  offTerminalOn: false,
+  lawPractice: false,
+  hasLockedWork: false,
+  hasNoAiWork: false,
+  isTestFolder: true,
+};
+
+/**
  * Whether off-terminal sign-off is on for any business here: then Arturo is
  * reachable from outside this computer.
  *
@@ -71,22 +97,71 @@ export function isOffTerminalSignOffOnAnywhere(): boolean {
 }
 
 /**
+ * Locked work, "no AI" work and a law-practice setting anywhere in this
+ * data folder. Unverified work or an unverified practice setting fails
+ * closed (treated as present).
+ *
+ * SIDE EFFECT: Reads businesses, settings and work records.
+ */
+export function liveSensitiveWorkFacts(): Pick<TrustedHostDevFacts, "lawPractice" | "hasLockedWork" | "hasNoAiWork"> {
+  let lawPractice = false;
+  let hasLockedWork = false;
+  let hasNoAiWork = false;
+  for (const enterprise of listEnterprises()) {
+    const setting = getPracticeSetting(enterprise.id);
+    if (setting.lawPractice || setting.state === "unverified") lawPractice = true;
+    const listed = listWorkFor(enterprise.id);
+    if (listed.unverified.length > 0) hasLockedWork = true;
+    for (const work of listed.work) {
+      if (isWorkTypeLocked(work, setting.customMatterTypes) || work.typeHeld) hasLockedWork = true;
+      if (effectiveNoAi(work.id).noAi) hasNoAiWork = true;
+    }
+  }
+  return { lawPractice, hasLockedWork, hasNoAiWork };
+}
+
+/**
+ * The facts trusted-host-dev is refused against, read from this process.
+ *
+ * SIDE EFFECT: Reads the environment, businesses, work records and the data folder.
+ */
+export function liveTrustedHostDevFacts(
+  env: NodeJS.ProcessEnv = process.env
+): TrustedHostDevFacts {
+  return {
+    offTerminalOn: isOffTerminalSignOffOnAnywhere(),
+    ...liveSensitiveWorkFacts(),
+    isTestFolder: isMarkedTestFolder(resolveRuntimeDataDirectory(env)),
+  };
+}
+
+/**
  * Why trusted-host-dev may not be used here, or undefined (fences work list
- * B8, 1 Dec 2026). It is refused when NODE_ENV is production, and when
- * off-terminal sign-off is on: in both, Arturo is not a trusted developer's
- * own computer. Refused, it counts as `required`.
+ * B8 and Grace's item 3, 2 Dec 2026). It is refused when NODE_ENV is
+ * production, when off-terminal sign-off is on, when the data folder is not
+ * marked as a test folder, and when any business here has locked work,
+ * "no AI" work or the law-practice setting. Refused, it counts as `required`.
  *
  * PURE: Reads only the supplied values.
  */
-export function refuseTrustedHostDev(input: {
-  readonly env: NodeJS.ProcessEnv;
-  readonly offTerminalOn: boolean;
-}): string | undefined {
+export function refuseTrustedHostDev(input: { readonly env: NodeJS.ProcessEnv } & TrustedHostDevFacts): string | undefined {
   if (input.env.NODE_ENV?.trim().toLowerCase() === "production") {
     return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because NODE_ENV is production. AI workers' file and shell work stays blocked until a sandbox runs it.";
   }
   if (input.offTerminalOn) {
     return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because off-terminal sign-off is on, so Arturo can be reached from outside this computer. AI workers' file and shell work stays blocked until a sandbox runs it.";
+  }
+  if (!input.isTestFolder) {
+    return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because this data folder is not marked as a test folder. AI workers' file and shell work stays blocked until a sandbox runs it.";
+  }
+  if (input.lawPractice) {
+    return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because a business here is a law practice. AI workers' file and shell work stays blocked until a sandbox runs it.";
+  }
+  if (input.hasLockedWork) {
+    return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because this data folder has locked work. AI workers' file and shell work stays blocked until a sandbox runs it.";
+  }
+  if (input.hasNoAiWork) {
+    return "ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is refused because this data folder has work with \"no AI\" on. AI workers' file and shell work stays blocked until a sandbox runs it.";
   }
   return undefined;
 }
@@ -99,11 +174,11 @@ export function refuseTrustedHostDev(input: {
  */
 export function effectiveWorkerSandboxMode(
   env: NodeJS.ProcessEnv,
-  offTerminalOn: boolean
+  facts: TrustedHostDevFacts
 ): WorkerSandboxMode {
   const configured = resolveWorkerSandboxMode(env);
   if (configured !== "trusted-host-dev") return configured;
-  return refuseTrustedHostDev({ env, offTerminalOn }) ? "required" : configured;
+  return refuseTrustedHostDev({ env, ...facts }) ? "required" : configured;
 }
 
 /**
@@ -114,7 +189,7 @@ export function effectiveWorkerSandboxMode(
  */
 export function formatSandboxStartupWarning(
   env: NodeJS.ProcessEnv,
-  offTerminalOn: boolean
+  facts: TrustedHostDevFacts
 ): string | undefined {
   let configured: WorkerSandboxMode;
   try {
@@ -123,7 +198,7 @@ export function formatSandboxStartupWarning(
     return `Warning: ${error instanceof Error ? error.message : String(error)}. AI workers' file and shell work is blocked.`;
   }
   if (configured !== "trusted-host-dev") return undefined;
-  const refused = refuseTrustedHostDev({ env, offTerminalOn });
+  const refused = refuseTrustedHostDev({ env, ...facts });
   if (refused) return `Warning: ${refused}`;
   return "Warning: ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev is on. AI workers can read and write files and run commands on this computer with no sandbox. Use it only for trusted local development, never with real client work.";
 }
@@ -158,7 +233,7 @@ export function validateWorkerSandboxForJob(
   job: Job,
   worker: Worker<unknown, unknown>,
   env: NodeJS.ProcessEnv = process.env,
-  offTerminalOn: () => boolean = isOffTerminalSignOffOnAnywhere
+  facts: TrustedHostDevFacts | (() => TrustedHostDevFacts) = liveTrustedHostDevFacts
 ): WorkerSandboxViolation | undefined {
   if (worker.kind !== "ai" && worker.kind !== "workflow") {
     return undefined;
@@ -178,7 +253,8 @@ export function validateWorkerSandboxForJob(
       env
     ) === "trusted-host-dev"
   ) {
-    const refused = refuseTrustedHostDev({ env, offTerminalOn: offTerminalOn() });
+    const resolvedFacts = typeof facts === "function" ? facts() : facts;
+    const refused = refuseTrustedHostDev({ env, ...resolvedFacts });
     if (!refused) return undefined;
     return {
       capabilities,

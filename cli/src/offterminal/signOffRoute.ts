@@ -4,7 +4,7 @@
  *
  * - `own-tunnel`, the default: the business's own hostname, with TLS ending
  *   on this computer (docs/off-terminal-own-tunnel.md).
- * - `hosted-relay`, opt-in only: a relay someone else runs. It must be end to
+ * - `hosted-relay`, a loosening (item 28): a relay someone else runs. Env flags alone never switch it on. It must be end to
  *   end encrypted: TLS still ends on this computer and the relay only passes
  *   the encrypted bytes through, so it can't read anything. A relay mode that
  *   decrypts is refused. Arturo doesn't build or run a relay; this only
@@ -37,7 +37,7 @@ export const RELAY_MUST_BE_END_TO_END_REFUSAL = [
   `Arturo refuses a relay that decrypts. Set ARTURO_SIGN_OFF_RELAY_TLS=${RELAY_TLS_PASSTHROUGH} only if your relay passes TLS through unopened (by SNI, with the certificate and key on this computer). No off-terminal link is sent until then.`,
 ].join("\n");
 
-/** Said whenever a business has opted in to a hosted relay. */
+/** Said whenever a hosted relay is in use (loosening complete and env flags set). */
 export const HOSTED_RELAY_WARNING = [
   "Off-terminal sign-off is going through a hosted relay, not your own tunnel.",
   "Even when the relay passes TLS through, whoever runs it controls the hostname it gave you (a subdomain of its own domain). It could get its own certificate for that name and read the traffic without you noticing.",
@@ -151,5 +151,5 @@ export function formatSignOffRouteStatus(
   if (route.route === "own-tunnel") {
     return "Route: your own tunnel, with TLS ending on this computer (the default).";
   }
-  return [`Route: a hosted relay you opted in to, passing TLS through unopened.`, ...route.warnings].join("\n");
+  return [`Route: a hosted relay (environment flags set), passing TLS through unopened. It also needs a completed loosening.`, ...route.warnings].join("\n");
 }

@@ -19,6 +19,7 @@ import {
 } from "./listenerRequest";
 import { handlePairRoute } from "./pairPages";
 import { handleSignOffRoute } from "./signOffPages";
+import { HOSTED_RELAY_LOOSENING_REFUSAL, isHostedRelayLooseningCompleteAnywhere } from "./hostedRelayLoosening";
 import { resolveSignOffRoute, type SignOffRoute } from "./signOffRoute";
 
 export const SIGN_OFF_LISTENER_HOST = "127.0.0.1" as const;
@@ -90,14 +91,26 @@ export async function startSignOffListener(options: {
   env?: NodeJS.ProcessEnv;
   port?: number;
   rateLimiter?: ListenerRateLimiter;
+  /**
+   * Test seam only. In production, omit this: a hosted relay starts only
+   * after a completed loosening. Passing true does not skip end-to-end TLS.
+   */
+  hostedRelayAllowed?: boolean;
 } = {}): Promise<SignOffListener> {
   const env = options.env ?? process.env;
   requireNetworkedApprovalSigningSecret(env);
   // A hosted relay that isn't end to end, or an unknown route, never starts
-  // (related decisions work list C9).
+  // (related decisions work list C9). Env alone never switches a relay on
+  // (item 28 / 35): a completed loosening is also required.
   const route = resolveSignOffRoute(env);
   if (!route.ok) {
     throw new Error(route.refused);
+  }
+  if (route.route === "hosted-relay") {
+    const allowed = options.hostedRelayAllowed ?? isHostedRelayLooseningCompleteAnywhere();
+    if (!allowed) {
+      throw new Error(HOSTED_RELAY_LOOSENING_REFUSAL);
+    }
   }
   const rateLimiter = options.rateLimiter ?? new ListenerRateLimiter();
 
