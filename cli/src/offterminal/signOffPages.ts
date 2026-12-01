@@ -305,7 +305,7 @@ export async function handleSignOffRoute(input: {
       if (!note) {
         return jsonResult(400, { refused: "A note is required to set this aside." });
       }
-      const outcome = setAsideTaskResult([job.id, note, "--as", link.person]);
+      const outcome = setAsideTaskResult([job.id, note, "--as", link.person], { alreadyChecked: true });
       if (!outcome.setAside) {
         return jsonResult(400, { refused: outcome.message });
       }
@@ -322,7 +322,7 @@ export async function handleSignOffRoute(input: {
       });
     }
 
-    const outcome = signOffTaskResult([job.id, "--as", link.person]);
+    const outcome = signOffTaskResult([job.id, "--as", link.person], { alreadyChecked: true });
     if (!outcome.signedOff) {
       return jsonResult(400, { refused: outcome.message });
     }

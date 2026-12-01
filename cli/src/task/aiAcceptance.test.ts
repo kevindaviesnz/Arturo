@@ -95,7 +95,7 @@ describe("an AI worker's acceptance", () => {
     expect(refuseUnacceptedHandOver(job)).toContain("No person has signed this off");
     expect(listAiAcceptancesSince(0)).toHaveLength(1);
     // A person can still sign it off; theirs is the one that releases it.
-    expect(signOffTaskResult([job.id, "--as", "Amy Wise"]).signedOff).toBe(true);
+    expect(signOffTaskResult([job.id, "--as", "Amy Wise"], { password: "a long enough password" }).signedOff).toBe(true);
     expect(refuseUnacceptedHandOver(job)).toBeUndefined();
   });
 
@@ -118,7 +118,7 @@ describe("an AI worker's acceptance", () => {
     expect(aiActsInRow(getJob(job.id)!)).toBe(2);
 
     // A person's sign-off is what releases it.
-    expect(signOffTaskResult([job.id, "--as", "Amy Wise"]).signedOff).toBe(true);
+    expect(signOffTaskResult([job.id, "--as", "Amy Wise"], { password: "a long enough password" }).signedOff).toBe(true);
     expect(refuseUnacceptedHandOver(job)).toBeUndefined();
   });
 

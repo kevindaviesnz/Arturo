@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { clearBusinessFunctionDefinitions, createAndSaveBusinessFunctionDefinition, listBusinessFunctionDefinitions } from "../business/businessFunctionDefinitionStore";
 import { clearFunctionMarks, setFunctionMark } from "../business/functionMark";
-import { clearWorkers, listWorkers } from "../control/workers";
+import { addWorker, clearWorkers, createHumanWorker, listWorkers } from "../control/workers";
 import { clearEnterprises, createAndSaveEnterprise, listEnterprises } from "../enterprise/enterpriseStore";
-import { listPeople, maySignOff } from "../identity/companySignIn";
-import { listEnterpriseMemberships } from "../identity/organisationIdentity";
+import { designateOwner, listPeople, maySignOff } from "../identity/companySignIn";
+import { assignWorkerOwnership, listEnterpriseMemberships } from "../identity/organisationIdentity";
 import { clearStaffingAssignments, listStaffingAssignments } from "../staffing/staffingStore";
 import { refuseStaffNotReady } from "../business/staffCheck";
 import { clearCommandMenu } from "../ui/uiCommandHandlers";
@@ -46,6 +46,10 @@ describe("the /setup staff step", () => {
       objective: "Draft agreements.",
     });
     functionId = definition.id;
+    addWorker(createHumanWorker("Amy Wise", "guardian"));
+    assignWorkerOwnership({ workerName: "Amy Wise", enterpriseId });
+    const designated = designateOwner({ enterpriseId, owner: "Amy Wise" });
+    if ("refused" in designated) throw new Error(designated.refused);
   });
   afterEach(() => {
     process.stdin.isTTY = realIsTTY;
@@ -60,20 +64,16 @@ describe("the /setup staff step", () => {
     const refused = replyToStaffStep("yes");
     if ("back" in refused) throw new Error("should not go back");
     expect(flat(refused)).toContain("bare yes is not accepted");
-    expect(listPeople(enterpriseId)).toHaveLength(0);
+    expect(listPeople(enterpriseId).map((person) => person.name)).toEqual(["Amy Wise"]);
   });
 
   it("Just me sets the sign-off right through the same grant, creates the account, and shows it on the staff list", () => {
     startStaffStep(enterpriseId);
-    const nameAsk = replyToStaffStep("1");
-    if ("back" in nameAsk) throw new Error("should not go back");
-    expect(flat(nameAsk)).toContain("What should Arturo call you?");
-    const confirm = replyToStaffStep("Amy Wise");
+    const confirm = replyToStaffStep("1");
     if ("back" in confirm) throw new Error("should not go back");
     expect(flat(confirm)).toContain("no second check");
     expect(flat(confirm)).toContain("sign off work and give go-aheads");
     expect(flat(confirm)).toContain("1 Continue as Amy Wise");
-    expect(listPeople(enterpriseId)).toHaveLength(0);
 
     const after = replyToStaffStep("1");
     if ("back" in after) throw new Error("should not go back");
@@ -89,7 +89,6 @@ describe("the /setup staff step", () => {
   it("will not finish staff until each AI-allowed Function has an AI worker, then shows a summary that never says Staff complete", () => {
     startStaffStep(enterpriseId);
     replyToStaffStep("1");
-    replyToStaffStep("Amy Wise");
     const ai = replyToStaffStep("1");
     if ("back" in ai) throw new Error("should not go back");
     expect(refuseStaffNotReady(enterpriseId)).toContain("needs an AI worker");
@@ -132,7 +131,7 @@ describe("the /setup staff step", () => {
     process.stdin.isTTY = false;
     const start = startStaffStep(enterpriseId);
     expect(flat(start)).toContain("refuses \"Just me\"");
-    expect(listPeople(enterpriseId)).toHaveLength(0);
+    expect(listPeople(enterpriseId).map((person) => person.name)).toEqual(["Amy Wise"]);
 
     process.stdin.isTTY = true;
     startStaffStep(enterpriseId, "Amy Wise");

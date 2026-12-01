@@ -63,7 +63,8 @@ describe("owner fence (THREAT_MODEL item 4)", () => {
     expect(() => runIdentityAdmin(["signin-on", "Kowhai Books", "Tom Hand"])).toThrow(OWNER_RESET_REFUSAL);
     expect(() => runIdentityAdmin(["signin-on", "Kowhai Books", "Mere Tane"])).toThrow(/\/owner-password/);
     expect(signInOn(enterpriseId)).toBe(false);
-    expect(listEnterpriseMemberships(enterpriseId)).toEqual([]);
+    expect(listEnterpriseMemberships(enterpriseId).map((row) => ({ role: row.role }))).toEqual([{ role: "owner" }]);
+    expect(listPeople(enterpriseId).filter((person) => person.role === "owner").map((person) => person.name)).toEqual(["Mere Tane"]);
   });
 
   it("turning sign-in on refuses a non-owner when an owner is on record, at the terminal too", () => {

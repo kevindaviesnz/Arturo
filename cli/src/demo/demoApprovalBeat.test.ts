@@ -83,7 +83,7 @@ describe("seeded demonstration approval beat", () => {
     expect(details.body).toContain("Clause 4 (Liability): the cap needs negotiation.");
     expect(details.body).not.toContain("UNVERIFIED MODEL SYNTHESIS");
     expect(details.body).toContain(
-      "Decision: Principal Lawyer released the work to run; not a sign-off of the result"
+      "Decision: Name typed: Principal Lawyer (not checked) released the work to run; not a sign-off of the result"
     );
   });
 
@@ -99,11 +99,11 @@ describe("seeded demonstration approval beat", () => {
 
     const [signed] = await handleUiCommand("/task", ["signoff", taskId, "--as", "Principal Lawyer"]);
     expect(signed.label).toBe("Result signed off");
-    expect(signed.body).toContain("Signed off by: Principal Lawyer");
+    expect(signed.body).toContain("Signed off by: Name typed: Principal Lawyer (not checked)");
     expect(signed.body).toContain("It does not prove the result is correct.");
 
     const after = (await handleUiCommand("/task", ["inspect", taskId]))[0].body;
-    expect(after).toContain("Decision: Principal Lawyer released the work to run; not a sign-off of the result");
+    expect(after).toContain("Decision: Name typed: Principal Lawyer (not checked) released the work to run; not a sign-off of the result");
     expect(after).toContain("Sign-off: Principal Lawyer signed off this result on ");
     expect(after).toContain("Checked: Written by an AI model.\n");
     expect(after).not.toContain("Nobody has checked it.");

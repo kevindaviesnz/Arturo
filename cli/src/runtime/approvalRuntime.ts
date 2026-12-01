@@ -129,7 +129,8 @@ export function approveJobInChain(
   jobId: string,
   worker: string,
   timestamp = Date.now(),
-  kind?: ApprovalDecisionKind
+  kind?: ApprovalDecisionKind,
+  identity?: { readonly checked: boolean; readonly userId?: string }
 ): ApprovalChain {
   const chain =
     getApprovalChain(
@@ -148,10 +149,11 @@ export function approveJobInChain(
       createSignedApprovalDecision(
         {
           worker,
-          ...(authenticatedUserId() ? { userId: authenticatedUserId() } : {}),
+          ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
           ...(kind ? { kind } : {}),
           decision: "approved",
           timestamp,
+          ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
         },
         jobId,
         getRuntimeApprovalSigningSecret()
@@ -178,7 +180,8 @@ export function rejectJobInChain(
   worker: string,
   reason: string,
   timestamp = Date.now(),
-  kind?: ApprovalDecisionKind
+  kind?: ApprovalDecisionKind,
+  identity?: { readonly checked: boolean; readonly userId?: string }
 ): ApprovalChain {
   const chain =
     getApprovalChain(
@@ -197,11 +200,12 @@ export function rejectJobInChain(
       createSignedApprovalDecision(
         {
           worker,
-          ...(authenticatedUserId() ? { userId: authenticatedUserId() } : {}),
+          ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
           ...(kind ? { kind } : {}),
           decision: "rejected",
           reason,
           timestamp,
+          ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
         },
         jobId,
         getRuntimeApprovalSigningSecret()

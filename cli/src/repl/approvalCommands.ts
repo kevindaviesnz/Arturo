@@ -1,4 +1,5 @@
 import { goAheadWithheld } from "../identity/companySignIn";
+import { checkTypedIdentity, formatIdentityName } from "../identity/identityCheck";
 import { BOT_NOT_A_PERSON, isBotOperator } from "../identity/botOperatorIdentity";
 import {
   getJob,
@@ -74,6 +75,7 @@ export type ApprovalDecisionOutcome = {
   readonly recorded: boolean;
   readonly released: boolean;
   readonly message: string;
+  readonly code?: string;
 };
 
 /** Validates that a Human is reviewing the exact versions assigned to them. */
@@ -541,7 +543,8 @@ export function describeTaskNotAwaitingDecision(
  * Artefact decisions, advance a Workflow and broadcast events.
  */
 export function decideApproval(
-  args: readonly string[]
+  args: readonly string[],
+  options: { readonly password?: string; readonly alreadyChecked?: boolean } = {}
 ): ApprovalDecisionOutcome {
   const lines: string[] = [];
   const say = (line: string): void => {
@@ -549,7 +552,8 @@ export function decideApproval(
   };
   let recorded = false;
   let released = false;
-  const finish = (): ApprovalDecisionOutcome => ({ recorded, released, message: lines.join("\n") });
+  let code: string | undefined;
+  const finish = (): ApprovalDecisionOutcome => ({ recorded, released, message: lines.join("\n"), ...(code ? { code } : {}) });
 
   const missingTask = describeMissingApprovalTask(args);
   if (missingTask) {
@@ -598,6 +602,19 @@ export function decideApproval(
 
   // Go-aheads are a separate right from sign-off (worker sign-off final,
   // story 2): the owner may take it away on its own.
+  const identityCheck = checkTypedIdentity({
+    enterpriseId: getJob(id)?.enterpriseId,
+    name: identity.workerName,
+    ...(options.password !== undefined ? { password: options.password } : {}),
+    ...(options.alreadyChecked ? { alreadyChecked: true } : {}),
+  });
+  if ("refused" in identityCheck) {
+    say(identityCheck.refused);
+    code = identityCheck.code;
+    broadcastEvent("job.approval_refused", "warn", `Approval of Task ${id} refused: identity not checked`);
+    return finish();
+  }
+
   if (goAheadWithheld(getJob(id)?.enterpriseId, identity.registryName)) {
     say(`${identity.workerName} may not give go-aheads here, so nothing was recorded. Ask someone who gives go-aheads, or the owner.`);
     broadcastEvent(
@@ -643,7 +660,8 @@ export function decideApproval(
         undefined,
         jobBeforeDecision
           ? approvalDecisionKind(jobBeforeDecision)
-          : undefined
+          : undefined,
+        { checked: identityCheck.checked, ...(identityCheck.userId ? { userId: identityCheck.userId } : {}) }
       );
     recorded = true;
 
@@ -676,7 +694,7 @@ export function decideApproval(
     const output =
       job?.status === "awaiting_review"
         ? "Human review approved"
-        : `Approved by ${identity.workerName}`;
+        : `Approved by ${formatIdentityName(identity.workerName, identityCheck.checked)}`;
 
     const releasesWork =
       job !== undefined &&
@@ -728,7 +746,7 @@ export function decideApproval(
     );
 
     say(
-      `approved by: ${identity.workerName}`
+      `approved by: ${formatIdentityName(identity.workerName, identityCheck.checked)}`
     );
 
     // Tell the operator where the work goes next. A governed execution Task is
@@ -789,7 +807,8 @@ export function handleApproveCommand(
  * decisions and broadcast events.
  */
 export function decideRejection(
-  args: readonly string[]
+  args: readonly string[],
+  options: { readonly password?: string; readonly alreadyChecked?: boolean } = {}
 ): ApprovalDecisionOutcome {
   const lines: string[] = [];
   const say = (line: string): void => {
@@ -797,7 +816,8 @@ export function decideRejection(
   };
   let recorded = false;
   let released = false;
-  const finish = (): ApprovalDecisionOutcome => ({ recorded, released, message: lines.join("\n") });
+  let code: string | undefined;
+  const finish = (): ApprovalDecisionOutcome => ({ recorded, released, message: lines.join("\n"), ...(code ? { code } : {}) });
 
   const missingTask = describeMissingApprovalTask(args);
   if (missingTask) {
@@ -847,6 +867,19 @@ export function decideRejection(
     return finish();
   }
 
+  const identityCheck = checkTypedIdentity({
+    enterpriseId: getJob(id)?.enterpriseId,
+    name: identity.workerName,
+    ...(options.password !== undefined ? { password: options.password } : {}),
+    ...(options.alreadyChecked ? { alreadyChecked: true } : {}),
+  });
+  if ("refused" in identityCheck) {
+    say(identityCheck.refused);
+    code = identityCheck.code;
+    broadcastEvent("job.rejection_refused", "warn", `Rejection of Task ${id} refused: identity not checked`);
+    return finish();
+  }
+
   const rejectRefusal =
     refuseUndesignatedApprover(
       getJob(id),
@@ -879,7 +912,8 @@ export function decideRejection(
         identity.workerName,
         reason,
         undefined,
-        job ? approvalDecisionKind(job) : undefined
+        job ? approvalDecisionKind(job) : undefined,
+        { checked: identityCheck.checked, ...(identityCheck.userId ? { userId: identityCheck.userId } : {}) }
       );
     recorded = true;
 

@@ -10,6 +10,7 @@ import { isApprovalCapableMode } from "../control/humanWorkerMode";
 import { addWorker, createHumanWorker, getWorker } from "../control/workers";
 import type { Enterprise } from "../enterprise/enterprise";
 import { createAndSaveEnterprise, getEnterpriseByName } from "../enterprise/enterpriseStore";
+import { designateOwner } from "../identity/companySignIn";
 import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
 
 export const MAX_SETUP_NAME = 150;
@@ -85,7 +86,9 @@ export function saveSetupOwner(input: { readonly enterpriseId: string; readonly 
   }
   if (!existing) addWorker(createHumanWorker(owner, "guardian"));
   assignWorkerOwnership({ workerName: owner, enterpriseId: input.enterpriseId });
-  return { owner };
+  const designated = designateOwner({ enterpriseId: input.enterpriseId, owner });
+  if ("refused" in designated) return designated;
+  return { owner: designated.owner };
 }
 
 /**
@@ -123,6 +126,8 @@ export function saveBusinessFoundation(input: {
   const enterprise = createAndSaveEnterprise({ name, mission: "", description: about });
   if (!existing) addWorker(createHumanWorker(owner, "guardian"));
   assignWorkerOwnership({ workerName: owner, enterpriseId: enterprise.id });
+  const designated = designateOwner({ enterpriseId: enterprise.id, owner });
+  if ("refused" in designated) return refuse(designated.refused);
   return {
     created: true,
     enterpriseId: enterprise.id,

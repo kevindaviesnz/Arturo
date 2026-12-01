@@ -18,7 +18,7 @@ import type { WorkStreamEntry } from "../ui/uiState";
 import { isInteractiveSession } from "../core/interactivity";
 import { addWorker, createHumanWorker, getWorker, registerAiWorker } from "../control/workers";
 import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
-import { listPeople, maySignOff, setSignOffRight } from "../identity/companySignIn";
+import { listPeople, maySignOff, ownersOnRecord, setSignOffRight } from "../identity/companySignIn";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
 import { effectiveFunctionMark, isBlockingFunctionMark } from "../business/functionMark";
@@ -184,6 +184,12 @@ function botRefusal(enterpriseId: string): readonly WorkStreamEntry[] {
  * SIDE EFFECT: Starts a guided menu. Does not write until the person answers.
  */
 export function startStaffStep(enterpriseId: string, as?: string): readonly WorkStreamEntry[] {
+  if (ownersOnRecord(enterpriseId).length === 0) {
+    return [entry(
+      "The owner first.",
+      "Setup has to name the owner, and they set a password, before staff can be added. Type /setup to continue. Arturo will not guess the owner from the first person who can sign off.",
+    )];
+  }
   if (!isInteractiveSession()) return botRefusal(enterpriseId);
   pending = { stage: "just-you", enterpriseId, ...(as ? { as } : {}) };
   return [entry(
@@ -396,7 +402,8 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
     const picked = choice(trimmed, 2);
     if (yes || !picked) return [entry("Just you?", 'Reply 1 for "Just me", or 2 for "Me and others". A bare yes is not accepted.')];
     if (picked === 1) {
-      if (pending.as) return askJustMeConfirm(pending.enterpriseId, pending.as);
+      const owner = pending.as ?? ownersOnRecord(pending.enterpriseId)[0];
+      if (owner) return askJustMeConfirm(pending.enterpriseId, owner);
       return askJustMeName(pending.enterpriseId);
     }
     pending = { stage: "person-name", enterpriseId: pending.enterpriseId };

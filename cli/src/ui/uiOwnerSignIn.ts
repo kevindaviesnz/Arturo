@@ -25,6 +25,7 @@ import {
   signOut,
   type Account,
 } from "../identity/companySignIn";
+import { isSetupOwnerPasswordSecret } from "../setup/setupFlow";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import type { WorkStreamEntry } from "./uiState";
 
@@ -39,6 +40,8 @@ type Pending = {
 };
 
 let pending: Pending | undefined;
+let decisionPassword: { readonly name: string; readonly askedAt: number; readonly then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]> } | undefined;
+let handoverPassword: { readonly stage: "password" | "again"; readonly first?: string; readonly askedAt: number; readonly then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]> } | undefined;
 
 const entry = (label: string, body: string): WorkStreamEntry => ({ actor: "Arturo", label, body });
 
@@ -46,6 +49,8 @@ const entry = (label: string, body: string): WorkStreamEntry => ({ actor: "Artur
 export function clearOwnerSignIn(): void {
   pending = undefined;
   passwordPending = undefined;
+  decisionPassword = undefined;
+  handoverPassword = undefined;
 }
 
 /** SIDE EFFECT: Reads the clock. */
@@ -58,7 +63,76 @@ export function isOwnerSignInOpen(now = Date.now()): boolean {
  * must hide it and not keep it. Covers /owner-password too.
  */
 export function isOwnerSignInSecret(): boolean {
-  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner");
+  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner") || isSetupOwnerPasswordSecret() || isDecisionPasswordSecret() || isHandoverPasswordSecret();
+}
+
+export function isDecisionPasswordSecret(): boolean {
+  return decisionPassword !== undefined;
+}
+export function isHandoverPasswordSecret(): boolean {
+  return handoverPassword !== undefined;
+}
+
+export function clearDecisionAndHandoverPasswords(): void {
+  decisionPassword = undefined;
+  handoverPassword = undefined;
+}
+
+/** Asks for the password of a named person, then continues. */
+export function startDecisionPassword(name: string, then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]>, now = Date.now()): readonly import("./uiState").WorkStreamEntry[] {
+  decisionPassword = { name, askedAt: now, then };
+  return [entry("Sign in", `To record this as ${name}, type ${name}'s password (it will not show as you type):
+(q to quit)`)];
+}
+
+/** If the first attempt needed a password, ask for it and retry. Otherwise return the first result as entries. */
+export function promptIfPasswordRequired<T extends { readonly code?: string }>(
+  name: string | undefined,
+  first: T,
+  retry: (password: string) => T,
+  toEntries: (outcome: T) => readonly WorkStreamEntry[],
+): readonly WorkStreamEntry[] {
+  if (first.code === "password_required" && name?.trim()) {
+    return startDecisionPassword(name.trim(), (password) => toEntries(retry(password)));
+  }
+  return toEntries(first);
+}
+
+/** Asks the new owner to type a password twice at the end of a change of owner. */
+export function startHandoverPassword(then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]>, now = Date.now()): readonly import("./uiState").WorkStreamEntry[] {
+  handoverPassword = { stage: "password", askedAt: now, then };
+  return [entry("New owner's password", "Type a password for the new owner, at least 10 characters (it will not show as you type):\n(q to quit)")];
+}
+
+export async function answerDecisionOrHandoverPassword(reply: string, now = Date.now()): Promise<readonly import("./uiState").WorkStreamEntry[] | undefined> {
+  const { passwordProblem } = await import("../identity/companySignIn");
+  if (decisionPassword) {
+    const open = decisionPassword;
+    if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { decisionPassword = undefined; return [entry("Expired", "The sign-in timed out. Nothing was recorded.")]; }
+    const trimmed = reply.trim();
+    if (/^q$/i.test(trimmed)) { decisionPassword = undefined; return [entry("Okay", "Nothing was recorded.")]; }
+    decisionPassword = undefined;
+    return open.then(trimmed);
+  }
+  if (handoverPassword) {
+    const open = handoverPassword;
+    if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { handoverPassword = undefined; return [entry("Expired", "The password step timed out. Nothing was changed.")]; }
+    const trimmed = reply;
+    if (/^q$/i.test(trimmed.trim())) { handoverPassword = undefined; return [entry("Okay", "Nothing was changed.")]; }
+    if (open.stage === "password") {
+      const problem = passwordProblem(trimmed);
+      if (problem) return [entry("The owner's password", `${problem} Type a password of at least 10 characters.`)];
+      handoverPassword = { ...open, stage: "again", first: trimmed, askedAt: now };
+      return [entry("The owner's password", "Type the same password again to confirm.")];
+    }
+    if (trimmed !== open.first) {
+      handoverPassword = { stage: "password", askedAt: now, then: open.then };
+      return [entry("The owner's password", "Those passwords did not match. Type a password for the new owner.")];
+    }
+    handoverPassword = undefined;
+    return open.then(trimmed);
+  }
+  return undefined;
 }
 
 /**

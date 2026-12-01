@@ -43,7 +43,7 @@ describe("setting a result aside: read, and not accepted", () => {
     const outcome = setAsideTaskResult([job.id, "Clause 4 verdict is backwards.", "--as", "Amy"]);
 
     expect(outcome.setAside).toBe(true);
-    expect(outcome.message).toContain('Amy set this result aside on');
+    expect(outcome.message).toContain('Name typed: Amy (not checked) set this result aside on');
     expect(outcome.message).toContain("It was read and not accepted. Reason: Clause 4 verdict is backwards.");
     const standing = readResultSetAsideStanding(getJob(job.id)!);
     expect(standing).toMatchObject({ state: "set_aside", setAside: { worker: "Amy", reason: "Clause 4 verdict is backwards." } });
@@ -69,10 +69,10 @@ describe("setting a result aside: read, and not accepted", () => {
 
     const signed = review();
     expect(signOffTaskResult([signed.id, "--as", "Amy"]).signedOff).toBe(true);
-    expect(setAsideTaskResult([signed.id, "Changed my mind.", "--as", "Amy"]).message).toContain("was signed off by Amy, so it cannot be set aside");
+    expect(setAsideTaskResult([signed.id, "Changed my mind.", "--as", "Amy"]).message).toContain("was signed off by Name typed: Amy (not checked), so it cannot be set aside");
 
     expect(setAsideTaskResult([job.id, "Wrong.", "--as", "Amy"]).setAside).toBe(true);
-    expect(setAsideTaskResult([job.id, "Wrong again.", "--as", "Amy"]).message).toContain("already set aside by Amy");
+    expect(setAsideTaskResult([job.id, "Wrong again.", "--as", "Amy"]).message).toContain("already set aside by Name typed: Amy (not checked)");
   });
 
   it("cannot then be signed off or handed to anyone", () => {

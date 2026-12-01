@@ -161,10 +161,11 @@ import {
   UI_PRIMARY_COMMANDS,
 } from "./uiCommandHelp";
 import {
-  handleApproveCommand,
-  handleRejectCommand,
+  decideApproval,
+  decideRejection,
   handleApprovalStatusCommand,
 } from "../repl/approvalCommands";
+import { promptIfPasswordRequired } from "./uiOwnerSignIn";
 
 import {
   handleBlockTaskCommand,
@@ -6063,11 +6064,13 @@ function finishDecisionMenu(
   }
 
   clearCommandMenu();
-  return [
-    captureUiCommandOutput("Approval", () =>
-      handleApproveCommand([id, ...(as ? ["--as", as] : [])])
-    ),
-  ];
+  const args = [id, ...(as ? ["--as", as] : [])];
+  return promptIfPasswordRequired(
+    as,
+    decideApproval(args),
+    (password) => decideApproval(args, { password }),
+    (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Approval" : REFUSED_LABEL, body: outcome.message }],
+  );
 }
 
 function availableHumanWorkerNames(): readonly string[] {
@@ -8250,11 +8253,13 @@ export async function handleCommandMenuReply(
     }
     const { id, as } = state;
     clearCommandMenu();
-    return [
-      captureUiCommandOutput("Rejection", () =>
-        handleRejectCommand([id, trimmed, ...(as ? ["--as", as] : [])])
-      ),
-    ];
+    const args = [id, trimmed, ...(as ? ["--as", as] : [])];
+    return promptIfPasswordRequired(
+      as,
+      decideRejection(args),
+      (password) => decideRejection(args, { password }),
+      (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Rejection" : REFUSED_LABEL, body: outcome.message }],
+    );
   }
 
   // --- Human Task flows (/create-human-task, /complete-human-task, /block-task, /revise-task) ---
@@ -9581,14 +9586,12 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "setaside") {
-      const outcome = setAsideTaskResult(subcommandArgs);
-      return [
-        {
-          actor: "Arturo",
-          label: outcome.setAside ? "Result set aside" : "Result not set aside",
-          body: outcome.message,
-        },
-      ];
+      return promptIfPasswordRequired(
+        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        setAsideTaskResult(subcommandArgs),
+        (password) => setAsideTaskResult(subcommandArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
+      );
     }
 
     if (subcommand === "stop-route") {
@@ -9622,14 +9625,12 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "signoff") {
-      const outcome = signOffTaskResult(subcommandArgs);
-      return [
-        {
-          actor: "Arturo",
-          label: outcome.signedOff ? "Result signed off" : "Result not signed off",
-          body: outcome.message,
-        },
-      ];
+      return promptIfPasswordRequired(
+        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        signOffTaskResult(subcommandArgs),
+        (password) => signOffTaskResult(subcommandArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+      );
     }
 
     const reference =
@@ -9664,14 +9665,24 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("approve");
     }
-    return [captureUiCommandOutput("Approval", () => handleApproveCommand(args))];
+    return promptIfPasswordRequired(
+      getUiFlagValue(args, "--as")?.trim(),
+      decideApproval(args),
+      (password) => decideApproval(args, { password }),
+      (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Approval" : REFUSED_LABEL, body: outcome.message }],
+    );
   }
 
   if (command === "/reject") {
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("reject");
     }
-    return [captureUiCommandOutput("Rejection", () => handleRejectCommand(args))];
+    return promptIfPasswordRequired(
+      getUiFlagValue(args, "--as")?.trim(),
+      decideRejection(args),
+      (password) => decideRejection(args, { password }),
+      (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Rejection" : REFUSED_LABEL, body: outcome.message }],
+    );
   }
 
   if (command === "/approval-status") {

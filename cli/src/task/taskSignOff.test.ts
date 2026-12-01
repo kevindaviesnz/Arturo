@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setUpBusiness } from "../clients/clientCommands";
 import { addWorker, clearWorkers, createHumanWorker, setHumanWorkerSignOff } from "../control/workers";
 import { clearEnterprises, listEnterprises } from "../enterprise/enterpriseStore";
-import { accountFromSession, clearSignIn, redeemInvite, setSignOffRight, turnOnSignIn, type Account } from "../identity/companySignIn";
+import { accountFromSession, clearSignIn, issueInvite, redeemInvite, setSignOffRight, turnOnSignIn, type Account } from "../identity/companySignIn";
 import { clearJobs, enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { clearResultSignOffs, readResultSignOffStanding } from "../runtime/resultSignOff";
 import { runtimeDb } from "../storage/runtimeDatabase";
@@ -144,7 +144,7 @@ describe("the sign-off right (maySignOff)", () => {
   it("records the sign-off when the person has the right", () => {
     signedInOwner();
     const job = finished();
-    const outcome = signOffTaskResult([job.id, "--as", "Priya Nair"]);
+    const outcome = signOffTaskResult([job.id, "--as", "Priya Nair"], { password: "a long enough password" });
 
     expect(outcome).toMatchObject({ signedOff: true });
     expect(readResultSignOffStanding(job)).toMatchObject({
@@ -169,9 +169,13 @@ describe("the sign-off right (maySignOff)", () => {
       actor: priya,
     });
     if ("refused" in granted) throw new Error(granted.refused);
+    const invite = issueInvite({ enterpriseId, person: "Sam Okonjo", actor: priya });
+    if ("refused" in invite) throw new Error(invite.refused);
+    const joined = redeemInvite({ code: invite.code, password: "a long enough password" });
+    if ("refused" in joined) throw new Error(joined.refused);
 
     const first = finished();
-    expect(signOffTaskResult([first.id, "--as", "Sam Okonjo"])).toMatchObject({ signedOff: true });
+    expect(signOffTaskResult([first.id, "--as", "Sam Okonjo"], { password: "a long enough password" })).toMatchObject({ signedOff: true });
 
     const revoked = setSignOffRight({
       enterpriseId,

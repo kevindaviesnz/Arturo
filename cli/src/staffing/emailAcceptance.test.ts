@@ -89,7 +89,7 @@ describe("freelancer emailed-acceptance note", () => {
       "24 Nov",
       "--email-subject",
       "Re: chapter 3 edits",
-    ]);
+    ], { password: "a long enough password" });
     expect(outcome.signedOff).toBe(true);
     expect(outcome.message).toContain('Signed off by John Smith. Recorded by John Smith: Dana Editor accepted this by email, 24 Nov ("Re: chapter 3 edits").');
     const standing = readResultSignOffStanding(job);
@@ -141,6 +141,6 @@ describe("freelancer emailed-acceptance note", () => {
       noteSha256: "def",
       recordedAt: 0,
       signature: "sig",
-    })).toBe('Signed off by John. Recorded by John: Dana accepted this by email, 24 Nov ("Re: chapter 3 edits").');
+    })).toBe('Signed off by Name typed: John (not checked). Recorded by John: Dana accepted this by email, 24 Nov ("Re: chapter 3 edits").');
   });
 });

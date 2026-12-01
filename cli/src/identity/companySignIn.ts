@@ -712,6 +712,51 @@ export function applyOwnerChange(input: { readonly enterpriseId: string; readonl
 }
 
 /**
+ * Records who the owner is, without turning sign-in on. Setup calls this so
+ * the owner is named outright, never guessed from the first signer.
+ * An owner already on record cannot be replaced here: that is /owner-change.
+ *
+ * SIDE EFFECT: May create a User and an owner membership.
+ */
+export function designateOwner(input: { readonly enterpriseId: string; readonly owner: string }): { readonly owner: string } | Refusal {
+  const enterprise = getEnterprise(input.enterpriseId);
+  if (!enterprise) return { refused: "Choose your business first." };
+  const owner = personAt(enterprise.id, input.owner);
+  if (!owner) return { refused: `Nobody called ${input.owner.trim() || "that"} works at ${enterprise.name}. Add them first.` };
+  if (isBotOperator(getWorker(owner) ?? { kind: undefined, name: owner }) || !isApprovalCapableMode(getWorker(owner)?.humanMode)) {
+    return { refused: `${owner} cannot sign off work, so they cannot be the owner.` };
+  }
+  const onRecord = ownersOnRecord(enterprise.id);
+  if (onRecord.length > 0 && !onRecord.includes(owner)) {
+    const names = onRecord.map((one) => getWorker(one)?.displayName ?? one).join(" and ");
+    return { refused: `${owner} is not the owner of ${enterprise.name}: the owner on record is ${names}. ${OWNER_CHANGE_REFUSAL}` };
+  }
+  const userId = ensureUser(enterprise.id, owner, "owner");
+  setEnterpriseMembership({ enterpriseId: enterprise.id, userId, role: "owner", status: "active" });
+  return { owner };
+}
+
+/**
+ * Sets the new owner's password at the end of a change of owner. Only
+ * completeOwnerChange calls this, after applyOwnerChange, once the password
+ * has already been checked. Replaces any password they already had.
+ *
+ * SIDE EFFECT: Writes the password, ends their sessions, appends to the authority log.
+ */
+export function setPasswordAtOwnerHandover(input: { readonly enterpriseId: string; readonly person: string; readonly password: string; readonly now?: number }): { readonly name: string } | Refusal {
+  const problem = passwordProblem(input.password);
+  if (problem) return { refused: `${problem} Nothing was changed.` };
+  const person = personAt(input.enterpriseId, input.person);
+  if (!person) return { refused: `Nobody called ${input.person} works there. Nothing was changed.` };
+  const userId = userIdOf(input.enterpriseId, person) ?? ensureUser(input.enterpriseId, person, "owner");
+  const now = input.now ?? Date.now();
+  setPassword(userId, input.password, now);
+  endSessions(userId);
+  logAuthorityChange({ enterpriseId: input.enterpriseId, what: "chose a password at the change of owner", person, by: person, byUserId: userId, at: now });
+  return { name: getWorker(person)?.displayName ?? person };
+}
+
+/**
  * Changes a person's role. Only the owner may, and a business always keeps
  * an owner.
  *
@@ -783,8 +828,10 @@ export function setSignOffRight(input: { readonly enterpriseId: string; readonly
     // Tama overlap / Tama fix: granting the right creates the account in the
     // same signed step, so the signer appears in the staff list with a
     // membership and maySignOff can see the grant once sign-in is on.
+    // Never guess the owner from the first person given a sign-off right
+    // (demo 2 Dec 2026). The owner is named in setup or by /owner-change.
     const existing = membershipOf(input.enterpriseId, person);
-    const role = existing?.role ?? (ownerCount(input.enterpriseId) > 0 ? "member" : "owner");
+    const role = existing?.role === "owner" ? "owner" : "member";
     ensureUser(input.enterpriseId, person, role);
   } else {
     revokeOffTerminalLinksForPerson(input.enterpriseId, person, now);

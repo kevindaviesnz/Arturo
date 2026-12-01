@@ -40,6 +40,11 @@ export type ApprovalDecision = {
   decision: ApprovalDecisionValue;
   reason?: string;
   timestamp: number;
+  /**
+   * Whether the person's name was checked with a password (sign-in on).
+   * Absent on older records: shown as "Name typed: X (not checked)" unless true.
+   */
+  identityChecked?: boolean;
 };
 
 export type ApprovalChainStatus =

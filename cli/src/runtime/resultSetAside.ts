@@ -8,6 +8,7 @@ import {
 } from "../storage/resultSetAsideRepository";
 import type { Job } from "./jobQueue";
 import { hashResult, refuseResultSignOff } from "./resultSignOff";
+import { formatIdentityName, identityWasChecked } from "../identity/identityCheck";
 import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 import { formatNzDay } from "../core/nzTime";
 
@@ -41,6 +42,8 @@ export type ResultSetAside = {
    * person's, nor a person's as the system's.
    */
   bySystem?: true;
+  /** Whether the person's identity was checked at set-aside. Absent counts as not checked. */
+  identityChecked?: boolean;
   signature: string;
 };
 
@@ -69,6 +72,7 @@ export function createResultSetAsidePayload(setAside: Omit<ResultSetAside, "sign
     resultSha256: setAside.resultSha256,
     reason: setAside.reason,
     timestamp: setAside.timestamp,
+    ...(setAside.identityChecked !== undefined ? { identityChecked: setAside.identityChecked } : {}),
   });
 }
 
@@ -127,7 +131,8 @@ export function recordResultSetAside(
   job: SettableJob,
   worker: string,
   reason: string,
-  timestamp = Date.now()
+  timestamp = Date.now(),
+  identity?: { readonly checked: boolean; readonly userId?: string }
 ): ResultSetAside {
   const refusal = refuseResultSignOff(job, job.id) ?? refuseSetAsideReason(reason);
   if (refusal) throw new Error(refusal);
@@ -135,10 +140,11 @@ export function recordResultSetAside(
     jobId: job.id,
     jobCreatedAt: job.createdAt,
     worker,
-    ...(authenticatedUserId() ? { userId: authenticatedUserId() } : {}),
+    ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
     resultSha256: hashResult(job.output ?? ""),
     reason: reason.replace(/\s+/g, " ").trim(),
     timestamp,
+    ...(identity ? { identityChecked: identity.checked === true } : {}),
   };
   const setAside = { ...unsigned, signature: signResultSetAside(unsigned, getLocalApprovalSigningSecret()) };
   saveResultSetAside(setAside);
@@ -185,7 +191,7 @@ export function describeResultSetAside(standing: ResultSetAsideStanding): string
     if (standing.setAside.bySystem) {
       return `Arturo set this result aside on ${on}, because the work it belongs to changed while it ran. It can't be used or signed off. Reason: ${reason}`;
     }
-    return `${standing.setAside.worker} set this result aside on ${on}. It was read and not accepted. Reason: ${reason}`;
+    return `${formatIdentityName(standing.setAside.worker, identityWasChecked(standing.setAside))} set this result aside on ${on}. It was read and not accepted. Reason: ${reason}`;
   }
   if (standing.state === "unverified") {
     return "A set-aside is stored for this Task but its signature does not verify, so it is not counted.";

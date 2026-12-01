@@ -4,7 +4,7 @@ import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpr
 import { addWorker, clearWorkers, createHumanWorker } from "../control/workers";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
 import { assignWorkerOwnership } from "../identity/organisationIdentity";
-import { setSignOffRight } from "../identity/companySignIn";
+import { designateOwner, setSignOffRight } from "../identity/companySignIn";
 import { firstMissingSetupStep, missionIsMissing } from "./setupProgress";
 import { registerAiWorker } from "../control/workers";
 
@@ -15,6 +15,13 @@ const reset = () => {
   clearEnterprises();
 };
 
+function withOwner(enterpriseId: string, name = "Amy Wise") {
+  addWorker(createHumanWorker(name, "guardian"));
+  assignWorkerOwnership({ workerName: name, enterpriseId });
+  const designated = designateOwner({ enterpriseId, owner: name });
+  if ("refused" in designated) throw new Error(designated.refused);
+}
+
 describe("firstMissingSetupStep", () => {
   beforeEach(reset);
   afterEach(reset);
@@ -24,11 +31,15 @@ describe("firstMissingSetupStep", () => {
     expect(missionIsMissing(empty)).toBe(true);
     expect(firstMissingSetupStep(empty.id)).toBe(1);
     const named = createAndSaveEnterprise({ name: "Kauri Clinic", mission: "Care for local families." });
+    expect(firstMissingSetupStep(named.id)).toBe(1);
+    withOwner(named.id);
     expect(firstMissingSetupStep(named.id)).toBe(2);
   });
 
   it("resumes at step 2 when there is a mission but no Functions, and at step 3 once a Function exists but staff are not in place", () => {
     const enterprise = createAndSaveEnterprise({ name: "Harbour Legal", mission: "Advise local businesses." });
+    expect(firstMissingSetupStep(enterprise.id)).toBe(1);
+    withOwner(enterprise.id);
     expect(firstMissingSetupStep(enterprise.id)).toBe(2);
     const definition = createAndSaveBusinessFunctionDefinition({
       id: `${enterprise.id}:drafting`,

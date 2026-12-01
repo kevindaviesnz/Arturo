@@ -1,3 +1,4 @@
+import { checkTypedIdentity, formatIdentityName, identityWasChecked } from "../identity/identityCheck";
 import { resolveApprovalCommandIdentity } from "../repl/approvalCommands";
 import { getJob, type Job } from "../runtime/jobQueue";
 import {
@@ -14,6 +15,7 @@ import { revokeOffTerminalLinksForJob } from "../offterminal/offTerminalLinks";
 export type TaskSetAsideOutcome = {
   readonly setAside: boolean;
   readonly message: string;
+  readonly code?: string;
 };
 
 const USAGE = 'Usage: /task setaside <task-id> "<why>" [--as "<human-worker>"]';
@@ -67,8 +69,11 @@ export function resolveResultDecider(
  *
  * SIDE EFFECT: May write a signed set-aside and broadcast a runtime event.
  */
-export function setAsideTaskResult(args: readonly string[]): TaskSetAsideOutcome {
-  const refused = (message: string): TaskSetAsideOutcome => ({ setAside: false, message });
+export function setAsideTaskResult(
+  args: readonly string[],
+  options: { readonly password?: string; readonly alreadyChecked?: boolean } = {}
+): TaskSetAsideOutcome {
+  const refused = (message: string, code?: string): TaskSetAsideOutcome => ({ setAside: false, message, ...(code ? { code } : {}) });
   const decider = resolveResultDecider(args, USAGE, "set aside");
   if ("refused" in decider) return refused(decider.refused);
   const { job, worker } = decider;
@@ -78,21 +83,31 @@ export function setAsideTaskResult(args: readonly string[]): TaskSetAsideOutcome
 
   const signed = readResultSignOffStanding(job);
   if (signed.state === "signed") {
-    return refused(`${job.id} was signed off by ${signed.signOff.worker}, so it cannot be set aside. Nothing was recorded.`);
+    return refused(`${job.id} was signed off by ${formatIdentityName(signed.signOff.worker, identityWasChecked(signed.signOff))}, so it cannot be set aside. Nothing was recorded.`);
   }
   const already = readResultSetAsideStanding(job);
   if (already.state === "set_aside") {
-    return refused(`${job.id} was already set aside by ${already.setAside.worker}. Nothing was recorded.`);
+    return refused(`${job.id} was already set aside by ${formatIdentityName(already.setAside.worker, identityWasChecked(already.setAside))}. Nothing was recorded.`);
   }
 
-  recordResultSetAside(job, worker, reason);
+  const identityCheck = checkTypedIdentity({
+    enterpriseId: job.enterpriseId,
+    name: worker,
+    ...(options.password !== undefined ? { password: options.password } : {}),
+    ...(options.alreadyChecked ? { alreadyChecked: true } : {}),
+  });
+  if ("refused" in identityCheck) {
+    return refused(identityCheck.refused, identityCheck.code);
+  }
+
+  recordResultSetAside(job, worker, reason, Date.now(), { checked: identityCheck.checked, ...(identityCheck.userId ? { userId: identityCheck.userId } : {}) });
   revokeOffTerminalLinksForJob(job.id);
-  broadcastEvent("job.result_set_aside", "info", `Result of Task ${job.id} set aside by ${worker}: ${reason.replace(/\s+/g, " ").trim()}`);
+  broadcastEvent("job.result_set_aside", "info", `Result of Task ${job.id} set aside by ${formatIdentityName(worker, identityCheck.checked)}: ${reason.replace(/\s+/g, " ").trim()}`);
   return {
     setAside: true,
     message: [
       `Set aside: ${job.id}`,
-      `Set aside by: ${worker}`,
+      `Set aside by: ${formatIdentityName(worker, identityCheck.checked)}`,
       describeResultSetAside(readResultSetAsideStanding(job)) ?? "",
       "It stays on the file, marked as not accepted, and is no longer waiting for anyone.",
     ].join("\n"),

@@ -1,3 +1,4 @@
+import { formatIdentityName, identityWasChecked } from "../identity/identityCheck";
 import type {
   ApprovalChain,
   ApprovalDecision,
@@ -120,7 +121,7 @@ export function describeRecordedDecisions(
 ): string[] {
   return chain.decisions.flatMap((decision) => {
     const meaning = describeDecisionMeaning(decision);
-    return meaning ? [`${decision.worker} ${meaning}`] : [];
+    return meaning ? [`${formatIdentityName(decision.worker, identityWasChecked(decision))} ${meaning}`] : [];
   });
 }
 
@@ -138,7 +139,7 @@ export function formatApprovalChain(
       : chain.decisions
           .map(
             (decision) =>
-              `${decision.worker}${
+              `${formatIdentityName(decision.worker, identityWasChecked(decision))}${
                 isBotOperatorName(decision.worker) ? " (a bot, not a person)" : ""
               }: ${decision.decision}${
                 describeDecisionMeaning(decision) ? ` — ${describeDecisionMeaning(decision)}` : ""

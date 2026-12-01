@@ -74,19 +74,22 @@ describe("change of owner (THREAT_MODEL item 4)", () => {
     expect(recordFiles()).toHaveLength(1);
     expect(await requestOwnerChange({ enterpriseId, actor: amy, to: "Ben Clerk", reason: "Again", notifyTo: "amy@example.com", now })).toMatchObject({ refused: expect.stringContaining("already waiting") });
 
-    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", now: now + 11 * HOUR })).toMatchObject({ refused: expect.stringContaining("can't be completed until") });
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "handover-password-1", now: now + 11 * HOUR })).toMatchObject({ refused: expect.stringContaining("can't be completed until") });
     expect(isOwner(enterpriseId, "Ben Clerk")).toBe(false);
     expect(cancelOwnerChange({ enterpriseId, as: "Cara Reader", now })).toHaveProperty("refused");
     expect(cancelOwnerChange({ enterpriseId, as: "Ben Clerk", now: now + HOUR })).toHaveProperty("message");
-    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", now: now + 13 * HOUR })).toMatchObject({ refused: expect.stringContaining("No change of owner is waiting") });
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "handover-password-1", now: now + 13 * HOUR })).toMatchObject({ refused: expect.stringContaining("No change of owner is waiting") });
     expect(recordFiles()).toHaveLength(2);
 
     const again = now + 2 * HOUR;
     expect(await requestOwnerChange({ enterpriseId, actor: amy, to: "Ben Clerk", reason: "Amy is retiring after all", notifyTo: "amy@example.com", now: again })).toHaveProperty("message");
     expect(describeOwnerChange(enterpriseId, again)).toContain("waiting");
-    expect(completeOwnerChange({ enterpriseId, as: "Amy Wise", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("Only Ben Clerk") });
-    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", now: again + 12 * HOUR })).toMatchObject({ message: expect.stringContaining("Ben Clerk is now the owner") });
+    expect(completeOwnerChange({ enterpriseId, as: "Amy Wise", password: "handover-password-1", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("Only Ben Clerk") });
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "short", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("10") });
+    expect(isOwner(enterpriseId, "Amy Wise")).toBe(true);
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "handover-password-1", now: again + 12 * HOUR })).toMatchObject({ message: expect.stringContaining("has set their password") });
     expect(isOwner(enterpriseId, "Ben Clerk")).toBe(true);
+    expect(signIn({ name: "Ben Clerk", password: "handover-password-1", from: "test" })).toHaveProperty("token");
     expect(isOwner(enterpriseId, "Amy Wise")).toBe(false);
     expect(ownerOnSignInRecord(enterpriseId)?.worker).toBe("Ben Clerk");
     expect(maySignOff(enterpriseId, "Amy Wise")).toBe(true);
@@ -119,7 +122,7 @@ describe("change of owner (THREAT_MODEL item 4)", () => {
     const stored = JSON.parse((runtimeDb.prepare("SELECT record_json AS r FROM owner_changes").get() as { r: string }).r);
     saveOwnerChangeRow(enterpriseId, JSON.stringify({ ...stored, effectiveAt: now }));
     expect(getOwnerChange(enterpriseId)).toEqual({ state: "unverified" });
-    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", now: now + HOUR })).toMatchObject({ refused: expect.stringContaining("could not be checked") });
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "handover-password-1", now: now + HOUR })).toMatchObject({ refused: expect.stringContaining("could not be checked") });
     expect(isOwner(enterpriseId, "Amy Wise")).toBe(true);
   });
 
