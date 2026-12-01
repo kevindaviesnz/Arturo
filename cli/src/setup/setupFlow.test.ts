@@ -16,6 +16,7 @@ import { clearWorkers, listWorkers } from "../control/workers";
 import { clearEnterprises, createAndSaveEnterprise, listEnterprises } from "../enterprise/enterpriseStore";
 import { clearCommandMenu, handleCommandMenuReply, handleUiCommand, isCommandMenuActive } from "../ui/uiCommandHandlers";
 import { AI_WARNING, clearSetupFlow, replyToSetup, runSetupScript, startSetupFlow, wrapSetupText } from "./setupFlow";
+import { clearSignIn } from "../identity/companySignIn";
 import { firstMissingSetupStep } from "./setupProgress";
 
 const realIsTTY = process.stdin.isTTY;
@@ -25,10 +26,22 @@ function flat(entries: readonly { body: string }[]): string {
   return entries.map((entry) => entry.body).join(" ").replace(/\s+/g, " ");
 }
 
+const OWNER_PASSWORD = "a long enough password";
+
+async function finishOwner(name = "Amy Wise") {
+  const passwordAsk = await replyToSetup(name);
+  expect(passwordAsk[0].body).toContain("Type a password");
+  const again = await replyToSetup(OWNER_PASSWORD);
+  expect(again[0].body).toContain("again");
+  return replyToSetup(OWNER_PASSWORD);
+}
+
+
 
 const reset = () => {
   clearCommandMenu();
   clearSetupFlow();
+  clearSignIn();
   clearWorkers();
   clearBusinessFunctionDefinitions();
   clearEnterprises();
@@ -62,14 +75,14 @@ describe("the /setup route, steps 1-2", () => {
     expect(listEnterprises()).toHaveLength(1);
   });
 
-  it("saves the name and mission, then asks your name, and creates no Functions or Workers", async () => {
+  it("saves the name and mission, then asks who the owner is, and creates no Functions or Workers", async () => {
     await startSetupFlow();
     const missionAsk = await replyToSetup("Harbour Legal");
     expect(missionAsk[0].label).toBe("Step 1 of 4");
     expect(flat(missionAsk)).toContain("what does Harbour Legal exist to do?");
     expect(listEnterprises()).toHaveLength(0);
     const whoAsk = await replyToSetup("Advise local businesses.");
-    expect(whoAsk[0].body).toContain("What should Arturo call you?");
+    expect(whoAsk[0].body).toContain("Who is the owner?");
     expect(listEnterprises()).toHaveLength(1);
     expect(listEnterprises()[0]).toMatchObject({ name: "Harbour Legal", mission: "Advise local businesses." });
     expect(listBusinessFunctionDefinitions()).toHaveLength(0);
@@ -90,7 +103,7 @@ describe("the /setup route, steps 1-2", () => {
     await startSetupFlow();
     await replyToSetup("Harbour Legal");
     await replyToSetup("Advise local businesses.");
-    const warning = await replyToSetup("Amy Wise");
+    const warning = await finishOwner("Amy Wise");
     expect(warning[0].label).toBe("Step 2 of 4");
     expect(warning[0].body).toContain(AI_WARNING.split(".")[0]);
     expect(warning[0].body).toContain("1  Carry on");
@@ -103,7 +116,7 @@ describe("the /setup route, steps 1-2", () => {
     await startSetupFlow();
     await replyToSetup("Harbour Legal");
     await replyToSetup("Advise local businesses.");
-    await replyToSetup("Amy Wise");
+    await finishOwner("Amy Wise");
     const suggestion = await replyToSetup("1"); // carry on
     expect(suggestion[0].body).toContain("Drafting");
     expect(suggestion[0].body).toContain("1  Keep it");
@@ -123,7 +136,7 @@ describe("the /setup route, steps 1-2", () => {
     await startSetupFlow();
     await replyToSetup("Harbour Legal");
     await replyToSetup("Advise local businesses.");
-    await replyToSetup("Amy Wise");
+    await finishOwner("Amy Wise");
     await replyToSetup("1");
     await replyToSetup("2"); // leave Drafting out
     const afterSkip = await replyToSetup("2"); // leave Accounts out

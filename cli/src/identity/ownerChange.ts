@@ -38,7 +38,7 @@ import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
 import { writePrivateFileAtomic } from "../storage/atomicFile";
 import { clearPersistedOwnerChanges, loadOwnerChangeRow, saveOwnerChangeRow } from "../storage/ownerChangeRepository";
 import { isBotOperator } from "./botOperatorIdentity";
-import { applyOwnerChange, emailProblem, findPersonAt, maySignOff, ownerOnSignInRecord, refuseUnlessOwner, type Account } from "./companySignIn";
+import { applyOwnerChange, emailProblem, findPersonAt, maySignOff, ownerOnSignInRecord, passwordProblem, refuseUnlessOwner, setPasswordAtOwnerHandover, type Account } from "./companySignIn";
 import { isApprovalCapableMode } from "../control/humanWorkerMode";
 
 export type OwnerChangeState = "waiting" | "cancelled" | "done";
@@ -240,7 +240,7 @@ export function cancelOwnerChange(input: { readonly enterpriseId: string; readon
  *
  * SIDE EFFECT: Writes a file, changes the owner (applyOwnerChange), writes the working copy and an Event.
  */
-export function completeOwnerChange(input: { readonly enterpriseId: string; readonly as: string; readonly now?: number }): Outcome | Refusal {
+export function completeOwnerChange(input: { readonly enterpriseId: string; readonly as: string; readonly password: string; readonly now?: number }): Outcome | Refusal {
   const enterprise = getEnterprise(input.enterpriseId);
   if (!enterprise) return { refused: `That business was not found. ${NOTHING}` };
   const standing = getOwnerChange(enterprise.id);
@@ -254,14 +254,18 @@ export function completeOwnerChange(input: { readonly enterpriseId: string; read
   const current = ownerOnSignInRecord(enterprise.id);
   if (!current || current.worker !== change.from || current.userId !== change.fromUserId) return { refused: `The owner has changed since this was asked, so it no longer applies. ${NOTHING}` };
   if (cannotOwn(change.to)) return { refused: `${change.to} cannot sign off work, so they cannot be the owner. ${NOTHING}` };
+  const passwordIssue = passwordProblem(input.password);
+  if (passwordIssue) return { refused: `${passwordIssue} ${NOTHING}` };
   const { signature: _signature, ...rest } = change;
   const fields = { ...rest, state: "done" as const, closedBy: as, closedAt: now, version: rest.version + 1 };
   const written = writeOwnerChangeRecord("done", fields, now);
   if (written) return written;
   const applied = applyOwnerChange({ enterpriseId: enterprise.id, from: change.from, to: change.to, reason: change.reason, at: now });
   if ("refused" in applied) return applied;
+  const passwordSet = setPasswordAtOwnerHandover({ enterpriseId: enterprise.id, person: change.to, password: input.password, ...(input.now !== undefined ? { now } : {}) });
+  if ("refused" in passwordSet) return passwordSet;
   saveChange(fields, `${applied.owner} is now the owner of ${enterprise.name}, in place of ${getWorker(change.from)?.displayName ?? change.from}. Reason: ${change.reason}`);
-  return { message: `${applied.owner} is now the owner of ${enterprise.name}. ${getWorker(change.from)?.displayName ?? change.from} stays on as a member and keeps any right to sign off. If ${applied.owner} has no password yet, they set one with /owner-password.` };
+  return { message: `${applied.owner} is now the owner of ${enterprise.name} and has set their password. ${getWorker(change.from)?.displayName ?? change.from} stays on as a member and keeps any right to sign off.` };
 }
 
 /** One line for /owner-change status. SIDE EFFECT: Reads the record. */
@@ -274,7 +278,7 @@ export function describeOwnerChange(enterpriseId: string, now = Date.now()): str
   const to = getWorker(standing.change.to)?.displayName ?? standing.change.to;
   return standing.change.effectiveAt > now
     ? `${ownerLine} A change of owner to ${to} is waiting: ${to} can take over from ${formatNzTimeThenDay(standing.change.effectiveAt)} unless someone cancels.`
-    : `${ownerLine} A change of owner to ${to} is ready: ${to} takes over with /owner-change complete --as "${to}".`;
+    : `${ownerLine} A change of owner to ${to} is ready: ${to} takes over with /owner-change complete --as "${to}" and sets their own password.`;
 }
 
 /** SIDE EFFECT: Deletes every working copy (tests and /reset). The records outside the data folder stay. */

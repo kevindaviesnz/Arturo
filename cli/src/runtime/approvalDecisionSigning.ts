@@ -41,6 +41,7 @@ export function createApprovalDecisionPayload(
       null,
     timestamp:
       decision.timestamp,
+    ...(decision.identityChecked !== undefined ? { identityChecked: decision.identityChecked } : {}),
   });
 }
 

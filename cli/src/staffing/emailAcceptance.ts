@@ -9,6 +9,7 @@
 
 import crypto from "node:crypto";
 
+import { formatIdentityName } from "../identity/identityCheck";
 import { isOwner, maySignOff } from "../identity/companySignIn";
 import { getJob, type Job } from "../runtime/jobQueue";
 import { hashResult } from "../runtime/resultSignOff";
@@ -167,10 +168,10 @@ export function recordEmailAcceptance(input: EmailAcceptanceInput, job: Job): Em
 }
 
 /** "Signed off by John. Recorded by John: Dana accepted this by email, 24 Nov ("Re: chapter 3 edits")." PURE. */
-export function formatEmailAcceptanceLine(record: EmailAcceptanceRecord, signedOffBy?: string): string {
+export function formatEmailAcceptanceLine(record: EmailAcceptanceRecord, signedOffBy?: string, identityChecked = false): string {
   const who = signedOffBy ?? record.recordedBy;
   const subject = record.emailSubject ? ` ("${record.emailSubject}")` : "";
-  return `Signed off by ${who}. Recorded by ${record.recordedBy}: ${record.freelancerName} accepted this by email, ${record.emailDate}${subject}.`;
+  return `Signed off by ${formatIdentityName(who, identityChecked)}. Recorded by ${record.recordedBy}: ${record.freelancerName} accepted this by email, ${record.emailDate}${subject}.`;
 }
 
 export function emailAcceptanceForJob(jobId: string): EmailAcceptanceRecord | undefined {

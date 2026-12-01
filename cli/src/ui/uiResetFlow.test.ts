@@ -103,7 +103,7 @@ describe("/reset in the maintained terminal", () => {
     const folder = /Folder: (.+)/.exec(saved)![1];
     const manifest = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
     expect(Object.keys(manifest.files)).toEqual(expect.arrayContaining(["README.txt", "signed-records.txt", "sign-offs.json", "go-aheads.json", "events.json", "passkeys.json", "verification.json"]));
-    expect(fs.readFileSync(path.join(folder, "signed-records.txt"), "utf8")).toContain("Signed off by Amy Wise");
+    expect(fs.readFileSync(path.join(folder, "signed-records.txt"), "utf8")).toContain("Signed off by Name typed: Amy Wise (not checked)");
     expect(fs.existsSync(path.join(folder, "signing-key-SECRET.txt"))).toBe(false);
 
     const yes = await answerResetFlow("yes");

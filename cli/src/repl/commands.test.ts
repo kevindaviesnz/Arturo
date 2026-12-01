@@ -335,7 +335,7 @@ describe("REPL approval commands", () => {
 
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining(
-        "Kevin: approved"
+        "Name typed: Kevin (not checked): approved"
       )
     );
   });

@@ -10,6 +10,7 @@ import { refuseStaffNotReady } from "../business/staffCheck";
 import { listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
 import type { Enterprise } from "../enterprise/enterprise";
 import { getEnterprise, listEnterprises } from "../enterprise/enterpriseStore";
+import { ownersOnRecord } from "../identity/companySignIn";
 
 export type SetupStep = 1 | 2 | 3 | 4;
 
@@ -29,6 +30,8 @@ export function missionIsMissing(enterprise: Pick<Enterprise, "mission">): boole
 export function firstMissingSetupStep(enterpriseId: string): SetupStep | undefined {
   const enterprise = getEnterprise(enterpriseId);
   if (!enterprise || missionIsMissing(enterprise)) return 1;
+  // The owner is named in step 1, with a password, never guessed later from staff.
+  if (ownersOnRecord(enterpriseId).length === 0) return 1;
   if (listBusinessFunctionDefinitionsByEnterprise(enterpriseId).length === 0) return 2;
   if (refuseStaffNotReady(enterpriseId)) return 3;
   return undefined;

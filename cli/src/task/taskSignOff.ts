@@ -28,6 +28,7 @@ import {
   mayDecideForFunction,
 } from "../staffing/functionApprovers";
 import { isOwner, maySignOff } from "../identity/companySignIn";
+import { checkTypedIdentity, formatIdentityName } from "../identity/identityCheck";
 import { handBackForJob, refuseHandBackSignOff } from "../staffing/handBack";
 import {
   formatEmailAcceptanceLine,
@@ -105,7 +106,7 @@ function parseEmailAcceptanceArgs(args: readonly string[]): {
  */
 export function signOffTaskResult(
   args: readonly string[],
-  options: { readonly aiAcceptance?: AiAcceptanceAnswer } = {}
+  options: { readonly aiAcceptance?: AiAcceptanceAnswer; readonly password?: string; readonly alreadyChecked?: boolean } = {}
 ): TaskSignOffOutcome {
   const refused = (message: string, code?: string): TaskSignOffOutcome => ({
     signedOff: false,
@@ -207,6 +208,17 @@ export function signOffTaskResult(
     );
   }
 
+  const identityCheck = checkTypedIdentity({
+    enterpriseId: job.enterpriseId,
+    name: identity.workerName,
+    ...(options.password !== undefined ? { password: options.password } : {}),
+    ...(options.alreadyChecked ? { alreadyChecked: true } : {}),
+  });
+  if ("refused" in identityCheck) {
+    broadcastEvent("job.result_sign_off_refused", "warn", `Sign-off of Task ${taskId} refused: identity not checked`);
+    return refused(identityCheck.refused, identityCheck.code);
+  }
+
   const handedBack = refuseHandBackSignOff(taskId, identity.workerName);
   if (handedBack) {
     broadcastEvent(
@@ -299,13 +311,15 @@ export function signOffTaskResult(
       // The same bundle an AI signer would be given, bound by its hash
       // (worker sign-off final, point 18). Read it with /task bundle.
       bundleSha256: assembleSignOffBundle(job).sha256,
+      identityChecked: identityCheck.checked,
+      ...(identityCheck.userId ? { userId: identityCheck.userId } : {}),
     });
     revokeOffTerminalLinksForJob(job.id, signedAt);
     recordNextAction("after-sign-off", job.id, signedAt, identity.workerName);
     if (acceptanceInput) {
       const recorded = recordEmailAcceptance({ ...acceptanceInput, now: signedAt }, job);
       if ("refused" in recorded) throw new Error(recorded.refused);
-      acceptanceLine = formatEmailAcceptanceLine(recorded, identity.workerName);
+      acceptanceLine = formatEmailAcceptanceLine(recorded, identity.workerName, identityCheck.checked);
     }
   })();
   broadcastEvent(
@@ -327,7 +341,7 @@ export function signOffTaskResult(
     signedOff: true,
     message: [
       `Signed off: ${taskId}`,
-      acceptanceLine ?? `Signed off by: ${identity.workerName}`,
+      acceptanceLine ?? `Signed off by: ${formatIdentityName(identity.workerName, identityCheck.checked)}`,
       "This records that they read the result and accept it as it stands now. It does not prove the result is correct.",
       ...(routeLine ? ["", routeLine] : []),
       ...(handOff.message ? ["", handOff.message] : []),

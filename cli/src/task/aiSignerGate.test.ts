@@ -178,14 +178,14 @@ describe("the hard gate for an AI signer", () => {
     // Locked work: today's sign-off check refuses a person too, with the same words.
     const will = finishedOn(open({ name: "A will", kind: "matter", matterType: "will", matterNumber: "W-2" }).id);
     const today = refuseWorkUnderLocks({ workId: will.workId, enterpriseId, functionId, when: "signoff" });
-    const outcome = signOffTaskResult([will.id, "--as", "Amy Wise"]);
+    const outcome = signOffTaskResult([will.id, "--as", "Amy Wise"], { password: "a long enough password" });
     if (today) expect(outcome).toMatchObject({ signedOff: false, message: `${today} Nothing was recorded.` });
     else expect(outcome.signedOff).toBe(true);
     // Ordinary work, and work whose type changed after it began: a person signs it off as before.
     const lease = open({ name: "Lease", kind: "matter", matterType: "commercial", matterNumber: "C-5" });
     const job = finishedOn(lease.id, Date.now() - 60_000);
     expect(changeMatterType({ workId: lease.id, matterType: "employment", reason: "It is an employment matter.", actor: ownerAccount() })).not.toHaveProperty("refused");
-    expect(signOffTaskResult([job.id, "--as", "Amy Wise"])).toMatchObject({ signedOff: true });
+    expect(signOffTaskResult([job.id, "--as", "Amy Wise"], { password: "a long enough password" })).toMatchObject({ signedOff: true });
     expect(readResultSignOffStanding(job).state).toBe("signed");
   });
 });

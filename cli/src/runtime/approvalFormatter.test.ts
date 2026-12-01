@@ -62,7 +62,7 @@ describe("formatApprovalChain", () => {
         chain
       )
     ).toContain(
-      "alice: approved"
+      "Name typed: alice (not checked): approved"
     );
   });
 
@@ -87,7 +87,7 @@ describe("formatApprovalChain", () => {
         chain
       )
     ).toContain(
-      "bob: rejected (Unsafe deployment)"
+      "Name typed: bob (not checked): rejected (Unsafe deployment)"
     );
   });
 
@@ -217,15 +217,15 @@ describe("saying what a decision decided", () => {
   it("claims nothing about a decision recorded before the two were told apart", () => {
     expect(describeDecisionMeaning({ decision: "approved" })).toBeUndefined();
     expect(describeRecordedDecisions(decided(undefined, "approved"))).toEqual([]);
-    expect(formatApprovalChain(decided(undefined, "approved"))).toMatch(/^Kevin: approved$/m);
+    expect(formatApprovalChain(decided(undefined, "approved"))).toMatch(/^Name typed: Kevin \(not checked\): approved$/m);
   });
 
   it("names the decision in the chain and in the Task's own record", () => {
     expect(formatApprovalChain(decided("release", "approved"))).toContain(
-      "Kevin: approved — released the work to run; not a sign-off of the result"
+      "Name typed: Kevin (not checked): approved — released the work to run; not a sign-off of the result"
     );
     expect(describeRecordedDecisions(decided("release", "approved"))).toEqual([
-      "Kevin released the work to run; not a sign-off of the result",
+      "Name typed: Kevin (not checked) released the work to run; not a sign-off of the result",
     ]);
   });
 });

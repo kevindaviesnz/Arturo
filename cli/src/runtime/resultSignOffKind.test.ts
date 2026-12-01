@@ -109,7 +109,7 @@ describe("the signer kind in the signed record", () => {
     const standing = readResultSignOffStanding(job);
     expect(standing.state).toBe("signed");
     if (standing.state !== "signed") throw new Error("expected signed");
-    expect(formatSignOffActLine(standing.signOff)).toBe("Signed off by Priya Nair");
+    expect(formatSignOffActLine(standing.signOff)).toBe("Signed off by Name typed: Priya Nair (not checked)");
     expect(refuseUnacceptedHandOver(job)).toBeUndefined();
   });
 

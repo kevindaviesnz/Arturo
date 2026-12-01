@@ -103,13 +103,9 @@ export function runIdentityAdmin(args: readonly string[]): string {
     }
     case "signin-on": {
       arity(2);
-      const enterpriseId = businessId(values[0]);
-      // Only an owner already on record; with none, the owner turns sign-in on at Arturo with /owner-password and types their own password.
-      const named = findPersonAt(enterpriseId, values[1]);
-      if (!named || !ownersOnRecord(enterpriseId).includes(named)) throw new Error(`${OWNER_RESET_REFUSAL} To turn sign-in on, the owner types /owner-password in Arturo.`);
-      const outcome = turnOnSignIn({enterpriseId, owner: values[1]});
-      if ("refused" in outcome) throw new Error(outcome.refused);
-      return `Sign-in is on. ${outcome.owner}'s invite code, valid for three days: ${outcome.code}\nIn Arturo, type /owner-password --code, then type this code and choose a password.`;
+      // Setup names the owner and they set a password in Arturo. This tool
+      // never turns sign-in on, for an owner on record or anyone else.
+      throw new Error(`${OWNER_RESET_REFUSAL} To turn sign-in on, the owner types /owner-password in Arturo.`);
     }
     case "invite": {
       arity(2);

@@ -33,6 +33,7 @@ import { loadEmailAcceptanceRows } from "../storage/emailAcceptanceRepository";
 import { loadKeepSignedRecordsRows } from "../storage/keepSignedRecordsRepository";
 import { loadOffTerminalLinkRows } from "../storage/offTerminalLinkRepository";
 import { loadPasskeyRows } from "../storage/passkeyRepository";
+import { formatIdentityName, identityWasChecked } from "../identity/identityCheck";
 import { countSignOffsByKind, formatSignOffActLine, loadAllSignOffRecords, formatSignOffCounts, NO_PERSON_SIGNED, signOffSignerKind } from "../runtime/resultSignOff";
 import { loadAuthorityChanges } from "../storage/signInRepository";
 import type { ResetInventory } from "./resetInventory";
@@ -112,7 +113,7 @@ function signedRecordsText(): string {
   const decisions = chains.flatMap((chain) => chain.decisions.map((decision) => ({ chain, decision })));
   lines.push(`GO-AHEADS AND OTHER DECISIONS (${decisions.length})`, "");
   for (const { chain, decision } of decisions) {
-    lines.push(`Task ${chain.jobId}: ${decision.decision} by ${decision.worker}${decision.userId ? ` (account ${decision.userId})` : ""} at ${formatNzTime(decision.timestamp)}${decision.reason ? `. Reason: ${decision.reason}` : ""}.`);
+    lines.push(`Task ${chain.jobId}: ${decision.decision} by ${formatIdentityName(decision.worker, identityWasChecked(decision))}${decision.userId ? ` (account ${decision.userId})` : ""} at ${formatNzTime(decision.timestamp)}${decision.reason ? `. Reason: ${decision.reason}` : ""}.`);
   }
   const acceptances = parseRows<{ jobId: string; freelancerName: string; emailDate: string; emailSubject?: string; emailSender?: string; recordedBy: string; recordedAt: number }>(loadEmailAcceptanceRows());
   lines.push("", `EMAILED-ACCEPTANCE NOTES (${acceptances.length})`, "");

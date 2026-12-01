@@ -174,11 +174,11 @@ describe("hand-back of waiting drafts", () => {
     expect(eligibleHandBackSigners(enterpriseId, job.id)).toContain("Priya Nair");
     expect(listOpenHandBacks(enterpriseId)).toHaveLength(0);
 
-    const tooSoon = signOffTaskResult([job.id, "--as", "Sam Okonjo"]);
+    const tooSoon = signOffTaskResult([job.id, "--as", "Sam Okonjo"], { password: "a long enough password" });
     expect(tooSoon.signedOff).toBe(false);
     expect(tooSoon.message).toMatch(/may not sign off work|named to sign it off|not an approval-capable Worker/);
 
-    const wrong = signOffTaskResult([job.id, "--as", "Priya Nair"]);
+    const wrong = signOffTaskResult([job.id, "--as", "Priya Nair"], { password: "a long enough password" });
     // The owner can always sign off a handed-back draft.
     expect(wrong.signedOff).toBe(true);
   });

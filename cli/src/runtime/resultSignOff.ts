@@ -18,6 +18,7 @@ import type { Job } from "./jobQueue";
 import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 import { formatNzDay, formatNzTime } from "../core/nzTime";
 import { getWork } from "../work/workStore";
+import { formatIdentityName, identityWasChecked } from "../identity/identityCheck";
 
 /**
  * A person's recorded acceptance of one finished result.
@@ -74,6 +75,12 @@ export type ResultSignOff = {
   settingsHash?: string;
   /** SHA-256 of the shared sign-off bundle given to the signer. Inside the signature. */
   bundleSha256?: string;
+  /**
+   * Whether the person's name was checked with a password (sign-in on).
+   * Absent on older records, and always absent for an AI acceptance: shown as
+   * "Name typed: X (not checked)" unless this is true.
+   */
+  identityChecked?: boolean;
   timestamp: number;
   signature: string;
 };
@@ -119,9 +126,9 @@ export function formatSignerName(signOff: Pick<ResultSignOff, "worker" | "signer
  *
  * PURE: No side effects.
  */
-export function formatSignOffActLine(signOff: Pick<ResultSignOff, "worker" | "signerKind">): string {
+export function formatSignOffActLine(signOff: Pick<ResultSignOff, "worker" | "signerKind" | "identityChecked">): string {
   return signOffSignerKind(signOff) === "person"
-    ? `Signed off by ${signOff.worker}`
+    ? `Signed off by ${formatIdentityName(signOff.worker, identityWasChecked(signOff))}`
     : `Accepted by ${formatSignerName(signOff)}`;
 }
 
@@ -213,6 +220,7 @@ export function createResultSignOffPayload(
     ...(signOff.provider !== undefined ? { provider: signOff.provider } : {}),
     ...(signOff.settingsHash !== undefined ? { settingsHash: signOff.settingsHash } : {}),
     ...(signOff.bundleSha256 !== undefined ? { bundleSha256: signOff.bundleSha256 } : {}),
+    ...(signOff.identityChecked !== undefined ? { identityChecked: signOff.identityChecked } : {}),
     resultSha256: signOff.resultSha256,
     ...(signOff.alongside?.length ? { alongside: signOff.alongside.map((one) => ({ taskId: one.taskId, role: one.role, sha256: one.sha256 })) } : {}),
     ...(signOff.work ? { work: { workId: signOff.work.workId, matterType: signOff.work.matterType, typeChangedAt: signOff.work.typeChangedAt } } : {}),
@@ -376,7 +384,7 @@ export function signerKindIsComplete(signOff: ResultSignOff): boolean {
 
 /** Who is signing, as the record binds it. */
 export type SignOffSigner =
-  | { readonly kind: "person"; readonly workerId?: string; readonly authorWorkerId?: string; readonly bundleSha256?: string }
+  | { readonly kind: "person"; readonly workerId?: string; readonly authorWorkerId?: string; readonly bundleSha256?: string; readonly identityChecked?: boolean; readonly userId?: string }
   | {
       readonly kind: "ai";
       readonly workerId: string;
@@ -410,8 +418,10 @@ export function recordResultSignOff(
     jobId: job.id,
     jobCreatedAt: job.createdAt,
     worker,
-    ...(authenticatedUserId() ? { userId: authenticatedUserId() } : {}),
+    ...(signer.kind === "person" && signer.userId ? { userId: signer.userId } : authenticatedUserId() ? { userId: authenticatedUserId() } : {}),
     signerKind: signer.kind,
+    ...(signer.kind === "person" ? { identityChecked: signer.identityChecked === true } : {}),
+
     ...(signer.workerId ? { signerWorkerId: signer.workerId } : {}),
     ...(signer.authorWorkerId ? { authorWorkerId: signer.authorWorkerId } : {}),
     ...(signer.kind === "ai"

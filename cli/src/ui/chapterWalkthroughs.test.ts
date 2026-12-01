@@ -140,7 +140,7 @@ describe("Chapter 3 walkthrough", () => {
     );
     expect(whoAsk?.[0].label).toBe("Step 1 of 4");
     expect((whoAsk?.[0].body ?? "").replace(/\s+/g, " ")).toContain(
-      "What should Arturo call you?"
+      "Who is the owner?"
     );
 
     const [enterprise] = listEnterprises();

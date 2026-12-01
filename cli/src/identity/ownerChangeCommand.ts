@@ -10,7 +10,7 @@
 
 import { flagValue, resolveEnterprise } from "../clients/clientCommands";
 import { type WorkStreamEntry } from "../ui/uiState";
-import { startOwnerSignIn } from "../ui/uiOwnerSignIn";
+import { startHandoverPassword, startOwnerSignIn } from "../ui/uiOwnerSignIn";
 import { cancelOwnerChange, completeOwnerChange, describeOwnerChange, requestOwnerChange } from "./ownerChange";
 
 export const OWNER_CHANGE_USAGE = [
@@ -19,7 +19,7 @@ export const OWNER_CHANGE_USAGE = [
   '  /owner-change request --to "<new owner>" --reason "<why, in your own words>" --notify-to "<email>" [--enterprise "<business>"]',
   '  /owner-change cancel --as "<name>" [--enterprise "<business>"]',
   '  /owner-change complete --as "<new owner>" [--enterprise "<business>"]',
-  "request asks the current owner to sign in first. complete works only after the 12-hour wait.",
+  "request asks the current owner to sign in first. complete works only after the 12-hour wait, and the new owner then sets their own password.",
 ].join("\n");
 
 const LABEL = "Change of owner";
@@ -37,8 +37,14 @@ export function runOwnerChangeCommand(args: readonly string[], now = Date.now())
   if (action === "cancel" || action === "complete") {
     const as = tidy(flagValue(rest, "--as"));
     if (!as) return [entry(`Say who is ${action === "cancel" ? "cancelling" : "taking over"}: --as "<name>". Nothing was changed.`, true)];
-    const outcome = action === "cancel" ? cancelOwnerChange({ enterpriseId, as, now }) : completeOwnerChange({ enterpriseId, as, now });
-    return "refused" in outcome ? [entry(outcome.refused, true)] : [entry(outcome.message)];
+    if (action === "cancel") {
+      const outcome = cancelOwnerChange({ enterpriseId, as, now });
+      return "refused" in outcome ? [entry(outcome.refused, true)] : [entry(outcome.message)];
+    }
+    return startHandoverPassword((password) => {
+      const outcome = completeOwnerChange({ enterpriseId, as, password, now });
+      return "refused" in outcome ? [entry(outcome.refused, true)] : [entry(outcome.message)];
+    }, now);
   }
   if (action === "request") {
     const to = tidy(flagValue(rest, "--to"));

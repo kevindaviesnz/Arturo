@@ -16,6 +16,10 @@ import { setFunctionMark, type FunctionMarkValue } from "../business/functionMar
 import { createNextGuidanceResultForEnterprise } from "../repl/nextCommands";
 import type { BusinessFunctionRecommendation } from "../guidance/nextStepAdvisor";
 import { FIXED_LOCKED_WORK_TYPES } from "../work/workRecord";
+import { addWorker, createHumanWorker, getWorker } from "../control/workers";
+import { isApprovalCapableMode } from "../control/humanWorkerMode";
+import { designateOwner, ownersOnRecord, passwordProblem, setOwnerPasswordAtTerminal, setSignOffRight } from "../identity/companySignIn";
+import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
 import { firstIncompleteEnterprise, firstMissingSetupStep } from "./setupProgress";
 import { startStaffStep, replyToStaffStep, clearStaffStep, isStaffStepActive } from "./setupStaff";
 import { MAX_SETUP_MISSION, MAX_SETUP_NAME, SETUP_COLUMNS, SETUP_USAGE, saveBusinessFoundation, tidySetupText, wrapSetupText } from "./setupSaves";
@@ -29,6 +33,9 @@ type SetupState =
   | { readonly stage: "name" }
   | { readonly stage: "mission"; readonly name: string; readonly enterpriseId?: string }
   | { readonly stage: "who"; readonly enterpriseId: string; readonly name: string }
+  | { readonly stage: "owner-name"; readonly enterpriseId: string; readonly name: string }
+  | { readonly stage: "owner-password"; readonly enterpriseId: string; readonly name: string; readonly owner: string }
+  | { readonly stage: "owner-password-again"; readonly enterpriseId: string; readonly name: string; readonly owner: string; readonly password: string }
   | { readonly stage: "warning"; readonly enterpriseId: string; readonly as: string; readonly lastProvider?: string }
   | { readonly stage: "suggest"; readonly enterpriseId: string; readonly as: string; readonly recommendations: readonly BusinessFunctionRecommendation[]; readonly index: number }
   | { readonly stage: "mark"; readonly enterpriseId: string; readonly as: string; readonly recommendations: readonly BusinessFunctionRecommendation[]; readonly index: number; readonly chosen: BusinessFunctionRecommendation }
@@ -42,6 +49,11 @@ let lastWarningProvider: string | undefined;
 
 export function isSetupFlowActive(): boolean {
   return pending !== undefined || isStaffStepActive();
+}
+
+/** Whether the next line is the owner's password, so the terminal hides it. */
+export function isSetupOwnerPasswordSecret(): boolean {
+  return pending?.stage === "owner-password" || pending?.stage === "owner-password-again";
 }
 
 export function setupFlowHasSavedEnterprise(): boolean {
@@ -105,6 +117,63 @@ function askMission(name: string, enterpriseId?: string): readonly WorkStreamEnt
 function askWho(enterpriseId: string, name: string): readonly WorkStreamEntry[] {
   pending = { stage: "who", enterpriseId, name };
   return [entry(1, "Your name.", "What should Arturo call you? Marks on Functions are recorded in this name.")];
+}
+
+function askOwnerName(enterpriseId: string, name: string, preface?: string): readonly WorkStreamEntry[] {
+  pending = { stage: "owner-name", enterpriseId, name };
+  const question = "Who owns this business? They will set a password next. Arturo will not guess from the first person who can sign off.";
+  return [entry(1, "Who is the owner?", preface ? `${preface}
+
+${question}` : question)];
+}
+
+function askOwnerPassword(enterpriseId: string, name: string, owner: string): readonly WorkStreamEntry[] {
+  pending = { stage: "owner-password", enterpriseId, name, owner };
+  return [entry(1, "The owner's password.", `Type a password for ${owner}, at least 10 characters (it will not show as you type).`)];
+}
+
+function askOwnerPasswordAgain(enterpriseId: string, name: string, owner: string, password: string): readonly WorkStreamEntry[] {
+  pending = { stage: "owner-password-again", enterpriseId, name, owner, password };
+  return [entry(1, "The owner's password.", "Type the same password again to confirm.")];
+}
+
+function ownerAlreadySet(enterpriseId: string): string | undefined {
+  const owners = ownersOnRecord(enterpriseId);
+  return owners[0];
+}
+
+/** Writes the owner and their password, only after both copies match. */
+function recordSetupOwner(enterpriseId: string, ownerName: string, password: string): string | undefined {
+  const owner = tidySetupText(ownerName);
+  if (!owner) return "Say who the owner is.";
+  if (owner.length > MAX_SETUP_NAME) return `Keep the name under ${MAX_SETUP_NAME} characters.`;
+  const problem = passwordProblem(password);
+  if (problem) return problem;
+  const existing = getWorker(owner);
+  if (existing && (existing.kind !== "human" || (getWorkerOwnership(owner) && getWorkerOwnership(owner)?.enterpriseId !== enterpriseId))) {
+    return `The name ${owner} is already used in Arturo. Use your full name, or a slightly different one.`;
+  }
+  if (existing && !isApprovalCapableMode(existing.humanMode)) {
+    return `The name ${owner} is already used in Arturo by someone who cannot sign off work. Use your full name, or a slightly different one.`;
+  }
+  if (!existing) addWorker(createHumanWorker(owner, "guardian"));
+  if (!getWorkerOwnership(owner) || getWorkerOwnership(owner)?.enterpriseId !== enterpriseId) {
+    assignWorkerOwnership({ workerName: owner, enterpriseId });
+  }
+  const designated = designateOwner({ enterpriseId, owner });
+  if ("refused" in designated) return designated.refused;
+  const saved = setOwnerPasswordAtTerminal({ enterpriseId, owner, password });
+  if ("refused" in saved) return saved.refused;
+  const granted = setSignOffRight({ enterpriseId, person: owner, canSignOff: true, actor: undefined });
+  if ("refused" in granted) return granted.refused;
+  return undefined;
+}
+
+function afterOwnerSet(enterpriseId: string, name: string, owner: string): Promise<readonly WorkStreamEntry[]> | readonly WorkStreamEntry[] {
+  const step = firstMissingSetupStep(enterpriseId);
+  if (step === 3) return staffNext(enterpriseId, owner);
+  if (step === 2 || step === undefined) return askWarning(enterpriseId, owner);
+  return askWarning(enterpriseId, owner);
 }
 
 function warningBody(): string {
@@ -257,11 +326,13 @@ export async function startSetupFlow(): Promise<readonly WorkStreamEntry[]> {
   const { enterprise, step } = incomplete;
   if (step === 1) {
     if (missionIsEmpty(enterprise)) return askMission(enterprise.name, enterprise.id);
+    if (!ownerAlreadySet(enterprise.id)) return askOwnerName(enterprise.id, enterprise.name);
     return askName();
   }
   if (step === 2) {
-    // Who last set marks is not stored as a required session field; ask the name if we need it for marks.
-    return askWho(enterprise.id, enterprise.name);
+    const owner = ownerAlreadySet(enterprise.id);
+    if (!owner) return askOwnerName(enterprise.id, enterprise.name);
+    return askWarning(enterprise.id, owner);
   }
   return staffNext(enterprise.id);
 }
@@ -348,14 +419,39 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     }
     if (state.enterpriseId) {
       updateEnterpriseMission(state.enterpriseId, mission);
-      return askWho(state.enterpriseId, state.name);
+      const owner = ownerAlreadySet(state.enterpriseId);
+      return owner ? afterOwnerSet(state.enterpriseId, state.name, owner) : askOwnerName(state.enterpriseId, state.name);
     }
     // Save only once the name has passed the duplicate check again.
     if (getEnterpriseByName(state.name)) {
       return [entry(1, "Name the business.", `A business called ${state.name} is already set up. Choose a different name.`)];
     }
     const enterprise = createAndSaveEnterprise({ name: state.name, mission });
-    return askWho(enterprise.id, state.name);
+    return askOwnerName(enterprise.id, state.name);
+  }
+
+  if (state.stage === "owner-name") {
+    if (isBack(trimmed)) return askMission(state.name, state.enterpriseId);
+    const owner = tidySetupText(trimmed);
+    if (!owner) return askOwnerName(state.enterpriseId, state.name);
+    if (owner.length > MAX_SETUP_NAME) return askOwnerName(state.enterpriseId, state.name, `Keep the name under ${MAX_SETUP_NAME} characters.`);
+    return askOwnerPassword(state.enterpriseId, state.name, owner);
+  }
+
+  if (state.stage === "owner-password") {
+    if (isBack(trimmed)) return askOwnerName(state.enterpriseId, state.name);
+    const problem = passwordProblem(trimmed);
+    if (problem) return askOwnerPassword(state.enterpriseId, state.name, state.owner);
+    return askOwnerPasswordAgain(state.enterpriseId, state.name, state.owner, trimmed);
+  }
+
+  if (state.stage === "owner-password-again") {
+    if (isBack(trimmed)) return askOwnerPassword(state.enterpriseId, state.name, state.owner);
+    if (trimmed !== state.password) return askOwnerPassword(state.enterpriseId, state.name, state.owner);
+    const error = recordSetupOwner(state.enterpriseId, state.owner, state.password);
+    if (error) return askOwnerName(state.enterpriseId, state.name, error);
+    pending = undefined;
+    return afterOwnerSet(state.enterpriseId, state.name, tidySetupText(state.owner));
   }
 
   if (state.stage === "who") {

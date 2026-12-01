@@ -1,4 +1,4 @@
-import { isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { answerDecisionOrHandoverPassword, isOwnerSignInSecret } from "./uiOwnerSignIn";
 import {
   handleUiCommand,
   handleUiNextConfirmation,
@@ -12,7 +12,7 @@ import {
   handleNextReviewReply,
   clearNextReview,
 } from "./uiCommandHandlers";
-import { commandContinuesSetup, isSetupFlowActive } from "../setup/setupFlow";
+import { commandContinuesSetup, isSetupFlowActive, isSetupOwnerPasswordSecret, replyToSetup } from "../setup/setupFlow";
 import { clearStaffReview, handleUiStaffConfirmation, isStaffReviewActive, handleStaffReviewReply } from "./uiStaffingEntries";
 import { handleUiSuggestConfirmation } from "./uiSuggestEntries";
 import { clearPendingModelState, handleUiModelReply, isModelMenuActive } from "./uiModelEntries";
@@ -197,6 +197,11 @@ export async function routeUiLine(
   // A password asked for by the owner sign-in is always the answer, even if
   // it starts with "/": it is never run as a command or shown back.
   if (isOwnerSignInSecret()) {
+    if (isSetupOwnerPasswordSecret()) {
+      return { entries: await replyToSetup(submitted), route: "guided-flow" };
+    }
+    const decision = await answerDecisionOrHandoverPassword(submitted);
+    if (decision) return { entries: decision, route: "confirmation" };
     const answered = await handleUiResetConfirmation(submitted);
     return {
       entries: answered ?? [{ actor: "Arturo", label: "Nothing deleted", body: "The sign-in has ended. Nothing was deleted or changed." }],
