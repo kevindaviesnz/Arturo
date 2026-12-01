@@ -358,7 +358,7 @@ export function createWorkflowStepTask(
  * @param job Human review job.
  * @returns Review URL or fallback message.
  *
- * SIDE EFFECT: Reads PUBLIC_BASE_URL through buildReviewUrl.
+ * SIDE EFFECT: Reads the review-surface flag and PUBLIC_BASE_URL through buildReviewUrl (servedReviewLink).
  */
 export function createHumanReviewUrl(
   job: Job
@@ -391,7 +391,7 @@ export function createHumanReviewUrl(
  * reviewer. For governed work `job.worker` is the Worker that will do it, so
  * the approver has to be named explicitly.
  *
- * SIDE EFFECT: Reads PUBLIC_BASE_URL through buildReviewUrl.
+ * SIDE EFFECT: Reads the review-surface flag and PUBLIC_BASE_URL through buildReviewUrl (servedReviewLink).
  */
 export function createApprovalReviewUrl(
   job: Job,

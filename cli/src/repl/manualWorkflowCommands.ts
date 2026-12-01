@@ -11,14 +11,6 @@ import {
 } from "./plannedWorkflowRunCommand";
 
 import {
-  compileWorkflowDefinition,
-} from "../control/workflowCompiler";
-
-import {
-  runCompiledWorkflow,
-} from "../control/runCompiledWorkflow";
-
-import {
   appendRunStep,
   createWorkflowRun,
 } from "../runtime/workflowRunStore";
@@ -342,14 +334,16 @@ export function handleRunCapCommand(
 /**
  * Handles the /run command.
  *
- * @param args Command arguments.
- * @returns void
+ * Planned workflows still go through handlePlannedWorkflowRunCommand
+ * (and the one start check, when given --type). The old compiled-worker
+ * /run is retired: it started no Task and skipped checkTaskStart, so it
+ * is refused before anything is written (gap a, phase 4).
  *
- * SIDE EFFECT:
- * - Runs a compiled worker workflow.
- * - Broadcasts runtime event.
- * - Writes CLI output.
+ * SIDE EFFECT: May queue a planned run, or writes the refusal.
  */
+export const COMPILED_RUN_REFUSAL =
+  "The old compiled /run is retired. Start work with /run --type <work type> so it goes through the start check. Nothing was started.";
+
 export function handleRunCommand(
   args: readonly string[]
 ): void {
@@ -360,7 +354,7 @@ export function handleRunCommand(
 
   if (!wfName) {
     console.log(
-      'Usage: /run [--auto-workers] <workflow> "<task>"'
+      'Usage: /run [--auto-workers] <workflow> "<task>" --type <work type>'
     );
 
     return;
@@ -374,69 +368,8 @@ export function handleRunCommand(
     return;
   }
 
-  try {
-    const workflow =
-      getWorkflow(
-        wfName
-      );
-
-    if (!workflow) {
-      console.log(
-        `workflow not found: ${wfName}`
-      );
-
-      return;
-    }
-
-    if (workflow.mode === "planned") {
-      console.log(
-        `${wfName} is a planned workflow. Planned workflow execution is not enabled yet.`
-      );
-
-      return;
-    }
-
-    if (workflow.mode !== "worker") {
-      console.log(
-        `${wfName} is not a worker workflow`
-      );
-
-      return;
-    }
-
-    const compiled =
-      compileWorkflowDefinition(
-        workflow.name,
-        [
-          ...workflow.steps,
-        ]
-      );
-
-    const run =
-      runCompiledWorkflow(
-        compiled
-      );
-
-    console.log(
-      `running workflow: ${wfName}`
-    );
-
-    console.log(
-      `# run created: ${run.id}`
-    );
-
-    broadcastEvent(
-      "workflow.run",
-      "success",
-      `Workflow run completed: ${wfName} #${run.id}`
-    );
-  } catch (err: unknown) {
-    console.log(
-      `compile error: ${
-        err instanceof Error
-          ? err.message
-          : String(err)
-      }`
-    );
-  }
+  // Refuse before getWorkflow, compile, or runCompiledWorkflow write anything.
+  console.log(
+    COMPILED_RUN_REFUSAL
+  );
 }
