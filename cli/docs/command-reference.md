@@ -114,13 +114,24 @@ given at a business, each new Task waits for one (see `/approvals`).
 | `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
 | `/owner-password` | Set the owner's sign-in password at this terminal, typed hidden. Needs the current password if one is set, or a code from `--code`. |
+| `/owner-change` | Hand the business to a new owner: the current owner signs in, gives a reason and an email for the notice; after a 12-hour wait the new owner completes it. Anyone who can sign off may cancel. |
 | `/sign-off-rule` | Say who may sign off a business function's work: only a person, or a person or an AI worker the owner has given a grant. |
 | `/help` | Show the command overview or detailed help for one command. |
 | `/exit` | Stop the native terminal interface. |
 
 `/owner-password` is how an owner gets the password the owner sign-in asks for:
 `/reset`, letting an AI worker accept work, and turning "no AI" off all ask for
-it. The password is typed hidden and never echoed or kept in history.
+it. The password is typed hidden and never echoed or kept in history. A
+forgotten owner password can't be reset: neither Arturo nor `npm run identity`
+resets it or makes anyone the owner (THREAT_MODEL item 4).
+
+`/owner-change` is the only way to change the owner. `request` asks the current
+owner to sign in and needs `--to`, `--reason` and `--notify-to`; the notice must
+be sent before anything is written. During the 12-hour wait the owner stays the
+owner and `cancel --as "<name>"` stops it. After the wait, `complete --as "<new
+owner>"` switches the owner; the old owner stays as a member. Each step is also
+written to `owner changes` in the copy folder (`ARTURO_RESET_COPY_DIRECTORY`,
+default `~/Arturo copies`), outside the data folder, so it outlives `/reset`.
 
 `/clear` affects the display only. `/reset` asks the owner to sign in, offers a
 copy of signed records first, needs the business name typed, and has no undo.

@@ -113,3 +113,10 @@ export const SIGN_OFF_BUNDLE_MAX_CHARS = 60_000;
  * or switching off "a person must sign off" (worker sign-off final, point 8).
  */
 export const SIGN_OFF_LOOSENING_HOURS = 12;
+
+/**
+ * The wait before a change of owner can be completed (identity fence,
+ * THREAT_MODEL item 4). A constant: no flag, setting or environment variable
+ * shortens it.
+ */
+export const OWNER_CHANGE_LOOSENING_HOURS = 12;

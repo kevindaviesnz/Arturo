@@ -71,7 +71,8 @@ const COMMAND_EXPLANATIONS: Readonly<
   "/clear": "The /clear command removes visible Arturo output from the current terminal display so the operator can continue with a less cluttered screen. It affects presentation only: Enterprises, ongoing Functions, Workers, Tasks, Events, Memory, approvals, Human Tasks, chat history, and other stored records remain intact and can be displayed again. The surrounding terminal application may still retain its own scrollback outside Arturo's control.",
   "/reset": "/reset: owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. The owner signs in at this computer with their company-page name and password; if sign-in is off, or a legal hold is recorded, it is refused. The warning lists what will be lost, with real counts, and names the folder and database. Saving a copy of signed records is the first choice; to skip it, type \"no copy\" (refused while signed records are set to be kept). Confirm by typing each business name, or \"wipe everything\" when there is no business. A reset record is written outside the data folder before anything is deleted. It does not undo anything already sent outside Arturo, it is not a privacy tool, and tax records kept overseas need IRD agreement.",
   "/sign-off-rule": "Who may sign off a business function's work. Until it is answered, only a person can. Making a person sign off takes effect at once. Letting AI workers accept, and each AI worker's grant, are owner-only loosenings: a typed reason, an email notice, and a 12-hour wait; anyone who can sign off may cancel. Removing a grant is at once. A locked or people-only function always needs a person. terminal-only marks a business function or work type 'sign off at the terminal only', at once: no sign-off link is sent for it and no AI worker can accept it. Removing the mark needs the owner signed in and a typed reason.",
-  "/owner-password": "The owner's password is what they sign in with at this terminal for owner-only steps: /reset, /keep-signed-records, letting an AI worker accept work, removing a terminal-only mark, and turning \"no AI\" off. The first time, it turns sign-in on for the business, with the person named as owner; everyone who can sign off keeps that right. Changing it needs the current password. A forgotten password needs an invite code from npm run identity -- invite, used with /owner-password --code. Every password line is hidden and never kept in the command history.",
+  "/owner-password": "The owner's password is what they sign in with at this terminal for owner-only steps: /reset, /keep-signed-records, letting an AI worker accept work, removing a terminal-only mark, and turning \"no AI\" off. The first time, it turns sign-in on for the business, with the person named as owner; everyone who can sign off keeps that right. Changing it needs the current password. A forgotten owner password can't be reset, by the identity tool or anything else (THREAT_MODEL item 4); --code is for a code from when sign-in was turned on. Every password line is hidden and never kept in the command history.",
+  "/owner-change": "Handing the business to a new owner is a loosening: the current owner signs in and gives a typed reason and an email for the notice, then there is a 12-hour wait, during which anyone who can sign off may cancel. After the wait the new owner completes it. Every step is also recorded outside the data folder, so the record outlives /reset. Nothing else, and no flag or setting, can make someone the owner.",
   "/keep-signed-records": "Keep signed records makes /reset refuse to run without a checked copy, and a legal hold makes it refuse altogether. Switching either on takes effect at once, after the owner signs in. Switching off, or lifting a hold, is owner-only loosening: a typed reason, an email notice, and a 12-hour wait; anyone who can sign off may cancel during the wait.",
   "/help": "Help is Arturo's built-in guide to the supported terminal surface. The overview groups primary commands by purpose, while /help followed by a command explains the concept, prerequisites, syntax, switches, examples, internal workflow, side effects, verification, recovery, and safety boundaries; /help all exposes lower-level developer commands separately. Help is read-only and reflects the maintained command catalog, but it cannot prove that an external provider, credential, connector, or Human participant is currently available.",
   "/exit": "Exit closes the current native Arturo terminal process cleanly and returns control to the surrounding shell. It does not reset the installation or delete persistent records, so the next Arturo session can reload the saved Enterprises, Functions, Workers, Tasks, Events, and other state. Work already sent to an external system is not undone merely because the local terminal closes.",
@@ -369,6 +370,12 @@ export const UI_COMMAND_HELP: readonly UiCommandHelp[] = [
     '/owner-password [--enterprise "<business>"]',
     "/owner-password --code",
   ], ["/owner-password", '/owner-password --enterprise "Kowhai Books"'], ["The password is hidden as you type and is never kept in the command history. The first time, it turns sign-in on for the business."]),
+  help("/owner-change", "Hand the business to a new owner: the current owner asks, with a reason and a notice, and the new owner completes it after 12 hours.", [
+    '/owner-change status [--enterprise "<business>"]',
+    '/owner-change request --to "<new owner>" --reason "<why>" --notify-to "<email>" [--enterprise "<business>"]',
+    '/owner-change cancel --as "<name>" [--enterprise "<business>"]',
+    '/owner-change complete --as "<new owner>" [--enterprise "<business>"]',
+  ], ["/owner-change status"], ["The current owner signs in first. Anyone who can sign off may cancel during the 12-hour wait. The record of each step outlives /reset."]),
   help("/keep-signed-records", "Keep signed records, or record a legal hold, so /reset cannot destroy them.", [
     '/keep-signed-records status [--enterprise "<business>"]',
     '/keep-signed-records on [--enterprise "<business>"]',
@@ -403,7 +410,7 @@ export const UI_HELP_GROUPS: readonly UiCommandHelpGroup[] = [
   { title: "Workers and work", commands: ["/workers", "/archetypes", "/capabilities", "/add-ai-worker", "/add-human-worker", "/refine-worker", "/tasks", "/task", "/chat", "/ask"] },
   { title: "Knowledge and operations", commands: ["/artefacts", "/artefact", "/memory", "/event", "/schedule", "/events", "/health", "/delegation", "/timeline", "/web-search", "/model", "/model-routing"] },
   { title: "Governance and people", commands: ["/governance", "/approvals", "/approve", "/reject", "/approval-status", "/human-tasks", "/human-task", "/create-human-task", "/complete-human-task", "/block-task", "/revise-task", "/off-terminal"] },
-  { title: "Terminal", commands: ["/clear", "/reset", "/owner-password", "/keep-signed-records", "/sign-off-rule", "/help", "/exit"] },
+  { title: "Terminal", commands: ["/clear", "/reset", "/owner-password", "/owner-change", "/keep-signed-records", "/sign-off-rule", "/help", "/exit"] },
 ];
 
 /**
@@ -559,6 +566,7 @@ const EFFECTS: Readonly<Record<string, string>> = {
   "/reset": "Destructive, owner only. Writes a reset record and an optional copy outside the data folder, then deletes Arturo's records; Arturo cannot undo it. A refusal writes and deletes nothing.",
   "/sign-off-rule": "Conditional. person writes the signed rule at once; allow-ai and grant write only after the owner signs in and the email notice is accepted, and take effect after 12 hours; remove-grant deletes the grant at once; terminal-only writes the signed mark at once; remove-terminal-only writes only after the owner signs in, with a typed reason. A refused command writes nothing. Status is read-only.",
   "/owner-password": "Conditional. Writes the owner's password (hashed) and an authority-log entry only after it has been typed twice and matches; the first time it also turns sign-in on for the business. A refused or abandoned attempt writes nothing.",
+  "/owner-change": "Conditional. request writes a record outside the data folder and a signed working copy only after the owner signs in and the email notice is accepted; complete changes the owner only after the 12-hour wait. A refused command writes nothing. Status is read-only.",
   "/keep-signed-records": "Conditional. On and hold write the signed setting at once after the owner signs in; off and lift-hold write only after the email notice is accepted, and take effect after 12 hours. A refused command writes nothing. Status is read-only.",
   "/help": "Read-only.",
   "/exit": "Stops the current terminal process without deleting persistent state.",
@@ -618,7 +626,8 @@ const RELATED: Readonly<Record<string, readonly string[]>> = {
   "/web-search": ["/capabilities", "/add-ai-worker", "/task", "/artefacts"],
   "/clear": ["/help"],
   "/reset": ["/keep-signed-records", "/overview", "/enterprise"],
-  "/owner-password": ["/reset", "/sign-off-rule", "/keep-signed-records"],
+  "/owner-password": ["/reset", "/sign-off-rule", "/keep-signed-records", "/owner-change"],
+  "/owner-change": ["/owner-password", "/reset"],
   "/keep-signed-records": ["/reset", "/off-terminal"],
   "/sign-off-rule": ["/task", "/staff"],
   "/help": ["/overview"],

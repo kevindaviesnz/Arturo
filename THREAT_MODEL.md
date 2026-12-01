@@ -124,6 +124,32 @@ deployment, and the product should not be represented as such.
    owner was verified. A signed-in owner role does not by itself prove who is at the
    keyboard; it is stronger than the trusted-host default.
 
+   **Owner fence.** The identity tool's owner reset, and sign-in that accepts a non-owner
+   as the owner, are fenced off. Neither can make anyone the owner of a business with real
+   data. Changing the owner is a loosening: the current owner signs in and gives a typed
+   reason, there is a notice and the 12-hour wait, and a record is written that survives
+   /reset. The fence stays on in every edition and can't be turned off with a flag or
+   environment variable. In the code (`identity/identityAdmin.ts`,
+   `identity/companySignIn.ts`, `identity/ownerChange.ts`):
+   - `npm run identity` refuses, on every data folder, an invite code for an owner, a
+     membership that makes someone the owner or changes an owner's, binding a person to an
+     owner's account or rebinding the owner, a session for an owner, and `signin-on` for
+     anyone but an owner already on record (`OWNER_RESET_REFUSAL`).
+   - Inside Arturo, an invite for an owner who has a password is refused unless that owner
+     is signed in, `setRole` never makes or unmakes an owner, and turning sign-in on (also
+     through `/owner-password`) refuses anyone but the owner on record when there is one.
+   - `/owner-change` is the only route: `request` (the owner signed in, a typed reason, an
+     email notice that must be accepted), a 12-hour wait (`OWNER_CHANGE_LOOSENING_HOURS`, a
+     constant) with Cancel by anyone who can sign off, then `complete` by the new owner.
+     Every step is written and read back as a file in `<copy folder>/owner changes/`,
+     outside the data folder, before anything changes; `/reset` keeps those files.
+   - Known limits: a forgotten owner password has no reset. With sign-in off and no owner
+     on record, the first person to set an owner password at the terminal becomes the owner
+     (trust on first use at the trusted host). Whoever can write the data folder and read
+     the signing key can still forge the owner (item 1): the fence closes the tool path, not
+     the file path. Until verified identity ships, "a person signed off" means a person was
+     recorded, not verified.
+
 5. **Loopback network surface.** Agent-supplied capability URLs may still reach
    `http://localhost` services. The off-terminal sign-off listener binds only `127.0.0.1`
    and serves only pairing and the sign-off or set-aside of one result. Behind a tunnel

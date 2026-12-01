@@ -182,7 +182,7 @@ export function startOwnerPassword(input: { readonly enterpriseId?: string; read
   passwordPending = { ...base, stage: "current", owner: status.owner };
   return [entry(PASSWORD_LABEL, [
     `To change ${status.owner}'s password, type the current one first (it won't show as you type):`,
-    `Forgotten it? Type q, run npm run identity -- invite "${business}" "${status.owner}" on this computer, then type /owner-password --code.`,
+    "Forgotten it? Type q. Arturo can't reset the owner's password (THREAT_MODEL item 4).",
   ].join("\n"))];
 }
 
@@ -243,6 +243,6 @@ export function answerOwnerPassword(reply: string, now = Date.now()): readonly W
   return [entry("Password set", [
     `${outcome.owner} is the owner of ${open.business ?? "the business"} and now signs in here with the name "${outcome.owner}" and this password, for owner-only steps such as /reset and /sign-off-rule allow-ai.`,
     ...(outcome.turnedOn ? [`Sign-in is now on for ${open.business ?? "the business"}. Everyone who could sign off keeps that right.`] : []),
-    "Arturo can't recover a forgotten password; a new one needs an invite code from npm run identity -- invite.",
+    "Arturo can't recover or reset a forgotten owner password, so keep it safe. Handing the business to someone else is /owner-change.",
   ].join("\n"))];
 }

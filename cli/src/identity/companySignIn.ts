@@ -28,6 +28,13 @@
  *
  * Signatures use the local approval signing key, so someone who can read the
  * data directory and that key can forge them (THREAT_MODEL.md item 1).
+ *
+ * The owner fence (THREAT_MODEL.md item 4): nothing here resets the owner's
+ * password from outside, or makes anyone the owner, except the first owner
+ * when sign-in is turned on and a completed /owner-change (ownerChange.ts,
+ * through applyOwnerChange). An invite for an owner who has a password, a
+ * role change to or from owner, and turning sign-in on for anyone but an
+ * owner already on record are refused. No flag or setting turns this off.
  */
 
 import crypto from "node:crypto";
@@ -52,6 +59,7 @@ import {
   loadSignInInvite,
   loadSignInPassword,
   loadSignOffGrant,
+  replaceCompanySignIn,
   replaceSignInInvite,
   saveSignInPassword,
   saveSignOffGrant,
@@ -397,6 +405,14 @@ export function turnOnSignIn(input: { readonly enterpriseId: string; readonly ow
   const owner = personAt(enterprise.id, input.owner);
   if (!owner) return { refused: `Say who the owner is: someone who works at ${enterprise.name}.` };
   if (!isApprovalCapableMode(getWorker(owner)?.humanMode)) return { refused: `${owner} cannot sign off work, so they cannot be the owner. Choose someone who can.` };
+  if (isBotOperator(getWorker(owner) ?? { kind: undefined, name: owner })) return { refused: `${owner} is not a person, so they cannot be the owner.` };
+  // A business with an owner on record keeps that owner: nobody else can be
+  // named owner by turning sign-in on (THREAT_MODEL item 4).
+  const onRecord = ownersOnRecord(enterprise.id);
+  if (onRecord.length > 0 && !onRecord.includes(owner)) {
+    const names = onRecord.map((one) => getWorker(one)?.displayName ?? one).join(" and ");
+    return { refused: `${owner} is not the owner of ${enterprise.name}: the owner on record is ${names}. ${OWNER_CHANGE_REFUSAL}` };
+  }
   const now = input.now ?? Date.now();
   const ownerUserId = ensureUser(enterprise.id, owner, "owner");
   setEnterpriseMembership({ enterpriseId: enterprise.id, userId: ownerUserId, role: "owner", status: "active" });
@@ -423,6 +439,12 @@ export function turnOnSignIn(input: { readonly enterpriseId: string; readonly ow
 // (demo 1 Dec 2026, must-fix 3). "No AI" off goes through the terminal's
 // owner sign-in now; the rest have no terminal path yet, and say so.
 export const OWNER_CHANGE_ON_PAGE = "Only the owner can make this change, and Arturo has no way to make it at the terminal yet. Nothing was changed.";
+
+/** The refusal for resetting the owner's password from outside, or making someone the owner, through the identity tool (THREAT_MODEL item 4). */
+export const OWNER_RESET_REFUSAL = "Arturo doesn't reset the owner's password or make anyone the owner that way (THREAT_MODEL item 4). The owner changes their own password with /owner-password, and a new owner needs /owner-change, which the current owner starts. Nothing was changed.";
+
+/** The refusal for any change to who is owner other than a completed /owner-change. */
+export const OWNER_CHANGE_REFUSAL = "Only /owner-change can make someone the owner or take it away: the current owner signs in and gives a reason, a notice goes out, and there is a 12-hour wait. Nothing was changed.";
 
 /**
  * Why an actor may not make an owner-only change at this business, or
@@ -459,6 +481,12 @@ export function issueInvite(input: { readonly enterpriseId: string; readonly per
   if (!person) return { refused: `${enterprise.name} has nobody called ${input.person.trim() || "that"}. Add them as a worker first.` };
   const membership = membershipOf(enterprise.id, person);
   if (membership?.status === "suspended") return { refused: `${person}'s access is suspended. Restore it first.` };
+  // Owner fence: a code for an owner who already has a password, issued by
+  // anyone but that owner signed in, is a password reset (THREAT_MODEL item 4).
+  const existingUserId = userIdOf(enterprise.id, person);
+  if (membership?.role === "owner" && existingUserId && loadSignInPassword(existingUserId) && !(input.actor && input.actor.userId === existingUserId && input.actor.roles.get(enterprise.id) === "owner")) {
+    return { refused: OWNER_RESET_REFUSAL };
+  }
   const userId = ensureUser(enterprise.id, person, "member");
   const now = input.now ?? Date.now();
   const code = newCode();
@@ -620,6 +648,70 @@ function ownerCount(enterpriseId: string): number {
 }
 
 /**
+ * The people with an owner membership at this business, suspended or not
+ * (a suspended owner is still the owner on record). SIDE EFFECT: Reads memberships and bindings.
+ */
+export function ownersOnRecord(enterpriseId: string): string[] {
+  const ownerUsers = new Set(listEnterpriseMemberships(enterpriseId).filter((one) => one.role === "owner").map((one) => one.userId));
+  return peopleOf(enterpriseId).filter((person) => {
+    const userId = userIdOf(enterpriseId, person);
+    return Boolean(userId && ownerUsers.has(userId));
+  });
+}
+
+/** Whether this User holds an owner membership at any business. SIDE EFFECT: Reads memberships. */
+export function isOwnerUser(userId: string, enterpriseIds: readonly string[]): boolean {
+  return enterpriseIds.some((enterpriseId) => listEnterpriseMemberships(enterpriseId).some((one) => one.userId === userId && one.role === "owner"));
+}
+
+/** The person of a business by name, display name or email, as Arturo knows them. SIDE EFFECT: Reads Worker state. */
+export function findPersonAt(enterpriseId: string, name: string): string | undefined {
+  return personAt(enterpriseId, name);
+}
+
+/** The owner on a business's verified sign-in record. SIDE EFFECT: Reads sign-in state. */
+export function ownerOnSignInRecord(enterpriseId: string): { readonly worker: string; readonly userId: string; readonly name: string } | undefined {
+  const record = signInRecord(enterpriseId);
+  return record ? { worker: record.ownerWorker, userId: record.ownerUserId, name: getWorker(record.ownerWorker)?.displayName ?? record.ownerWorker } : undefined;
+}
+
+/**
+ * Makes `to` the owner in place of `from`: the one write path for a change
+ * of owner. Only identity/ownerChange.ts calls it, after the current owner's
+ * signed request, the notice and the 12-hour wait, and after its record
+ * outside the data folder is written. Every check runs before any write.
+ *
+ * The old owner stays as a member who keeps any sign-off right they had;
+ * their sessions end and their off-terminal links stop.
+ *
+ * SIDE EFFECT: Changes two memberships, re-signs the sign-in record, ends sessions and appends to the authority log.
+ */
+export function applyOwnerChange(input: { readonly enterpriseId: string; readonly from: string; readonly to: string; readonly reason: string; readonly at: number }): { readonly owner: string } | Refusal {
+  const enterprise = getEnterprise(input.enterpriseId);
+  if (!enterprise) return { refused: "That business was not found. Nothing was changed." };
+  const record = signInRecord(enterprise.id);
+  if (!record) return { refused: `${enterprise.name}'s sign-in record does not verify, so Arturo can't tell who the owner is. Nothing was changed.` };
+  if (record.ownerWorker !== input.from) return { refused: `${input.from} is no longer the owner of ${enterprise.name}, so this change no longer applies. Nothing was changed.` };
+  const to = personAt(enterprise.id, input.to);
+  if (!to || to === input.from) return { refused: `Nobody else called ${input.to} works at ${enterprise.name}. Nothing was changed.` };
+  if (isBotOperator(getWorker(to) ?? { kind: undefined, name: to }) || !isApprovalCapableMode(getWorker(to)?.humanMode)) return { refused: `${to} cannot sign off work, so they cannot be the owner. Nothing was changed.` };
+  const toMembership = membershipOf(enterprise.id, to);
+  if (toMembership?.status === "suspended") return { refused: `${to}'s access is suspended. Nothing was changed.` };
+  const fromMembership = membershipOf(enterprise.id, input.from);
+  if (!fromMembership) return { refused: `${input.from} has no account at ${enterprise.name}. Nothing was changed.` };
+  const toUserId = ensureUser(enterprise.id, to, "member");
+  setEnterpriseMembership({ enterpriseId: enterprise.id, userId: toUserId, role: "owner", status: "active" });
+  setEnterpriseMembership({ ...fromMembership, role: "member" });
+  const payload = { enterpriseId: enterprise.id, ownerWorker: to, ownerUserId: toUserId, at: input.at };
+  replaceCompanySignIn({ ...payload, signature: sign("company-sign-in", payload) });
+  endSessions(fromMembership.userId);
+  revokeOffTerminalLinksForPerson(enterprise.id, input.from, input.at);
+  logAuthorityChange({ enterpriseId: enterprise.id, what: `is now the owner, in place of ${input.from} (change of owner; reason: ${input.reason})`, person: to, by: input.from, byUserId: fromMembership.userId, at: input.at });
+  logAuthorityChange({ enterpriseId: enterprise.id, what: "is no longer the owner (change of owner)", person: input.from, by: input.from, byUserId: fromMembership.userId, at: input.at });
+  return { owner: getWorker(to)?.displayName ?? to };
+}
+
+/**
  * Changes a person's role. Only the owner may, and a business always keeps
  * an owner.
  *
@@ -632,7 +724,8 @@ export function setRole(input: { readonly enterpriseId: string; readonly person:
   const person = personAt(input.enterpriseId, input.person);
   const membership = person ? membershipOf(input.enterpriseId, person) : undefined;
   if (!person || !membership) return { refused: "Invite them first." };
-  if (membership.role === "owner" && input.role !== "owner" && ownerCount(input.enterpriseId) <= 1) return { refused: "A business needs an owner. Make someone else the owner first." };
+  // Owner fence: only a completed /owner-change makes or unmakes an owner.
+  if (input.role === "owner" || membership.role === "owner") return { refused: OWNER_CHANGE_REFUSAL };
   setEnterpriseMembership({ ...membership, role: input.role as Role });
   revokeOffTerminalLinksForPerson(input.enterpriseId, person, input.now ?? Date.now());
   logAuthorityChange({ enterpriseId: input.enterpriseId, what: `role is now ${input.role}`, person, by: input.actor?.workerName ?? "the terminal", ...(input.actor ? { byUserId: input.actor.userId } : {}), at: input.now ?? Date.now() });
@@ -805,9 +898,9 @@ export function ownerPasswordStatus(enterpriseId: string): OwnerPasswordStatus {
  *     password is set;
  *   - sign-in on, no password yet: the password is set for the recorded owner,
  *     on this computer, as claimOwnerAccount always allowed;
- *   - a password already set: only with the current one. A forgotten
- *     password is a new invite code from `npm run identity -- invite`, used
- *     with /owner-password --code.
+ *   - a password already set: only with the current one. A forgotten owner
+ *     password has no reset: the identity tool refuses an invite for an
+ *     owner who has a password (owner fence, THREAT_MODEL item 4).
  *
  * No email is asked for: the terminal never asks for one (setup brief).
  * The session the password change starts is ended at once.

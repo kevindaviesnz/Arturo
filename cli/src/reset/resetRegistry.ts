@@ -86,6 +86,7 @@ import { clearPracticeSettings } from "../work/practiceSetting";
 import { clearWorkSends } from "../work/workSendLog";
 import { clearWork } from "../work/workStore";
 import { clearKeepSignedRecords } from "./keepSignedRecords";
+import { clearOwnerChanges } from "../identity/ownerChange";
 
 export type ResetEntry = {
   readonly id: string;
@@ -123,6 +124,8 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("sign-in", "sign-in, passwords, invites, sign-off and go-ahead rights and the record of who changed them", ["company_sign_in", "sign_in_passwords", "sign_in_invites", "sign_off_grants", "go_ahead_rights", "authority_changes"], ["signInRepository", "goAheadRightRepository"], clearSignIn),
   db("identity", "accounts, sessions and the identity decision record", ["identity_users", "enterprise_user_memberships", "enterprise_worker_memberships", "identity_sessions", "identity_decision_audit"], [], clearIdentityRecords),
   db("keep-signed-records", "the keep-signed-records setting", ["keep_signed_records"], ["keepSignedRecordsRepository"], clearKeepSignedRecords),
+  // The record of each change of owner outside the data folder stays (THREAT_MODEL item 4); only the working copy goes.
+  db("owner-changes", "the working copy of any change of owner (its record outside the data folder stays)", ["owner_changes"], ["ownerChangeRepository"], clearOwnerChanges),
   // Businesses, people, AI workers and work.
   db("enterprises", "businesses", ["enterprises"], ["enterpriseRepository"], clearEnterprises),
   db("workers", "people and AI workers", ["workers"], ["workerRepository"], clearWorkers),

@@ -99,6 +99,7 @@ import {
 } from "../repl/askWorkflow";
 
 import { runKeepSignedRecordsCommand } from "../reset/keepSignedRecordsCommand";
+import { runOwnerChangeCommand } from "../identity/ownerChangeCommand";
 import { runOwnerPasswordCommand } from "./uiOwnerPasswordCommand";
 import { answerResetFlow, clearResetFlow, isResetFlowOpen, startResetFlow } from "./uiResetFlow";
 
@@ -10553,6 +10554,9 @@ if (command === "/workers") {
     return handleUiResetCommand();
   }
 
+  if (command === "/owner-change") {
+    return runOwnerChangeCommand(args);
+  }
   if (command === "/keep-signed-records") {
     return runKeepSignedRecordsCommand(args);
   }

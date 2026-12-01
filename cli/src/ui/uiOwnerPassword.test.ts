@@ -8,6 +8,7 @@ import {
   clearSignInGuesses,
   issueInvite,
   OWNER_CHANGE_ON_PAGE,
+  OWNER_RESET_REFUSAL,
   ownerPasswordStatus,
   redeemInvite,
   setOwnerPasswordAtTerminal,
@@ -111,9 +112,9 @@ describe("setOwnerPasswordAtTerminal", () => {
     expect(setPasswordWithInviteCode({ code: turned.code, password: PASSWORD })).toEqual({ name: "Amy Wise" });
     expect(setPasswordWithInviteCode({ code: turned.code, password: NEW_PASSWORD })).toEqual({ refused: expect.stringContaining("Nothing was changed.") });
     expect("token" in signIn({ name: "Amy Wise", password: PASSWORD, from: "terminal" })).toBe(true);
-    // An invite issued by the trusted host still works the same way.
-    const invite = issueInvite({ enterpriseId, person: "Amy Wise", actor: undefined });
-    expect("code" in invite).toBe(true);
+    // Owner fence (THREAT_MODEL item 4): once the owner has a password, the
+    // trusted host can no longer issue them a new code, which would reset it.
+    expect(issueInvite({ enterpriseId, person: "Amy Wise", actor: undefined })).toEqual({ refused: OWNER_RESET_REFUSAL });
   });
 
   it("no longer points anyone at the removed company page", () => {
