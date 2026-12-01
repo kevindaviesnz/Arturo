@@ -5,6 +5,7 @@ import {
 
 import {
   queueWorkflowExecutionForRun,
+  type WorkflowStartChoice,
 } from "../agents/queueWorkflowExecution";
 
 import {
@@ -37,7 +38,8 @@ export type StartWorkflowRunResult = {
  */
 export function startWorkflowRun(
   workflowRunId: string,
-  plan: WorkflowExecutionPlan
+  plan: WorkflowExecutionPlan,
+  choice: WorkflowStartChoice = {}
 ): StartWorkflowRunResult {
   const run =
     getWorkflowRun(
@@ -59,7 +61,10 @@ export function startWorkflowRun(
   const jobIds =
     queueWorkflowExecutionForRun(
       workflowRunId,
-      plan
+      plan,
+      [],
+      undefined,
+      choice
     );
 
   const firstTask =

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addEnterprisePerson as addPersonFromPage, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
+import { addEnterprisePerson as addPersonFromPage, giveFirstGoAhead, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
 import { setUpBusiness } from "../clients/clientCommands";
 import { clearClients } from "../clients/clientStore";
 import { queueWorkflowExecution } from "../agents/queueWorkflowExecution";
@@ -127,6 +127,8 @@ describe("named start paths use the same staff and lock gates before any write",
   const scheduleArgs = () => [
     "add", "Draft the office notes.", "--every", "daily", "--at", "06:00",
     "--timezone", "Pacific/Auckland", "--function", "Loose", "--enterprise", enterpriseId,
+    // The person's pick of work type (start-check work list A).
+    "--type", "general",
   ] as const;
 
   const plan = () => ({
@@ -147,9 +149,12 @@ describe("named start paths use the same staff and lock gates before any write",
     registerAiWorker("Loose AI worker", "creator");
     saveStaffingAssignment({ businessFunctionId: functionId, workerName: "Loose AI worker", role: "ai", rationale: "For this test." });
     expect(refuseStaffNotReady(enterpriseId)).toBeUndefined();
+    // A schedule is refused until the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ enterpriseId, functionId, as: "Amy Wise" });
+    const before = listJobs().length;
     const schedule = addEventScheduleFromArgs(scheduleArgs());
     expect(schedule.taskId).toBeTruthy();
-    expect(listJobs()).toHaveLength(1);
+    expect(listJobs()).toHaveLength(before + 1);
   });
 
   it("queueWorkflowExecution refuses before any write when staff are not in place", () => {
@@ -165,7 +170,7 @@ describe("named start paths use the same staff and lock gates before any write",
   it("queueWorkflowExecution queues the first step once staff are in place", () => {
     registerAiWorker("Loose AI worker", "creator");
     saveStaffingAssignment({ businessFunctionId: functionId, workerName: "Loose AI worker", role: "ai", rationale: "For this test." });
-    const result = queueWorkflowExecution(plan(), [], enterpriseId);
+    const result = queueWorkflowExecution(plan(), [], enterpriseId, { typeReference: "general" });
     expect(result.jobIds).toHaveLength(1);
     expect(listJobs()).toHaveLength(1);
   });

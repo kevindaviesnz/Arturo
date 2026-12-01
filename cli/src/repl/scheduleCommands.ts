@@ -1,4 +1,5 @@
 import { refuseStartIfNotReady } from "../business/staffCheck";
+import { checkTaskStart } from "../task/taskStartCheck";
 import {
   getBusinessFunctionDefinition,
 } from "../business/businessFunctionDefinitionStore";
@@ -49,7 +50,7 @@ import {
 } from "./taskRoutingCommands";
 
 const TASK_SCHEDULE_USAGE =
-  'Use /schedule add "<one-clear-outcome>" [--job "<job>"] [--enterprise "<enterprise>"] [--every <daily|weekday>] --at "HH:MM" --timezone "<IANA-timezone>" [--search-query "<query>"]';
+  'Use /schedule add "<one-clear-outcome>" --type <work type> [--job "<job>"] [--enterprise "<enterprise>"] [--every <daily|weekday>] --at "HH:MM" --timezone "<IANA-timezone>" [--search-query "<query>"]';
 
 type TaskScheduleOptions = {
   readonly request: string;
@@ -59,6 +60,7 @@ type TaskScheduleOptions = {
   readonly at?: string;
   readonly timezone?: string;
   readonly webSearchQuery?: string;
+  readonly typeReference?: string;
 };
 
 function getFlagValue(
@@ -105,6 +107,7 @@ function parseTaskScheduleOptions(
     at?: string;
     timezone?: string;
     webSearchQuery?: string;
+    typeReference?: string;
   } = {};
   const requestParts: string[] = [];
   const supportedFlags = [
@@ -116,6 +119,7 @@ function parseTaskScheduleOptions(
     "--at",
     "--timezone",
     "--search-query",
+    "--type",
   ] as const;
 
   for (
@@ -168,6 +172,8 @@ function parseTaskScheduleOptions(
         values.at = value;
       } else if (flag === "--timezone") {
         values.timezone = value;
+      } else if (flag === "--type") {
+        values.typeReference = value;
       } else {
         values.webSearchQuery = value;
       }
@@ -307,6 +313,30 @@ export function addEventScheduleFromArgs(
     throw new Error(startBlocked);
   }
 
+  // The one start check (task/taskStartCheck.ts), before anything is
+  // written: a person schedules work for an AI worker, so they pick its work
+  // type, and its words are checked. A schedule runs with nobody at the
+  // keyboard, so it is refused until the business's first go-ahead has been
+  // given on a Task, rather than its first run waiting for one.
+  const scheduleStart =
+    checkTaskStart({
+      path: "schedule",
+      origin: "person",
+      destination: "ai",
+      ...(jobResolution.job.enterpriseId ? { enterpriseId: jobResolution.job.enterpriseId } : {}),
+      functionId: jobResolution.job.id,
+      request: options.request,
+      ...(options.typeReference !== undefined ? { typeReference: options.typeReference } : {}),
+    });
+  if (!scheduleStart.ok) {
+    throw new Error(scheduleStart.message);
+  }
+  if (scheduleStart.holdForGoAhead) {
+    throw new Error(
+      "No go-ahead has been given on a Task at this business yet, and a schedule runs with nobody at the keyboard. Start one Task with /task create, give it a go-ahead with /approve, then schedule this. Nothing was scheduled."
+    );
+  }
+
   const scheduledTask =
     enqueueScheduledJob(
       options.request,
@@ -322,6 +352,7 @@ export function addEventScheduleFromArgs(
           jobResolution.job.enterpriseId,
         webSearchQuery:
           options.webSearchQuery,
+        ...(scheduleStart.workType ? { workType: scheduleStart.workType } : {}),
       }
     );
   const schedule =

@@ -24,8 +24,13 @@ import {
 } from "../runtime/workflowRunStore";
 
 import {
-  enqueueJob,
-} from "../runtime/jobQueue";
+  checkTaskStart,
+  type StartDestination,
+} from "../task/taskStartCheck";
+
+import {
+  startGatedJob,
+} from "../task/startGatedJob";
 
 import {
   parseWorkerCapabilities,
@@ -147,18 +152,36 @@ export function handleRunCapCommand(
 ): void {
   const [
     wfName,
-    ...taskParts
+    ...allTaskParts
   ] = args;
+
+  // --type <work type>: the person's pick, which the one start check needs
+  // when an AI worker takes the first step (task/taskStartCheck.ts).
+  const typeIndex =
+    allTaskParts.indexOf("--type");
+  const typeReference =
+    typeIndex === -1
+      ? undefined
+      : allTaskParts[typeIndex + 1];
+  const taskParts =
+    typeIndex === -1
+      ? allTaskParts
+      : allTaskParts.filter(
+          (_part, index) =>
+            index !== typeIndex &&
+            index !== typeIndex + 1
+        );
 
   const task =
     taskParts.join(" ");
 
   if (
     !wfName ||
-    !task
+    !task ||
+    (typeIndex !== -1 && !typeReference)
   ) {
     console.log(
-      'Usage: /run-cap <workflow> "<task>"'
+      'Usage: /run-cap <workflow> "<task>" --type <work type>'
     );
 
     return;
@@ -205,15 +228,6 @@ export function handleRunCapCommand(
     return;
   }
 
-  const run =
-    createWorkflowRun(
-      workflow.name
-    );
-
-  console.log(
-    `workflow run created: ${run.id}`
-  );
-
   const capability =
     parseWorkerCapability(
       firstCapabilityRaw
@@ -232,14 +246,44 @@ export function handleRunCapCommand(
     return;
   }
 
+  // The one start check, before the run is written (task/taskStartCheck.ts).
+  const destination: StartDestination =
+    worker.kind === "human"
+      ? "person"
+      : worker.kind === "workflow"
+        ? "workflow"
+        : "ai";
+  const start = {
+    path: "workflow" as const,
+    origin: "person" as const,
+    destination,
+    request: task,
+    ...(typeReference !== undefined ? { typeReference } : {}),
+  };
+  const checked =
+    checkTaskStart(start);
+  if (!checked.ok) {
+    console.log(checked.message);
+    return;
+  }
+
+  const run =
+    createWorkflowRun(
+      workflow.name
+    );
+
+  console.log(
+    `workflow run created: ${run.id}`
+  );
+
   const stepTask =
     `[${workflow.name} step 1/${workflow.steps.length}: ${capability}] ${task}`;
 
-  const job =
-    enqueueJob(
-      stepTask,
-      worker.name,
-      {
+  const outcome =
+    startGatedJob({
+      task: stepTask,
+      worker: worker.name,
+      routing: {
         requiredCapabilities: [
           capability,
         ],
@@ -261,8 +305,14 @@ export function handleRunCapCommand(
           parseWorkerCapabilities([
             ...workflow.steps,
           ]),
-      }
-    );
+      },
+      start,
+    });
+  if (!outcome.started) {
+    console.log(outcome.message);
+    return;
+  }
+  const job = outcome.job;
 
   appendRunStep(
     run.id,
@@ -272,12 +322,14 @@ export function handleRunCapCommand(
       task: stepTask,
       jobId: job.id,
       worker: worker.name,
-      status: "queued",
+      status: outcome.heldForGoAhead ? "awaiting_approval" : "queued",
     }
   );
 
   console.log(
-    `step queued: ${capability} -> ${worker.displayName ?? worker.name}`
+    outcome.heldForGoAhead
+      ? `step waiting for a go-ahead: ${capability} -> ${worker.displayName ?? worker.name}. This is the first Task at this business. To give it: /approve ${job.id} --as "<your name>"`
+      : `step queued: ${capability} -> ${worker.displayName ?? worker.name}`
   );
 
   broadcastEvent(

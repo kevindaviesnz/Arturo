@@ -33,10 +33,18 @@ import {
 
 import {
   getJob,
-  enqueueJob,
   type Job,
   type JobCapability,
 } from "../runtime/jobQueue";
+
+import {
+  checkTaskStart,
+  type StartDestination,
+} from "../task/taskStartCheck";
+
+import {
+  startGatedJobOrThrow,
+} from "../task/startGatedJob";
 
 import {
   getWorker,
@@ -118,6 +126,8 @@ export function requestDelegatedWork(input: {
   readonly toBusinessFunction: string;
   readonly work: string;
   readonly enterprise?: string;
+  /** --type: the person's pick of work type, for the one start check. */
+  readonly type?: string;
 }): DelegationRequest {
   const enterprise =
     input.enterprise
@@ -183,6 +193,27 @@ export function requestDelegatedWork(input: {
   }
 
   const route = resolveDelegationRoute(to.id, to.runtimeId);
+
+  // The one start check (task/taskStartCheck.ts), before anything is
+  // written: a person delegating work to an AI worker picks its work type,
+  // the receiving Function's marks are its lock, and it waits for the
+  // business's first go-ahead. The Task now records the receiving Function
+  // and its business, so Function-scoped rules apply to it as well.
+  const receiver = route.workerName ? getWorker(route.workerName) : undefined;
+  const delegationStart = {
+    path: "delegation" as const,
+    origin: "person" as const,
+    destination: (receiver?.kind === "human" ? "person" : receiver?.kind === "workflow" ? "workflow" : "ai") as StartDestination,
+    ...(to.enterpriseId ? { enterpriseId: to.enterpriseId } : {}),
+    functionId: to.id,
+    request: input.work,
+    ...(input.type !== undefined ? { typeReference: input.type } : {}),
+  };
+  const checked = checkTaskStart(delegationStart);
+  if (!checked.ok) {
+    throw new Error(checked.message);
+  }
+
   const created = createDelegationRequest({
     id: crypto.randomUUID(),
     fromBusinessFunction: from.label,
@@ -190,10 +221,17 @@ export function requestDelegatedWork(input: {
     work: input.work,
   });
 
-  const job = enqueueJob(input.work, route.workerName, {
-    requiredCapabilities: route.capabilities,
-    selectedWorker: route.workerName,
-    routingReason: `Delegation ${created.id}: ${route.reason}`,
+  const { job } = startGatedJobOrThrow({
+    task: input.work,
+    worker: route.workerName,
+    start: delegationStart,
+    routing: {
+      requiredCapabilities: route.capabilities,
+      selectedWorker: route.workerName,
+      routingReason: `Delegation ${created.id}: ${route.reason}`,
+      ...(to.enterpriseId ? { enterpriseId: to.enterpriseId } : {}),
+      businessFunctionId: to.id,
+    },
   });
   attachBusinessFunctionJob(to.runtimeId, job.id);
 

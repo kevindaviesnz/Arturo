@@ -76,7 +76,9 @@ describe("startWorkflowRun", () => {
                 "Business Strategy: Define the business model.",
             },
           ],
-        }
+        },
+        // The person's pick of work type (start-check work list A).
+        { typeReference: "general" }
       );
 
     expect(

@@ -18,6 +18,14 @@ export function insertCompanySignIn(record: CompanySignIn): boolean {
   return runtimeDb.prepare("INSERT OR IGNORE INTO company_sign_in (enterprise_id, record_json) VALUES (?, ?)").run(record.enterpriseId, JSON.stringify(record)).changes === 1;
 }
 
+/**
+ * SIDE EFFECT: Replaces a business's sign-in record. Only a completed change
+ * of owner calls this (identity/ownerChange.ts through applyOwnerChange).
+ */
+export function replaceCompanySignIn(record: CompanySignIn): void {
+  runtimeDb.prepare("INSERT OR REPLACE INTO company_sign_in (enterprise_id, record_json) VALUES (?, ?)").run(record.enterpriseId, JSON.stringify(record));
+}
+
 /** SIDE EFFECT: Reads the runtime SQLite database. */
 export function loadSignInPassword(userId: string): SignInPassword | undefined {
   return one<SignInPassword>("SELECT record_json AS recordJson FROM sign_in_passwords WHERE user_id = ?", userId);

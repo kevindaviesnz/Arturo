@@ -1,8 +1,15 @@
 import { refuseStartIfNotReady } from "../business/staffCheck";
 import {
-  enqueueJob,
+  getJob,
   requestJobApproval,
 } from "../runtime/jobQueue";
+import {
+  checkTaskStart,
+  type TaskStartInput,
+} from "../task/taskStartCheck";
+import {
+  startGatedJobOrThrow,
+} from "../task/startGatedJob";
 
 import {
   appendRunStep,
@@ -45,6 +52,47 @@ export function createInitialReviewLoopMetadataForStep(
   );
 }
 
+/** What a person gave when starting a workflow run: their pick of work type. */
+export type WorkflowStartChoice = {
+  readonly typeReference?: string;
+};
+
+/**
+ * The one start check for a workflow run (task/taskStartCheck.ts). A run
+ * whose steps include any AI worker is work for an AI, so the person who
+ * starts it picks its work type, its objective is checked for locks, and it
+ * waits for the business's first go-ahead. PURE apart from the check's reads.
+ */
+export function workflowStartInput(
+  plan: Pick<WorkflowExecutionPlan, "objective"> & { readonly steps: readonly { readonly archetype: string; readonly instruction: string }[] },
+  enterpriseId: string | undefined,
+  choice: WorkflowStartChoice = {}
+): TaskStartInput {
+  const firstStep = plan.steps[0];
+  const anyAi = plan.steps.some((step) => step.archetype !== "operator");
+  return {
+    path: "workflow",
+    origin: "person",
+    destination: anyAi ? "ai" : "person",
+    ...(enterpriseId ? { enterpriseId } : {}),
+    request: plan.objective || firstStep?.instruction,
+    ...(choice.typeReference !== undefined ? { typeReference: choice.typeReference } : {}),
+  };
+}
+
+/**
+ * Refuses a workflow run before anything is written, or undefined.
+ * SIDE EFFECT: Reads what the start check reads.
+ */
+export function refuseWorkflowStart(
+  plan: Parameters<typeof workflowStartInput>[0],
+  enterpriseId: string | undefined,
+  choice: WorkflowStartChoice = {}
+): string | undefined {
+  const decision = checkTaskStart(workflowStartInput(plan, enterpriseId, choice));
+  return decision.ok ? undefined : decision.message;
+}
+
 /**
  * Queues the first job for an existing workflow run.
  *
@@ -61,7 +109,8 @@ export function queueWorkflowExecutionForRun(
   workflowRunId: string,
   plan: WorkflowExecutionPlan,
   inputArtefactRefs: readonly string[] = [],
-  enterpriseId?: string
+  enterpriseId?: string,
+  choice: WorkflowStartChoice = {}
 ): readonly string[] {
   const firstStep =
     plan.steps[0];
@@ -83,11 +132,13 @@ export function queueWorkflowExecutionForRun(
     throw new Error(startBlocked);
   }
 
-  const job =
-    enqueueJob(
-      firstStep.instruction,
-      firstStep.workerName,
-      {
+  // The one start check (task/taskStartCheck.ts), through the one gate.
+  const { job: queued, heldForGoAhead } =
+    startGatedJobOrThrow({
+      task: firstStep.instruction,
+      worker: firstStep.workerName,
+      start: workflowStartInput(plan, enterpriseId, choice),
+      routing: {
         requiredCapabilities:
           isOperatorStep
             ? [
@@ -141,14 +192,15 @@ export function queueWorkflowExecutionForRun(
                 ...inputArtefactRefs,
               ]
             : undefined,
-      }
-    );
+      },
+    });
 
-  if (isOperatorStep) {
+  if (isOperatorStep && !heldForGoAhead) {
     requestJobApproval(
-      job.id
+      queued.id
     );
   }
+  const job = getJob(queued.id) ?? queued;
 
   appendRunStep(
     workflowRunId,
@@ -169,7 +221,7 @@ export function queueWorkflowExecutionForRun(
         firstStep.workerName,
 
       status:
-        isOperatorStep
+        isOperatorStep || heldForGoAhead
           ? "awaiting_approval"
           : "queued",
     }
@@ -195,7 +247,8 @@ export function queueWorkflowExecutionForRun(
 export function queueWorkflowExecution(
   plan: WorkflowExecutionPlan,
   inputArtefactRefs: readonly string[] = [],
-  enterpriseId?: string
+  enterpriseId?: string,
+  choice: WorkflowStartChoice = {}
 ): {
   readonly workflowRunId: string;
   readonly jobIds: readonly string[];
@@ -203,7 +256,12 @@ export function queueWorkflowExecution(
   const startBlocked =
     refuseStartIfNotReady({
       enterpriseId,
-    });
+    }) ??
+    refuseWorkflowStart(
+      plan,
+      enterpriseId,
+      choice
+    );
   if (startBlocked) {
     throw new Error(startBlocked);
   }
@@ -223,7 +281,8 @@ export function queueWorkflowExecution(
         run.id,
         plan,
         inputArtefactRefs,
-        enterpriseId
+        enterpriseId,
+        choice
       ),
   };
 }

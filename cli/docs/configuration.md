@@ -86,6 +86,11 @@ is `ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev`, which is for deliberate local
 development on a trusted single-user host. Arturo does not yet provide a
 production OS/container sandbox for those capabilities.
 
+`trusted-host-dev` is refused, and counts as `required`, when `NODE_ENV=production`
+or when off-terminal sign-off is on for any business: then Arturo is not a trusted
+developer's own computer. Whenever it is set, `npm run ui` and the REPL print a
+warning line at startup saying whether it is in force.
+
 ## Running without a person present (headless)
 
 In a CI pipeline, a pipe, or with `ARTURO_NON_INTERACTIVE=true`, Arturo treats

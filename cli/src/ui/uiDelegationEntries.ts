@@ -57,6 +57,13 @@ export function handleUiDelegationRequestCommand(
       "--enterprise"
     )?.trim();
 
+  // --type <work type>: the person's pick, for the one start check.
+  const type =
+    getDelegationFlagValue(
+      args,
+      "--type"
+    )?.trim();
+
   if (!work || !from || !to) {
     return {
       actor:
@@ -64,7 +71,7 @@ export function handleUiDelegationRequestCommand(
       label:
         "Usage",
       body:
-        'Use /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" [--enterprise "<enterprise-name-or-id>"]',
+        'Use /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" --type <work type> [--enterprise "<enterprise-name-or-id>"]',
     };
   }
 
@@ -74,6 +81,7 @@ export function handleUiDelegationRequestCommand(
       toBusinessFunction: to,
       work,
       enterprise,
+      ...(type !== undefined ? { type } : {}),
     });
     return {
       actor: "Arturo",
@@ -147,6 +155,6 @@ export function handleUiDelegationCommand(
     label:
       "Usage",
     body:
-      'Use /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" [--enterprise "<enterprise-name-or-id>"], /delegation list, or /delegation inspect <delegation-id>',
+      'Use /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" --type <work type> [--enterprise "<enterprise-name-or-id>"], /delegation list, or /delegation inspect <delegation-id>',
   };
 }

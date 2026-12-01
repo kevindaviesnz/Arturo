@@ -36,7 +36,7 @@ import {
 
 import { vi } from "vitest";
 import { addWorker, clearWorkers, createHumanWorker } from "../control/workers";
-import { ensureTestSigner } from "../testing/cliTestSetup";
+import { ensureTestSigner, giveFirstGoAhead } from "../testing/cliTestSetup";
 import { saveStaffingAssignment } from "../staffing/staffingStore";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { clearWebSearchSwitches, turnWebSearchOn } from "../runtime/webSearchSwitch";
@@ -117,6 +117,9 @@ describe(
             "Science Tracker",
             "--search-query",
             "latest public science news",
+            // The person's pick of work type (start-check work list A).
+            "--type",
+            "general",
           ]);
         // Search words are refused, before anything is written, until the business turns web search on (W3).
         vi.stubEnv("ARTURO_WEB_SEARCH_PROVIDER", "brave");
@@ -129,6 +132,8 @@ describe(
         addWorker(createHumanWorker("Amy Wise", "guardian"));
         runtimeDb.prepare("INSERT INTO enterprise_worker_memberships VALUES(?,?,NULL)").run("Amy Wise", enterprise.id);
         turnWebSearchOn({ enterpriseId: enterprise.id, reason: "Weekly science news.", actor: { userId: "user-amy", workerName: "Amy Wise", displayName: "Amy Wise", roles: new Map([[enterprise.id, "owner"]]) } });
+        // A schedule is refused until the business's first go-ahead (start-check work list A).
+        const goAheadTaskId = giveFirstGoAhead({ enterpriseId: enterprise.id, functionId: job.id, as: ensureTestSigner({ enterpriseId: enterprise.id }).name });
         const added = addSchedule();
         expect(
           added.label
@@ -167,7 +172,7 @@ describe(
             "Retrieve and summarise current public science news.",
         });
         expect(
-          listJobs()
+          listJobs().filter((one) => one.id !== goAheadTaskId)
         ).toMatchObject([
           {
             id:

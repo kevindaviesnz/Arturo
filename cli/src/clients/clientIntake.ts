@@ -16,7 +16,9 @@
 import { randomUUID } from "node:crypto";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { getWorker } from "../control/workers";
-import { completeJob, enqueueJob, startJob } from "../runtime/jobQueue";
+import { completeJob, startJob } from "../runtime/jobQueue";
+import { checkTaskStart, type TaskStartInput } from "../task/taskStartCheck";
+import { startGatedJobOrThrow } from "../task/startGatedJob";
 import { createHumanTask, listHumanTasks, type HumanTask } from "../runtime/humanTaskStore";
 import { completeHumanTaskAs } from "../runtime/humanTaskCompletion";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
@@ -335,6 +337,21 @@ function save(
   if (!draft.name) return reply(`${items[0].question}`, { status: "taking" });
   const flag = (name: string, value: string | undefined) => (value ? [name, value] : []);
   const extras = items.filter((item) => !["name", "phone", "email", "address"].includes(item.key) && draft[item.key]);
+  // The one start check (task/taskStartCheck.ts), before the client is
+  // added: the assistant's work is recorded as a finished Task, so only the
+  // Clients Function's locks apply. A person at the desk records no Task.
+  const intakeStart: TaskStartInput = {
+    path: "client-intake",
+    origin: "arturo",
+    destination: "record",
+    enterpriseId: conversation.enterpriseId,
+    functionId: desk.functionId,
+    request: `Take down a new client: ${draft.name}`,
+  };
+  if (getWorker(desk.workerName)?.kind !== "human") {
+    const checked = checkTaskStart(intakeStart);
+    if (!checked.ok) return reply(checked.message, { status: "taking" });
+  }
   const outcome = addClient([
     draft.name,
     "--enterprise", conversation.enterpriseId,
@@ -364,7 +381,7 @@ function save(
 
   // The work is recorded as one finished Task, routed to the assistant that
   // did it, created and finished in one step so no runner can pick it up.
-  const job = enqueueJob(`Take down a new client: ${draft.name}`, desk.workerName, {
+  const { job } = startGatedJobOrThrow({ task: `Take down a new client: ${draft.name}`, worker: desk.workerName, start: intakeStart, routing: {
     owningJobId: desk.functionId,
     businessFunctionId: desk.functionId,
     enterpriseId: conversation.enterpriseId,
@@ -373,7 +390,7 @@ function save(
     routingReason: `${desk.workerName} takes down new clients for ${business}; it is the assistant staffed on Clients.`,
     requestedBy: conversation.person,
     clientId: outcome.clientId,
-  });
+  } });
   startJob(job.id);
   const record = readBack(items, draft, list).split("\n").filter((line) => line && !line.startsWith("Here's") && !line.startsWith("Shall I") && !line.startsWith("Arturo does not")).join("\n");
   completeJob(job.id, `Entered by ${desk.workerName} from what ${conversation.person} said, after ${conversation.person} confirmed the read-back.\n\n${record}`);

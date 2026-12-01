@@ -66,7 +66,7 @@ describe("startWorkflowCommands", () => {
     handleStartWorkflowCommand([]);
 
     expect(log).toHaveBeenCalledWith(
-      "Usage: /start <run-id>"
+      "Usage: /start <run-id> --type <work type>"
     );
   });
 
@@ -114,6 +114,9 @@ describe("startWorkflowCommands", () => {
 
     handleStartWorkflowCommand([
       run.id,
+      // The person's pick of work type (start-check work list A).
+      "--type",
+      "general",
     ]);
 
     expect(log).toHaveBeenCalledWith(

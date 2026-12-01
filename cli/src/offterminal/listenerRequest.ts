@@ -9,7 +9,8 @@
 
 import net from "node:net";
 
-import { parsePublicBaseUrl } from "./publicBaseUrl";
+import { mayIssueOffTerminalLink } from "./publicBaseUrl";
+import { decryptingProxyHeader } from "./signOffRoute";
 
 /** Global cap on requests to the sign-off listener in any rolling minute. */
 export const OFF_TERMINAL_MAX_REQUESTS_PER_MINUTE = 60;
@@ -33,6 +34,7 @@ export type ListenerDecision =
   | { readonly kind: "reject-socket" }
   | { readonly kind: "reject-host" }
   | { readonly kind: "reject-origin" }
+  | { readonly kind: "reject-decrypting-proxy"; readonly header: string }
   | { readonly kind: "rate-limited"; readonly retryAfterSec: number }
   | { readonly kind: "not-found" }
   | { readonly kind: "route"; readonly route: AllowedRoute };
@@ -45,6 +47,11 @@ export type ListenerRequestInput = {
     readonly host?: string;
     readonly origin?: string;
   };
+  /**
+   * Every header name on the request. A header only a decrypting proxy adds
+   * means TLS didn't end on this computer, and the request is refused (C9).
+   */
+  readonly headerNames?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly rateLimiter?: ListenerRateLimiter;
   readonly now?: number;
@@ -127,7 +134,10 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 function publicOrigin(env: NodeJS.ProcessEnv | undefined): string | undefined {
-  const parsed = parsePublicBaseUrl(env?.PUBLIC_BASE_URL);
+  // The same check links are sent under: a refused route or hostname
+  // serves nothing (C9).
+  if (!env) return undefined;
+  const parsed = mayIssueOffTerminalLink(env);
   return parsed.ok ? parsed.baseUrl : undefined;
 }
 
@@ -215,6 +225,11 @@ export function decideSignOffListenerRequest(input: ListenerRequestInput): Liste
     return { kind: "not-found" };
   }
 
+  const decrypted = decryptingProxyHeader(input.headerNames);
+  if (decrypted) {
+    return { kind: "reject-decrypting-proxy", header: decrypted };
+  }
+
   if (!hostMatches(headerValue(input.headers.host), origin)) {
     return { kind: "reject-host" };
   }
@@ -244,6 +259,7 @@ export function responseForDecision(decision: ListenerDecision): ListenerHttpRes
     case "reject-socket":
     case "reject-host":
     case "reject-origin":
+    case "reject-decrypting-proxy":
       return {
         status: 403,
         headers: { "Content-Type": "text/plain; charset=utf-8" },

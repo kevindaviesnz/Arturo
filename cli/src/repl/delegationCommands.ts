@@ -95,9 +95,16 @@ export function handleDelegationRequestCommand(
       "--enterprise"
     )?.trim();
 
+  // --type <work type>: the person's pick, for the one start check.
+  const type =
+    getDelegationFlagValue(
+      args,
+      "--type"
+    )?.trim();
+
   if (!work || !from || !to) {
     console.log(
-      'Usage: /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" [--enterprise "<enterprise-name-or-id>"]'
+      'Usage: /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" --type <work type> [--enterprise "<enterprise-name-or-id>"]'
     );
 
     return;
@@ -109,6 +116,7 @@ export function handleDelegationRequestCommand(
       toBusinessFunction: to,
       work,
       enterprise,
+      ...(type !== undefined ? { type } : {}),
     })));
   } catch (error: unknown) {
     console.log(error instanceof Error ? error.message : String(error));
@@ -167,7 +175,7 @@ export function handleDelegationCommand(
   console.log(
     [
       "Usage:",
-      '  /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" [--enterprise "<enterprise-name-or-id>"]',
+      '  /delegation request "<bounded-work>" --from "<business-function>" --to "<business-function>" --type <work type> [--enterprise "<enterprise-name-or-id>"]',
       "  /delegation list",
       "  /delegation inspect <delegation-id>",
     ].join("\n")

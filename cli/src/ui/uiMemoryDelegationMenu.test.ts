@@ -39,6 +39,10 @@ import {
   listAllOperationalMemory,
 } from "../memory/operationalMemoryStore";
 
+/** The number the guided work-type pick shows for "General work". */
+const generalWorkNumber = (body: string | undefined): string =>
+  body!.split("\n").find((line) => line.includes("General work"))!.trim().split(".")[0]!;
+
 /**
  * Writing a note used to need --scope with an exact Enterprise or Function
  * reference, and handing work over needed --from and --to. Both now ask, and
@@ -206,7 +210,10 @@ describe("guided /delegation menu", () => {
     expect(workAsk?.[0].body).toContain("Legal Research");
     expect(workAsk?.[0].body).toContain("Client Intake");
 
-    const done = await handleCommandMenuReply("Check whether the supplied contract has a termination clause.");
+    // Last, the person picks the work type (start-check work list A).
+    const typeAsk = await handleCommandMenuReply("Check whether the supplied contract has a termination clause.");
+    expect(typeAsk?.[0].label).toBe("What kind of work is this?");
+    const done = await handleCommandMenuReply(generalWorkNumber(typeAsk?.[0].body));
     expect(isCommandMenuActive()).toBe(false);
     expect(done?.[0].label).toBe("Delegation requested");
   });

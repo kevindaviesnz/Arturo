@@ -22,6 +22,7 @@ import { listPeople } from "../identity/companySignIn";
 import { refuseFunctionMark } from "../business/functionMark";
 import { getPracticeSetting, isTypedWorkRequired } from "./practiceSetting";
 import { isLockedMatterType, matterTypeLabel, type WorkRecord } from "./workRecord";
+import { wordCheckLock } from "./workTypePick";
 import { effectiveNoAi, listWorkFor, resolveWorkChain } from "./workStore";
 
 export type LockCheckPoint = "create" | "start" | "send" | "finish" | "signoff";
@@ -51,10 +52,25 @@ export function refuseWorkUnderLocks(input: {
    * running result, and nothing ticked under the old type is re-sent).
    */
   readonly taskCreatedAt?: number;
+  /**
+   * The words of the request: a person's own, or the Task's text. Read by
+   * the word check when the work has no Function and no piece of work, so
+   * work started outside /task (kernel dispatch, a workflow, a legacy
+   * Task) is still checked by what it asks for (start-check work list A3).
+   */
+  readonly request?: string;
 }): string | undefined {
   const markedWithoutWork = !input.workId ? refuseFunctionMark(input.functionId) : undefined;
   if (markedWithoutWork) return markedWithoutWork;
-  if (!input.workId) return undefined;
+  if (!input.workId) {
+    // With a Function, its marks above are the lock. With neither a Function
+    // nor a piece of work, the request is checked by its words; with no words
+    // either, nothing is known about the work, so it fails closed. This used
+    // to return early, so a request for a will sent by kernel dispatch or a
+    // delegation reached an AI worker unchecked.
+    if (input.functionId) return undefined;
+    return refuseRequestByWords(input.request);
+  }
   const resolved = resolveWorkChain(input.workId);
   if ("failClosed" in resolved) return resolved.failClosed;
   const work = resolved.chain[0];
@@ -94,6 +110,31 @@ export function refuseWorkUnderLocks(input: {
   const noAi = effectiveNoAi(work.id);
   if (noAi.noAi) return noAi.because;
   return undefined;
+}
+
+/**
+ * The words a Task's lock check reads when it has no Function and no piece
+ * of work: the person's own words for a workflow (its base task), otherwise
+ * the Task's text. PURE.
+ */
+export function lockRequestOf(job: { readonly task: string; readonly workflowBaseTask?: string }): string {
+  return job.workflowBaseTask ?? job.task;
+}
+
+/** Said when work has no Function, no piece of work and no words to check. */
+export const UNKNOWN_WORK_REFUSAL =
+  "Arturo can't tell what this work is: it has no business function, no piece of work and no request to check, so it doesn't go to an AI worker.";
+
+/**
+ * Why a request with no Function and no piece of work may not go to an AI
+ * worker, read from its words by the same word check the guided /task pick
+ * uses, or undefined. No words at all fails closed. PURE.
+ */
+export function refuseRequestByWords(request: string | undefined): string | undefined {
+  if (request === undefined || request.trim() === "") return UNKNOWN_WORK_REFUSAL;
+  const lock = wordCheckLock(request);
+  if (!lock) return undefined;
+  return `This request mentions "${lock.word}", and ${matterTypeLabel(lock.type).toLowerCase()} work is locked: a person does it, so it doesn't go to an AI worker.`;
 }
 
 /** Whether a business is treated as a law practice (an unverified setting counts). SIDE EFFECT: Reads the practice setting. */

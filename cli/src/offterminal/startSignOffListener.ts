@@ -19,6 +19,7 @@ import {
 } from "./listenerRequest";
 import { handlePairRoute } from "./pairPages";
 import { handleSignOffRoute } from "./signOffPages";
+import { resolveSignOffRoute, type SignOffRoute } from "./signOffRoute";
 
 export const SIGN_OFF_LISTENER_HOST = "127.0.0.1" as const;
 
@@ -26,6 +27,10 @@ export type SignOffListener = {
   readonly host: typeof SIGN_OFF_LISTENER_HOST;
   readonly port: number;
   readonly server: http.Server;
+  /** own-tunnel by default; hosted-relay only when opted in, end to end (C9). */
+  readonly route: SignOffRoute;
+  /** Shown at startup: the hosted relay's certificate risk. */
+  readonly routeWarnings: readonly string[];
   close(): Promise<void>;
 };
 
@@ -88,6 +93,12 @@ export async function startSignOffListener(options: {
 } = {}): Promise<SignOffListener> {
   const env = options.env ?? process.env;
   requireNetworkedApprovalSigningSecret(env);
+  // A hosted relay that isn't end to end, or an unknown route, never starts
+  // (related decisions work list C9).
+  const route = resolveSignOffRoute(env);
+  if (!route.ok) {
+    throw new Error(route.refused);
+  }
   const rateLimiter = options.rateLimiter ?? new ListenerRateLimiter();
 
   const server = http.createServer((request, response) => {
@@ -100,6 +111,7 @@ export async function startSignOffListener(options: {
           host: readHeader(request.headers.host),
           origin: readHeader(request.headers.origin),
         },
+        headerNames: Object.keys(request.headers),
         env,
         rateLimiter,
       });
@@ -175,6 +187,8 @@ export async function startSignOffListener(options: {
     host: SIGN_OFF_LISTENER_HOST,
     port: address.port,
     server,
+    route: route.route,
+    routeWarnings: route.warnings,
     close: () => closeServer(server),
   };
 }

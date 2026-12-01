@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import type { BotRunMode } from "./botArgs";
+import { AUTO_APPROVE_REFUSAL, refuseAutoOutsideIsolatedData, type BotRunMode } from "./botArgs";
 import type { ReadlineBotTerminal } from "./botTerminal";
 import type { WorkStreamEntry } from "../ui/uiState";
 
@@ -113,15 +113,11 @@ function approvalWarning(): string {
     // "may", not "will": a script whose approve lines name a person — which is
     // how the scenario plans are written — signs nothing itself, and the closing
     // note says which of the two actually happened.
-    `${BOT_OPERATOR_NAME} may give go-aheads in this run.`,
-    "It never signs a finished result off: bot mode records no sign-off of any kind.",
-    "",
-    "Normally a person has to approve that work. Here a script does it",
-    "instead, so nobody has actually checked it. The record says so: this",
-    "name — not a person's — is the one saved with the decision, and it is",
-    "what you will see in /approvals, /approval-status and /timeline.",
-    "It is added to your team the moment it is first needed, not now: most",
-    "runs open with /reset, which would delete it again.",
+    "This script may type approve lines that name a person with --as.",
+    "Whoever is named, a script typed it: nobody at the keyboard checked the work.",
+    `${BOT_OPERATOR_NAME} itself is not a person: an approve line that names`,
+    "nobody is turned down, and it can't give a go-ahead or sign anything off.",
+    "Bot mode records no sign-off of any kind.",
   ].join("\n");
 }
 
@@ -188,6 +184,15 @@ export async function startBotRun(
   // whoever a line names (bot/botSession.ts).
   markBotSessionActive();
   try {
+    // Fences work list B7: auto mode never runs on this installation's own
+    // data, and never approves.
+    if (mode.kind === "auto") {
+      const refusal = mode.mayApprove ? AUTO_APPROVE_REFUSAL : refuseAutoOutsideIsolatedData(process.env);
+      if (refusal) {
+        terminal.note(entry("Bot mode — autonomous: not started", refusal));
+        return;
+      }
+    }
     const paidRefusal = refusePaidModelRun(mode.mayUsePaidModel);
     if (paidRefusal) {
       terminal.note(entry("This run would spend money", paidRefusal));
@@ -213,18 +218,15 @@ export async function startBotRun(
             "suggestion is turned down, you see that too.",
             "",
             `It stops after ${mode.maxTurns} turns, or ${mode.maxMinutes} minutes.`,
-            "It will never run /reset or delete anything, whatever it suggests —",
-            "but everything else it does is real and stays here afterwards. To keep",
-            "it out of your own work, run npm run ui:bot:isolated instead.",
+            "It will never run /reset or delete anything, whatever it suggests,",
+            "and it can't give a go-ahead or sign anything off. It runs only in",
+            "the throwaway data folder npm run ui:bot:isolated made, so none of",
+            "it touches your own work.",
             "",
             "Press any key to pause, Ctrl+C to stop.",
           ].join("\n")
         )
       );
-      if (mode.mayApprove && !mode.quiet) {
-        terminal.note(entry("This run may approve its own work", approvalWarning()));
-      }
-
       await runBotSession({
         source: createBotAutoSource({
           goal: mode.goal,

@@ -99,6 +99,7 @@ import {
 } from "../repl/askWorkflow";
 
 import { runKeepSignedRecordsCommand } from "../reset/keepSignedRecordsCommand";
+import { runOwnerChangeCommand } from "../identity/ownerChangeCommand";
 import { runOwnerPasswordCommand } from "./uiOwnerPasswordCommand";
 import { answerResetFlow, clearResetFlow, isResetFlowOpen, startResetFlow } from "./uiResetFlow";
 
@@ -266,6 +267,14 @@ import {
 import {
   startWorkflowRun,
 } from "../runtime/startWorkflowRun";
+
+import {
+  workTypesForPick,
+} from "../work/workTypePick";
+
+import {
+  getPracticeSetting,
+} from "../work/practiceSetting";
 
 import {
   getWorkflowRun,
@@ -2242,7 +2251,7 @@ export function handleUiStartWorkflowCommand(
       {
         actor: "Arturo",
         label: "Usage",
-        body: "Use /start <run-id>",
+        body: "Use /start <run-id> --type <work type>",
       },
     ];
   }
@@ -2263,10 +2272,16 @@ export function handleUiStartWorkflowCommand(
   }
 
   try {
+    // --type <work type>: the person's pick, for the one start check.
+    const typeIndex =
+      args.indexOf("--type");
     const result =
       startWorkflowRun(
         workflowRunId,
-        run.executionPlan
+        run.executionPlan,
+        typeIndex === -1
+          ? {}
+          : { typeReference: args[typeIndex + 1] ?? "" }
       );
 
     wakeWorkerRuntime();
@@ -4115,6 +4130,7 @@ type CommandMenuState =
   | { readonly kind: "memory"; readonly stage: "add-scope"; readonly content: string; readonly scopes: readonly MemoryScopeChoice[] }
   | { readonly kind: "memory"; readonly stage: "remove-pick"; readonly ids: readonly string[] }
   | { readonly kind: "health"; readonly stage: "pick"; readonly names: readonly string[] }
+  | { readonly kind: "typepick"; readonly command: "/schedule" | "/delegation"; readonly args: readonly string[]; readonly options: readonly { readonly id: string; readonly label: string }[] }
   | { readonly kind: "delegation"; readonly stage: "choose" }
   | { readonly kind: "delegation"; readonly stage: "request-from"; readonly functions: readonly EventFunctionChoice[]; readonly work?: string }
   | { readonly kind: "delegation"; readonly stage: "request-to"; readonly from: EventFunctionChoice; readonly functions: readonly EventFunctionChoice[]; readonly work?: string }
@@ -4597,6 +4613,37 @@ function askHumanTaskOutputArtefactEntry(
   };
 }
 
+/**
+ * A guided flow that starts work for an AI worker asks the person for its
+ * work type last, as the guided /task does: the one start check
+ * (task/taskStartCheck.ts) needs a person's pick. Locked types are not
+ * offered. A typed command line gives it with --type instead.
+ *
+ * SIDE EFFECT: Sets the command menu.
+ */
+function askGuidedWorkType(
+  command: "/schedule" | "/delegation",
+  args: readonly string[],
+  enterpriseId: string | undefined
+): readonly WorkStreamEntry[] {
+  const options = workTypesForPick(getPracticeSetting(enterpriseId ?? "").customMatterTypes)
+    .filter((type) => !type.locked)
+    .map((type) => ({ id: type.id, label: type.label }));
+  commandMenu = { kind: "typepick", command, args, options };
+  return [
+    {
+      actor: "Arturo",
+      label: "What kind of work is this?",
+      body: [
+        ...options.map((option, index) => `  ${index + 1}. ${option.label}`),
+        "",
+        "Locked types are not listed: a person does that work, so it doesn't go to an AI worker.",
+        "Reply with a number, or ESC to go back.",
+      ].join("\n"),
+    },
+  ];
+}
+
 /** Builds the schedule from collected answers, delegating to the flag handler. */
 function createScheduleFromAnswers(
   request: string,
@@ -4604,19 +4651,19 @@ function createScheduleFromAnswers(
   at: string,
   functionName?: string
 ): readonly WorkStreamEntry[] {
-  return [
-    handleUiScheduleCommand([
-      "add",
-      request,
-      "--every",
-      cadence,
-      "--at",
-      at,
-      "--timezone",
-      localTimezone(),
-      ...(functionName ? ["--function", functionName] : []),
-    ]),
+  const args = [
+    "add",
+    request,
+    "--every",
+    cadence,
+    "--at",
+    at,
+    "--timezone",
+    localTimezone(),
+    ...(functionName ? ["--function", functionName] : []),
   ];
+  const definition = functionName ? getBusinessFunctionDefinitionByIdOrLabel(functionName) : undefined;
+  return askGuidedWorkType("/schedule", args, definition?.enterpriseId);
 }
 
 export function clearCommandMenu(): void {
@@ -4640,6 +4687,7 @@ const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   aiworker: "adding an AI Worker",
   humantask: "closing a Human Task",
   delegation: "handing work between Functions",
+  typepick: "picking a work type",
   governance: "adding a governance rule",
   event: "setting up an Event",
   memory: "saving something to memory",
@@ -6250,6 +6298,23 @@ export async function handleCommandMenuReply(
     return [{ actor: "Arturo", label: "Cancelled", body: "No problem — nothing was changed." }];
   }
 
+  // --- Work type for a guided schedule or delegation (start-check work list A) ---
+  if (state.kind === "typepick") {
+    const choice = menuNumber(trimmed);
+    if (!choice || choice < 1 || choice > state.options.length) {
+      return [
+        { actor: "Arturo", label: "What kind of work is this?", body: `Please reply with a number from 1 to ${state.options.length}, or ESC to go back.` },
+      ];
+    }
+    const picked = state.options[choice - 1];
+    const args = [...state.args, "--type", picked.id];
+    const command = state.command;
+    clearCommandMenu();
+    return command === "/schedule"
+      ? [handleUiScheduleCommand(args)]
+      : [handleUiDelegationCommand(args)];
+  }
+
   // --- Enterprise menu ---
   if (state.kind === "enterprise") {
     if (state.stage === "choose") {
@@ -7735,18 +7800,16 @@ export async function handleCommandMenuReply(
       if (state.work) {
         const { from, work } = state;
         clearCommandMenu();
-        return [
-          handleUiDelegationCommand([
-            "request",
-            work,
-            "--from",
-            from.label,
-            "--to",
-            receiver.label,
-            "--enterprise",
-            from.enterpriseName,
-          ]),
-        ];
+        return askGuidedWorkType("/delegation", [
+          "request",
+          work,
+          "--from",
+          from.label,
+          "--to",
+          receiver.label,
+          "--enterprise",
+          from.enterpriseName,
+        ], getEnterpriseByIdOrName(from.enterpriseName)?.id);
       }
       commandMenu = {
         kind: "delegation",
@@ -7775,18 +7838,16 @@ export async function handleCommandMenuReply(
       }
       const { from, to } = state;
       clearCommandMenu();
-      return [
-        handleUiDelegationCommand([
-          "request",
-          stripSurroundingQuotes(trimmed),
-          "--from",
-          from.label,
-          "--to",
-          to.label,
-          "--enterprise",
-          from.enterpriseName,
-        ]),
-      ];
+      return askGuidedWorkType("/delegation", [
+        "request",
+        stripSurroundingQuotes(trimmed),
+        "--from",
+        from.label,
+        "--to",
+        to.label,
+        "--enterprise",
+        from.enterpriseName,
+      ], getEnterpriseByIdOrName(from.enterpriseName)?.id);
     }
 
     // delegation inspect-pick
@@ -10493,6 +10554,9 @@ if (command === "/workers") {
     return handleUiResetCommand();
   }
 
+  if (command === "/owner-change") {
+    return runOwnerChangeCommand(args);
+  }
   if (command === "/keep-signed-records") {
     return runKeepSignedRecordsCommand(args);
   }

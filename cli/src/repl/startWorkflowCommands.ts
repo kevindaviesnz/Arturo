@@ -65,7 +65,7 @@ export function handleStartWorkflowCommand(
 
   if (!workflowRunId) {
     console.log(
-      "Usage: /start <run-id>"
+      "Usage: /start <run-id> --type <work type>"
     );
     return;
   }
@@ -82,11 +82,25 @@ export function handleStartWorkflowCommand(
     return;
   }
 
-  const result =
-    startWorkflowRun(
-      workflowRunId,
-      run.executionPlan
+  // --type <work type>: the person's pick, for the one start check.
+  const typeIndex =
+    args.indexOf("--type");
+  let result: ReturnType<typeof startWorkflowRun>;
+  try {
+    result =
+      startWorkflowRun(
+        workflowRunId,
+        run.executionPlan,
+        typeIndex === -1
+          ? {}
+          : { typeReference: args[typeIndex + 1] ?? "" }
+      );
+  } catch (error) {
+    console.log(
+      error instanceof Error ? error.message : String(error)
     );
+    return;
+  }
 
   wakeWorkerRuntime();
 

@@ -21,6 +21,12 @@ npm run identity -- session <returned-user-id> 15
 npm run identity -- show <enterprise-id>
 ```
 
+The tool never touches the owner (THREAT_MODEL item 4): it refuses an invite code,
+membership, Worker binding or session for an owner, a membership that makes someone the
+owner, and `signin-on` for anyone but an owner already on record. A change of owner is
+`/owner-change` in Arturo, started by the current owner, with a reason, a notice and a
+12-hour wait.
+
 Deliver the returned session secret privately to that verified person. They open the
 review server's `/session` page, paste it into the password field, and then return to
 their signed review link. Exchange rotates the secret once and preserves its expiry.

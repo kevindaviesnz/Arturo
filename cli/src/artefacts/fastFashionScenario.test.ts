@@ -224,6 +224,9 @@ describe(
             "Do not claim live social-media access.",
             "--input-artefact",
             `${evidence.id}@1`,
+            // The person's pick of work type (start-check work list A).
+            "--type",
+            "general",
           ]);
         expect(
           run.stepCount

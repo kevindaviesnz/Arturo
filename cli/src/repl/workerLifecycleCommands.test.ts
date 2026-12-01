@@ -11,7 +11,10 @@ it("queues explicit deterministic work through the ordinary governed Job runtime
  registerWorkflowWorker("Formatter",{version:1,steps:[{operation:"template",template:"{{input}}"}]});
  handleWorkerLifecycleCommand("/workflow-run",["Formatter","Matter 12"]);
  expect(listJobs()).toHaveLength(1);
- expect(listJobs()[0]).toMatchObject({worker:"Formatter",task:"Matter 12",requiredCapabilities:["conversion"],status:"queued"});
+ expect(listJobs()[0]).toMatchObject({worker:"Formatter",task:"Matter 12",requiredCapabilities:["conversion"]});
+ // Start-check work list A: no go-ahead has been given at this business yet,
+ // so the Job waits for one instead of running.
+ expect(listJobs()[0]!.status).toBe("awaiting_approval");
 });
 it("refuses unavailable and cross-Enterprise workflow assignment without queuing work", () => {
  const one=createAndSaveEnterprise({name:"One"}),two=createAndSaveEnterprise({name:"Two"});

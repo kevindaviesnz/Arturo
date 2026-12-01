@@ -1,98 +1,98 @@
 import {
   addWorker,
-  createHumanWorker,
   getWorker,
   listWorkers,
+  type Worker,
 } from "../control/workers";
 
 import {
-  listBusinessFunctionDefinitions,
-} from "../business/businessFunctionDefinitionStore";
+  BOT_OPERATOR_DISCLOSURE,
+  BOT_OPERATOR_NAME,
+  isBotOperatorName,
+} from "../identity/botOperatorIdentity";
 
 import {
   listStaffingAssignments,
-  saveStaffingAssignment,
+  removeStaffingAssignmentsForWorker,
 } from "../staffing/staffingStore";
 
 import {
   parseUiInputTokens,
 } from "../ui/uiState";
 
-/**
- * The identity every bot-signed decision is recorded under.
- *
- * The name is deliberately unmistakable. Arturo's approval chain exists to
- * prove that an accountable *person* authorised consequential work; a bot
- * satisfying that gate makes the chain prove something weaker. That is an
- * acceptable trade for a demonstration, but only while the record never implies
- * a human signed — so the name says what it is, everywhere it appears.
- */
-export const BOT_OPERATOR_NAME = "Arturo Bot (automated, not a person)";
-
-export const BOT_OPERATOR_DISCLOSURE =
-  "Automated operator created by `npm run ui bot`. Approvals recorded under " +
-  "this name were made by a script or a model, not by a person, and prove " +
-  "nothing about human review.";
+export {
+  BOT_NOT_A_PERSON,
+  BOT_OPERATOR_DISCLOSURE,
+  BOT_OPERATOR_NAME,
+  isBotOperator,
+  isBotOperatorName,
+} from "../identity/botOperatorIdentity";
 
 /**
- * Whether a recorded decision was signed by the bot.
+ * The bot operator as a Worker of its own kind, "bot": not a person and not
+ * an AI worker. It has no capabilities, so no work is routed to it, and no
+ * human mode, so nothing that asks for a person accepts it (fences work list
+ * B6, 1 Dec 2026). It used to be registered as a human guardian and staffed
+ * as the approver on every Function, so its go-aheads counted.
  *
  * PURE: No side effects.
  */
-export function isBotOperatorName(
-  name: string | undefined
-): boolean {
-  return name?.trim() === BOT_OPERATOR_NAME;
+export function createBotOperatorWorker(): Worker<unknown, unknown> {
+  return {
+    name: BOT_OPERATOR_NAME,
+    displayName: BOT_OPERATOR_NAME,
+    kind: "bot",
+    model: "bot-operator",
+    trust: false,
+    availability: "available",
+    refinement: BOT_OPERATOR_DISCLOSURE,
+    capabilities: [],
+    run: function* (input: unknown) {
+      return input;
+    },
+  };
 }
 
 /**
- * Registers the bot operator, and designates it on every Function when asked.
- *
- * `/staff` records designated approvers per Function, and
- * `refuseUndesignatedApprover` correctly blocks anyone else — so without the
- * staffing assignment the bot is registered but cannot actually approve.
+ * Registers the bot operator as a non-person Worker, replacing a copy an
+ * older run registered as a person, and takes away any approver rights it
+ * holds. It is never staffed as an approver.
  *
  * SIDE EFFECT: Writes the Worker registry and the staffing store.
  */
-export function ensureBotOperatorRegistered(input: {
-  readonly staffAllFunctions: boolean;
-}): { readonly created: boolean; readonly functionsStaffed: number } {
+export function ensureBotOperatorRegistered(): {
+  readonly created: boolean;
+  readonly staffingRemoved: number;
+} {
   const existing = getWorker(BOT_OPERATOR_NAME);
-  if (!existing) {
-    addWorker(
-      createHumanWorker(
-        BOT_OPERATOR_NAME,
-        "guardian",
-        undefined,
-        "available",
-        BOT_OPERATOR_DISCLOSURE
-      )
-    );
-  }
-
-  let functionsStaffed = 0;
-  if (input.staffAllFunctions) {
-    for (const definition of listBusinessFunctionDefinitions()) {
-      const already = listStaffingAssignments(definition.id).some(
-        (assignment) =>
-          assignment.role === "human-approver" &&
-          isBotOperatorName(assignment.workerName)
-      );
-      if (already) continue;
-      saveStaffingAssignment({
-        businessFunctionId: definition.id,
-        workerName: BOT_OPERATOR_NAME,
-        role: "human-approver",
-        rationale: BOT_OPERATOR_DISCLOSURE,
-      });
-      functionsStaffed += 1;
-    }
-  }
-
-  return { created: !existing, functionsStaffed };
+  const replace = !existing || existing.kind !== "bot";
+  if (replace) addWorker(createBotOperatorWorker());
+  return { created: replace, staffingRemoved: revokeBotOperatorRights().staffingRemoved };
 }
 
-/** Whether the bot is registered and could sign. PURE apart from a registry read. */
+/**
+ * Takes away every approver right the bot operator holds: its staffing as an
+ * approver on any Function, and a person's registration left by an older run.
+ * Run when a bot run ends, and when one starts, so a demo folder from before
+ * this change holds no bot approver either.
+ *
+ * SIDE EFFECT: Writes the staffing store and may re-register the Worker.
+ */
+export function revokeBotOperatorRights(): {
+  readonly staffingRemoved: number;
+  readonly reRegistered: boolean;
+} {
+  const staffingRemoved = listStaffingAssignments().filter((assignment) =>
+    isBotOperatorName(assignment.workerName)
+  ).length;
+  if (staffingRemoved > 0) removeStaffingAssignmentsForWorker(BOT_OPERATOR_NAME);
+  const existing = getWorker(BOT_OPERATOR_NAME);
+  const reRegistered = existing !== undefined && existing.kind !== "bot";
+  if (reRegistered) addWorker(createBotOperatorWorker());
+  return { staffingRemoved, reRegistered };
+}
+
+/** Whether the bot is registered. PURE apart from a registry read. */
 export function isBotOperatorRegistered(): boolean {
   return listWorkers().some((worker) => isBotOperatorName(worker.name));
 }

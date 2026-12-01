@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { addEventScheduleFromArgs } from "./scheduleCommands";
 import { clearJobs, listJobs } from "../runtime/jobQueue";
-import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
+import { clearEnterprises, createAndSaveEnterprise, listEnterprises } from "../enterprise/enterpriseStore";
 import {
   clearBusinessFunctionDefinitions,
   createAndSaveBusinessFunctionDefinition,
 } from "../business/businessFunctionDefinitionStore";
 import { addWorker, clearWorkers } from "../control/workers";
-import { ensureTestSigner } from "../testing/cliTestSetup";
+import { ensureTestSigner, giveFirstGoAhead } from "../testing/cliTestSetup";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
 
 /**
@@ -75,6 +75,9 @@ describe("a schedule Arturo refuses", () => {
       "Pacific/Auckland",
       "--function",
       "Route Planning",
+      // The person's pick of work type (start-check work list A).
+      "--type",
+      "general",
     ];
   }
 
@@ -91,10 +94,26 @@ describe("a schedule Arturo refuses", () => {
   });
 
   it("still creates the Task and the schedule when both are good", () => {
+    // A schedule is refused until the business's first go-ahead (start-check work list A).
+    const enterpriseId = listEnterprises()[0]!.id;
+    giveFirstGoAhead({ enterpriseId, functionId: `${enterpriseId}:route-planning`, as: ensureTestSigner({ enterpriseId }).name });
+    const before = listJobs().length;
     const schedule = addEventScheduleFromArgs(scheduleArgs("friday"));
     expect(schedule.frequency).toBe("weekly");
-    expect(listJobs()).toHaveLength(1);
+    expect(listJobs()).toHaveLength(before + 1);
     // The schedule points at the Task that was created for it.
-    expect(schedule.taskId).toBe(listJobs()[0].id);
+    expect(schedule.taskId).toBe(listJobs()[before].id);
+  });
+
+  it("creates no Task while the business has not given its first go-ahead", () => {
+    expect(() => addEventScheduleFromArgs(scheduleArgs("friday"))).toThrow(
+      /No go-ahead has been given on a Task at this business yet/
+    );
+    expect(listJobs()).toHaveLength(0);
+  });
+
+  it("creates no Task when no work type is given", () => {
+    expect(() => addEventScheduleFromArgs(scheduleArgs("friday").slice(0, -2))).toThrow(/needs a work type/);
+    expect(listJobs()).toHaveLength(0);
   });
 });

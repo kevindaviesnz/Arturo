@@ -1,6 +1,6 @@
 import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
-import { refuseWorkUnderLocks } from "../work/workLocks";
+import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { readResultSetAsideStanding, recordSystemSetAside } from "./resultSetAside";
 import { claimNextAction, finishNextAction, replayNextActions } from "./nextActions";
 import { resolveJobEnterpriseId } from "./jobOrganisation";
@@ -51,11 +51,14 @@ import {
   replaceJob,
   startJob,
   cancelJob,
-  enqueueJob,
   getJob,
   listJobs,
   type Job,
 } from "./jobQueue";
+
+import {
+  startGatedJob,
+} from "../task/startGatedJob";
 
 import {
   executeWorkerJob,
@@ -1523,11 +1526,30 @@ export function queueNextWorkflowStep(
       parseArtefactReference
     );
 
-  const job =
-    enqueueJob(
-      stepTask,
-      nextStep.workerName,
-      {
+  // The one start check (task/taskStartCheck.ts) for a later step: the run
+  // already passed it at its first step, so no new go-ahead or type pick is
+  // needed, but the locks are checked again: the step's piece of work, or,
+  // with none, the person's own words that started the run.
+  const nextStepStart =
+    startGatedJob({
+      task: stepTask,
+      worker: nextStep.workerName,
+      start: {
+        path: "workflow-step",
+        origin: "arturo",
+        destination:
+          requiresHumanDecision || isHumanTaskStep
+            ? "person"
+            : assignedWorker?.kind === "workflow"
+              ? "workflow"
+              : "ai",
+        continuesRun: true,
+        ...(completedJob.enterpriseId ? { enterpriseId: completedJob.enterpriseId } : {}),
+        ...(completedJob.businessFunctionId ? { functionId: completedJob.businessFunctionId } : {}),
+        ...(completedJob.workId ? { workId: completedJob.workId } : {}),
+        request: completedJob.workflowBaseTask,
+      },
+      routing: {
         requiredCapabilities:
           requiresHumanDecision
             ? [
@@ -1593,8 +1615,25 @@ export function queueNextWorkflowStep(
           requiresHumanDecision
             ? 1
             : undefined,
-      }
+      },
+    });
+  if (!nextStepStart.started) {
+    appendRunEvent(
+      completedJob.workflowRunId,
+      createRuntimeEvent(
+        "workflow.step.refused",
+        "error",
+        `Workflow ${completedJob.workflowName} step ${nextIndex + 1} was not started: ${nextStepStart.message}`
+      )
     );
+    broadcastEvent(
+      "workflow.step.refused",
+      "error",
+      `Workflow ${completedJob.workflowName} step ${nextIndex + 1} was not started: ${nextStepStart.message}`
+    );
+    return undefined;
+  }
+  const job = nextStepStart.job;
 
   if (isHumanReviewStep) {
     if (!assignedWorker) {
@@ -2242,12 +2281,33 @@ export function handleCompletedReviewLoopDecision(
         completedJob.workId,
     };
 
-  const revisionJob =
-    enqueueJob(
-      revisionPrompt,
-      metadata.draftWorkerName,
-      routing
+  // The one start check (task/taskStartCheck.ts) for a revision: part of a
+  // run that already passed it, so its locks are checked again only.
+  const revisionStart =
+    startGatedJob({
+      task: revisionPrompt,
+      worker: metadata.draftWorkerName,
+      routing,
+      start: {
+        path: "revision",
+        origin: "arturo",
+        destination: "ai",
+        continuesRun: true,
+        ...(completedJob.enterpriseId ? { enterpriseId: completedJob.enterpriseId } : {}),
+        ...(completedJob.businessFunctionId ? { functionId: completedJob.businessFunctionId } : {}),
+        ...(completedJob.workId ? { workId: completedJob.workId } : {}),
+        request: completedJob.workflowBaseTask ?? completedJob.task,
+      },
+    });
+  if (!revisionStart.started) {
+    broadcastEvent(
+      "review_loop.revision_refused",
+      "error",
+      `Review loop revision was not started: ${revisionStart.message}`
     );
+    return true;
+  }
+  const revisionJob = revisionStart.job;
 
   if (completedJob.workflowRunId) {
     appendRunStep(
@@ -2645,6 +2705,7 @@ export async function processNextQueuedJob(
       functionId: queued.businessFunctionId,
       when: "start",
       taskCreatedAt: queued.createdAt,
+      request: lockRequestOf(queued),
     });
   if (lockedAtStart) {
     const cancelled =
@@ -2731,6 +2792,7 @@ export async function processNextQueuedJob(
           functionId: finished.businessFunctionId,
           when: "finish",
           taskCreatedAt: finished.createdAt,
+          request: lockRequestOf(finished),
         })
       : undefined;
   if (lockedAtFinish) {

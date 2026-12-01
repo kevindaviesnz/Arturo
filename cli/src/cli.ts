@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { formatSandboxStartupWarning, isOffTerminalSignOffOnAnywhere } from "./runtime/workerSandboxPolicy";
 import { finishInterruptedReset } from "./reset/resetWipe";
 
 import {
@@ -24,9 +25,13 @@ import {
 } from "./scheduling/eventScheduleRuntime";
 
 import {
-  enqueueJob,
   requestJobApproval,
 } from "./runtime/jobQueue";
+
+import {
+  startGatedJob,
+  startGatedJobOrThrow,
+} from "./task/startGatedJob";
 
 import {
   createAutoDispatchDecision,
@@ -83,11 +88,13 @@ function createHumanReviewJob(
   callId: string,
   input: any
 ): string {
-  const job =
-    enqueueJob(
-      String(input),
-      "operator",
-      {
+  // A decision for a person: nothing goes to an AI, so the start check
+  // lets it through, but it still goes through the one gate.
+  const { job } =
+    startGatedJobOrThrow({
+      task: String(input),
+      worker: "operator",
+      routing: {
         requiredCapabilities: [
           "human-review",
         ],
@@ -97,12 +104,20 @@ function createHumanReviewJob(
           `Human review required for kernel call ${callId}`,
         kernelCallId:
           callId,
-      }
-    );
+      },
+      start: {
+        path: "kernel",
+        origin: "kernel",
+        destination: "person",
+        request: String(input),
+      },
+    });
 
-  requestJobApproval(
-    job.id
-  );
+  if (job.status === "queued") {
+    requestJobApproval(
+      job.id
+    );
+  }
 
   return job.id;
 }
@@ -168,11 +183,14 @@ function autoDispatchKernelCall(
     return;
   }
 
-  const job =
-    enqueueJob(
-      String(decision.input),
-      worker.name,
-      {
+  // The one start check (task/taskStartCheck.ts): a kernel call has no
+  // Function and no piece of work, so its words are checked for locks, and
+  // it waits for the first go-ahead like any other first Task.
+  const outcome =
+    startGatedJob({
+      task: String(decision.input),
+      worker: worker.name,
+      routing: {
         requiredCapabilities: [
           capability,
         ],
@@ -182,11 +200,26 @@ function autoDispatchKernelCall(
           `Auto-dispatched kernel call ${decision.callId} to ${worker.name}`,
         kernelCallId:
           decision.callId,
-      }
+      },
+      start: {
+        path: "kernel",
+        origin: "kernel",
+        destination: "ai",
+        request: String(decision.input),
+      },
+    });
+
+  if (!outcome.started) {
+    console.log(
+      `kernel call not dispatched: ${decision.callId}. ${outcome.message}`
     );
+    return;
+  }
 
   console.log(
-    `kernel call auto-dispatched: ${decision.callId} -> Task ${job.id}`
+    outcome.heldForGoAhead
+      ? `kernel call waiting for a go-ahead: ${decision.callId} -> Task ${outcome.job.id}`
+      : `kernel call auto-dispatched: ${decision.callId} -> Task ${outcome.job.id}`
   );
 }
 
@@ -206,6 +239,10 @@ async function main(): Promise<void> {
   const finishedReset = finishInterruptedReset();
   if (finishedReset) console.log(finishedReset);
   initializeDefaultWorkers();
+  // Fences work list B8: trusted-host-dev is said out loud at startup, and
+  // whether it is refused here.
+  const sandboxWarning = formatSandboxStartupWarning(process.env, isOffTerminalSignOffOnAnywhere());
+  if (sandboxWarning) console.log(sandboxWarning);
   startEventScheduleRuntime();
 
   const recoverJobs =

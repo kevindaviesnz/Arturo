@@ -8,8 +8,18 @@
 
 import net from "node:net";
 
+import { decryptingTunnelHost, resolveSignOffRoute } from "./signOffRoute";
+
 export const PUBLIC_BASE_URL_REFUSAL =
   "PUBLIC_BASE_URL must be https:// plus a hostname, not an IP address, before any off-terminal link is sent.";
+
+/** Said when PUBLIC_BASE_URL is on a tunnel service that decrypts (C9). */
+export function decryptingTunnelRefusal(service: string): string {
+  return [
+    `PUBLIC_BASE_URL is on ${service}, a tunnel service that ends TLS on its own servers, so it could read every sign-off page and decision. No off-terminal link is sent.`,
+    "Use your own hostname with TLS ending on this computer (docs/off-terminal-own-tunnel.md).",
+  ].join("\n");
+}
 
 export type PublicBaseUrlResult =
   | { readonly ok: true; readonly baseUrl: string }
@@ -56,12 +66,16 @@ export function parsePublicBaseUrl(value: string | undefined): PublicBaseUrlResu
   if (url.pathname !== "" && url.pathname !== "/") {
     return { ok: false, refused: PUBLIC_BASE_URL_REFUSAL };
   }
+  const service = decryptingTunnelHost(url.hostname);
+  if (service) {
+    return { ok: false, refused: decryptingTunnelRefusal(service) };
+  }
 
   return { ok: true, baseUrl: url.origin };
 }
 
 export function requirePublicBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
-  const parsed = parsePublicBaseUrl(env.PUBLIC_BASE_URL);
+  const parsed = mayIssueOffTerminalLink(env);
   if (!parsed.ok) {
     throw new Error(parsed.refused);
   }
@@ -75,5 +89,9 @@ export function requirePublicBaseUrl(env: NodeJS.ProcessEnv = process.env): stri
 export function mayIssueOffTerminalLink(
   env: NodeJS.ProcessEnv = process.env
 ): PublicBaseUrlResult {
+  // The route comes first: a hosted relay that isn't end to end is refused
+  // whatever the hostname (related decisions work list C9).
+  const route = resolveSignOffRoute(env);
+  if (!route.ok) return { ok: false, refused: route.refused };
   return parsePublicBaseUrl(env.PUBLIC_BASE_URL);
 }

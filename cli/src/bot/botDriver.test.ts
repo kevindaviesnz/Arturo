@@ -11,7 +11,7 @@ import {
 } from "./botDriver";
 
 import { createRecordingBotTerminal, type BotTerminal } from "./botTerminal";
-import { BOT_OPERATOR_NAME } from "./botOperator";
+import { BOT_NOT_A_PERSON, BOT_OPERATOR_NAME } from "./botOperator";
 import { DEFAULT_PACING, type BotRunMode } from "./botArgs";
 import type { WorkStreamEntry } from "../ui/uiState";
 
@@ -59,7 +59,7 @@ function run(input: {
   readonly terminal?: BotTerminal;
   readonly isFlowOpen?: () => boolean;
   readonly closeOpenFlowLine?: () => string;
-  readonly ensureApprover?: () => void;
+  readonly revokeBotRights?: () => void;
   readonly isWorkInFlight?: () => boolean;
   readonly events?: string[];
 }) {
@@ -76,7 +76,7 @@ function run(input: {
       isWorkInFlight: input.isWorkInFlight ?? (() => false),
       isFlowOpen: input.isFlowOpen,
       closeOpenFlowLine: input.closeOpenFlowLine,
-      ensureApprover: input.ensureApprover ?? (() => undefined),
+      revokeBotRights: input.revokeBotRights ?? (() => undefined),
       emit: (type, message) => input.events?.push(`${type}: ${message}`),
     }),
   };
@@ -308,37 +308,40 @@ describe("answering a staff review", () => {
 });
 
 describe("approving as the bot", () => {
-  it("names the bot on every approval it submits", async () => {
-    // Without this the line is bare, and resolveApprovalCommandIdentity signs
-    // it under the only eligible human — a script signing as a person.
+  it("turns down an approval that would be the bot's own, even with --approve: the bot is not a person", async () => {
+    // Fences work list B6 (1 Dec 2026). The line would have named the bot,
+    // and a go-ahead is a person's. It used to be typed and recorded under
+    // the bot's name, and counted.
     const terminal = createRecordingBotTerminal(() => ok("Approved"));
-    await run({
+    const result = await run({
       actions: [{ kind: "line", line: "/approve task-1" }],
       mode: { ...scripted, mayApprove: true },
       terminal,
     }).summary;
 
-    expect(terminal.submitted).toEqual([`/approve task-1 --as "${BOT_OPERATOR_NAME}"`]);
+    expect(terminal.submitted).toEqual([]);
+    expect(result.failures).toBe(1);
+    const refusal = terminal.notes.find((note) => note.label === "Bot line turned down");
+    expect(refusal?.body).toContain(`/approve task-1 --as "${BOT_OPERATOR_NAME}"`);
+    expect(refusal?.body).toContain(BOT_NOT_A_PERSON);
   });
 
-  it("registers the approver before the first approval, not at startup", async () => {
-    // Most plans open with /reset, which deletes the Worker registry: an
-    // operator registered up front is gone by the time it is needed, and the
-    // approval is refused with "No registered Worker named …".
-    const registeredAfter: number[] = [];
+  it("takes away the bot's approver rights when the run starts and again when it ends", async () => {
+    // Fences work list B6: an older run staffed the bot as the approver on
+    // every Function; nothing it holds outlives the run.
+    const revokedAfter: number[] = [];
     const terminal = createRecordingBotTerminal(() => ok("Done"));
     await run({
       actions: [
         { kind: "line", line: "/reset" },
         { kind: "line", line: "/overview" },
-        { kind: "line", line: "/approve task-1" },
       ],
       mode: { ...scripted, mayApprove: true },
       terminal,
-      ensureApprover: () => registeredAfter.push(terminal.submitted.length),
+      revokeBotRights: () => revokedAfter.push(terminal.submitted.length),
     }).summary;
 
-    expect(registeredAfter).toEqual([2]);
+    expect(revokedAfter).toEqual([0, 2]);
   });
 
   it("refuses a plan's approval when the run may not sign, and says so at the end", async () => {
@@ -409,7 +412,7 @@ describe("approving as the bot", () => {
     expect(finished).not.toContain(BOT_OPERATOR_NAME);
   });
 
-  it("counts the decisions it did sign", async () => {
+  it("counts the approvals it turned down because they would have been the bot's own", async () => {
     const terminal = createRecordingBotTerminal(() => ok("Approval"));
     await run({
       actions: [
@@ -420,25 +423,11 @@ describe("approving as the bot", () => {
       terminal,
     }).summary;
 
+    expect(terminal.submitted).toEqual([]);
     const finished = terminal.notes[terminal.notes.length - 1].body;
-    expect(finished).toContain(`2 decisions in this run were signed off by ${BOT_OPERATOR_NAME}`);
-  });
-
-  it("says the operator it registered is still there", async () => {
-    // It shows in /workers afterwards as a fourth "Human". Leaving it is
-    // deliberate — removing it would leave the signed decisions pointing at an
-    // approver who no longer exists — so the run says so rather than letting it
-    // be a surprise.
-    const terminal = createRecordingBotTerminal(() => ok("Approved"));
-    await run({
-      actions: [{ kind: "line", line: "/approve task-1" }],
-      mode: { ...scripted, mayApprove: true },
-      terminal,
-    }).summary;
-
-    const finished = terminal.notes[terminal.notes.length - 1].body;
-    expect(finished).toContain("still on your team");
-    expect(finished).toContain("/workers");
+    expect(finished).toContain("2 approve lines named nobody");
+    expect(finished).toContain("the bot is not a person and can't give a go-ahead");
+    expect(finished).not.toContain("signed off by");
   });
 
   it("does not mention an operator it never registered", async () => {

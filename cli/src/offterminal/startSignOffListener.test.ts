@@ -30,6 +30,18 @@ afterEach(async () => {
 });
 
 describe("startSignOffListener", () => {
+  it("refuses to start on a hosted relay that isn't end to end, and says which route it is on (C9)", async () => {
+    await expect(
+      startSignOffListener({ env: { APPROVAL_SIGNING_SECRET: VALID_SECRET, ARTURO_SIGN_OFF_ROUTE: "hosted-relay" } })
+    ).rejects.toThrow("must be end-to-end encrypted");
+    const own = await start();
+    expect(own.route).toBe("own-tunnel");
+    expect(own.routeWarnings).toEqual([]);
+    const relay = await start({ APPROVAL_SIGNING_SECRET: VALID_SECRET, ARTURO_SIGN_OFF_ROUTE: "hosted-relay", ARTURO_SIGN_OFF_RELAY_TLS: "passthrough" });
+    expect(relay.route).toBe("hosted-relay");
+    expect(relay.routeWarnings.join("\n")).toContain("certificate");
+  });
+
   it("refuses to start without a configured approval signing secret", async () => {
     await expect(startSignOffListener({ env: {} })).rejects.toThrow(
       "APPROVAL_SIGNING_SECRET or APPROVAL_SIGNING_SECRET_FILE is required, must contain at least 32 characters, and must not be a placeholder"
