@@ -98,11 +98,15 @@ deployment, and the product should not be represented as such.
    files. Since 1 Dec 2026 (fences work list B8) `trusted-host-dev` is refused, and
    counts as `required`, when `NODE_ENV=production` or when off-terminal sign-off is on
    for any business here, because then Arturo is not a trusted developer's own computer
-   (`refuseTrustedHostDev`, `effectiveWorkerSandboxMode`). Whenever it is set, the
-   terminal and the REPL print a warning line at startup saying whether it is in force
-   (`formatSandboxStartupWarning`). Residual: `NODE_ENV` is the operator's own setting,
-   and a host reachable from outside some other way than off-terminal sign-off is not
-   detected.
+   (`refuseTrustedHostDev`, `effectiveWorkerSandboxMode`). Since 2 Dec 2026 it is also
+   refused for any business with locked work, "no AI" work or the law-practice setting,
+   and for any data folder not marked as a test folder (a `.arturo-test-folder` marker
+   holding a random value; a folder name alone does not count). It never ships switched
+   on. Whenever it is set, the terminal and the REPL print a warning line at startup
+   saying whether it is in force (`formatSandboxStartupWarning`). Residual: `NODE_ENV`
+   is the operator's own setting, a host reachable from outside some other way than
+   off-terminal sign-off is not detected, and someone who can write a test-folder
+   marker into a data folder can satisfy the folder check.
 4. **Human identity depends on trusted provisioning.** With the company page gone (item 25)
    there is no public HTTP account or review surface, and no federated identity provider.
    People and the sign-off right are still created at the terminal by the owner, after the
@@ -185,11 +189,12 @@ deployment, and the product should not be represented as such.
    having unverified approvals in its history; the timeline's `bot.*` events say which.
    Autonomous mode never takes `--approve` (`parseBotArguments` refuses it), and runs only
    in the throwaway data folder `npm run ui:bot:isolated` makes
-   (`refuseAutoOutsideIsolatedData`: `ARTURO_DATA_DIRECTORY` named `arturo-bot.<random>`
-   with the runtime database inside it); on the live data folder it starts nothing.
-   Residual: the folder check reads the environment, so someone who sets
-   `ARTURO_DATA_DIRECTORY` to a folder named `arturo-bot.x` that holds real data defeats
-   it on purpose. Approvals recorded under the bot's name before this change stay in the
+   (`refuseAutoOutsideIsolatedData`: a real path under `os.tmpdir()`, a
+   `.arturo-bot-isolated` marker holding a random value, not the installation's default
+   data folder, and the runtime database inside it); on the live data folder it starts
+   nothing. Residual: the check still trusts the host, so someone who can write a marker
+   under the temp directory and point the data folder there can satisfy the fence.
+   Approvals recorded under the bot's name before this change stay in the
    history, marked as bot-signed by `/approvals` and the chain view.
 
    A run *without* `--approve` refuses `/approve` and `/reject` outright, whether the line
@@ -650,7 +655,10 @@ deployment, and the product should not be represented as such.
     gate must refuse it.) The AI worker may answer only accept or decline, with no tools; the
     structured answer fixes the form, not the judgement: this limit is reduced, not closed. A
     different model or provider reduces correlated error; it does not make the reviewer
-    independent.
+    independent. A different model from the same provider is allowed, and is not
+    independent review: models from one provider tend to share their mistakes and weak
+    spots to injection. How `sameModel` compares provider and family, and fails closed
+    when identity cannot be resolved, is item 29.
 
 24. **A result can go along a route of steps a person set, before anyone signs it off.** A person
     who can sign off work may set a business function so that its results go along a route of at
@@ -744,7 +752,9 @@ deployment, and the product should not be represented as such.
     (`aiActsInRow`). Today that is stricter than decision 1: an AI acceptance does not
     unlock even an internal follow-on Task (`/task create --follows` refuses it the same
     as an unsigned result); only a business function's pass-on rule set by a person moves
-    an unsigned result on, to be checked.
+    an unsigned result on, to be checked. An AI acceptance counts only for steps inside
+    the business, within the limits in `runtime/chainLimits.ts`. No setting, flag or
+    environment variable raises those limits.
 
 27. **One start check for every way of starting work.** Since 1 Dec 2026 (start-check
     work list A) every path that starts work runs `checkTaskStart`
@@ -766,16 +776,27 @@ deployment, and the product should not be represented as such.
     checked by their words; client intake writes a record, so only locks apply; a
     schedule is refused until the business has given its first go-ahead, because its
     occurrences run with nobody at the keyboard. Residual: the word check is a substring
-    match and strict (a request that says "will" in passing is refused for an AI worker);
-    the legacy `/run` compiled-worker mode runs log-only generators and starts no Task.
+    match and strict (a request that says "will" in passing is refused for an AI worker).
+    The old compiled `/run` is retired: it is refused before anything is written, and
+    points to `/run --type`. A guard test (`startPaths.test.ts`) fails CI if
+    `runCompiledWorkflow` is called from anywhere but its definition.
 
 28. **The phone route: the business's own tunnel, or an end-to-end relay.** Decision 3
     and Kevin, 1 Dec 2026 11:15 (related decisions work list C9). Off-terminal sign-off
     defaults to the business's own tunnel, with TLS ending on the business's computer
-    (`cli/docs/off-terminal-own-tunnel.md`). A hosted relay is opt-in only
-    (`ARTURO_SIGN_OFF_ROUTE=hosted-relay`) and must be end-to-end encrypted: TLS still
-    ends on this computer and the relay passes the encrypted bytes through, so it can't
-    read anything. Arturo doesn't build or run a relay. What it can detect it refuses
+    (`cli/docs/off-terminal-own-tunnel.md`). A hosted relay is a loosening, not an
+    environment opt-in: the owner signs in, types a reason, a notice goes out, and a
+    fixed 12-hour wait applies (`HOSTED_RELAY_LOOSENING_HOURS`, `/off-terminal relay-on`);
+    anyone who can sign off may cancel, and a record is written that survives `/reset`.
+    The notice and `/off-terminal status` warn what the relay can still see, such as
+    timing, sizes, that a link was used, and the subdomain-certificate risk. It must
+    also be end-to-end encrypted: TLS still ends on this computer and the relay passes
+    the encrypted bytes through, so it can't read anything
+    (`ARTURO_SIGN_OFF_ROUTE=hosted-relay` with `ARTURO_SIGN_OFF_RELAY_TLS=passthrough`).
+    With the environment set but no completed loosening, Arturo refuses to start
+    off-terminal sign-off through a relay. Defaults never loosen (item 35): no flag or
+    environment variable turns a relay on by itself or shortens the wait. Arturo doesn't
+    build or run a relay. What it can detect it refuses
     (`cli/src/offterminal/signOffRoute.ts`): a relay not declared as passing TLS through
     (`ARTURO_SIGN_OFF_RELAY_TLS=passthrough`), so no link is sent and the listener won't
     start; a `PUBLIC_BASE_URL` on a known tunnel service that ends TLS on its own servers
@@ -783,7 +804,7 @@ deployment, and the product should not be represented as such.
     others; `parsePublicBaseUrl`); and a request that reaches the listener carrying a
     header only a decrypting proxy adds (`cf-ray`, `cf-connecting-ip`, `x-amz-cf-id`,
     `fastly-client-ip`, `cdn-loop` and others; `decideSignOffListenerRequest`). With a
-    relay opted in, the listener and `/off-terminal status` warn about the subdomain
+    completed loosening and the relay flags set, the listener and `/off-terminal status` warn about the subdomain
     certificate risk. Residual, not detectable from inside the computer: a relay or a
     tunnel on the business's own domain that decrypts and strips those headers; and a
     relay operator who controls the hostname it hands out can get its own certificate
@@ -809,6 +830,30 @@ deployment, and the product should not be represented as such.
     from the configured id (the name before an Ollama tag, with a dated suffix
     removed), so two names that are in fact the same weights under unrelated
     labels still cannot be told apart except by that fail-closed path.
+
+30. **Surfaces outside the terminal carry only notifications, and a go-ahead or sign-off of one named item.**
+    None of them takes free text that leads to an action, and none becomes a chat with
+    Arturo.
+
+31. **Memory never crosses clients or matters.** Memory written under one client or
+    matter is never read for work on another, and a store with unknown provenance is
+    treated as crossing.
+
+32. **No automatic memory consolidation.** No model merges, rewrites or summarises
+    Memory on its own. Every kept item keeps its source and label.
+
+33. **Simulated users are never presented as real.** Seeded or simulated people,
+    businesses, feedback or sign-offs are labelled as simulated everywhere they appear,
+    including exports and demos, and can never sign off or give a go-ahead.
+
+34. **No AI-written Procedure runs until a person signs it.** An AI may draft a
+    Procedure. It runs only after a person signs it with the usual Procedure signing.
+
+35. **Defaults never loosen.** Every loosening, including new switches, needs the owner,
+    a typed reason, a notice and the 12-hour wait (`SIGN_OFF_LOOSENING_HOURS`,
+    `OWNER_CHANGE_LOOSENING_HOURS`, `HOSTED_RELAY_LOOSENING_HOURS` and the matching
+    constants). No setting, flag or environment variable shortens those waits or turns a
+    loosening on by itself.
 
 ## Direction of travel
 
