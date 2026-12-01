@@ -130,7 +130,7 @@ describe("handleTaskCreateCommand", () => {
     );
 
     handleTaskCreateCommand([
-      "Review the toy safety evidence and list release-blocking gaps.",
+      "Review the toy safety evidence and list release-blocking gaps.", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(1);
@@ -186,7 +186,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Handle the daily pipeline run.",
       "--job",
-      "Pipeline",
+      "Pipeline", "--type", "general",
     ]);
 
     // The Task is created, not refused, and routed to the best-covering Worker.
@@ -229,7 +229,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Summarise what a good weekly client report should contain.",
       "--job",
-      "Client Onboarding",
+      "Client Onboarding", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(1);
@@ -264,7 +264,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Review the toy safety evidence and list release-blocking gaps.",
       "--job",
-      "Product Safety",
+      "Product Safety", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(0);
@@ -308,7 +308,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Handle the daily pipeline run.",
       "--job",
-      "Pipeline",
+      "Pipeline", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(1);
@@ -332,7 +332,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Review the supplied toy evidence.",
       "--job",
-      "Product Safety",
+      "Product Safety", "--type", "general",
     ]);
 
     expect(listJobs()[0]).toMatchObject({
@@ -389,7 +389,7 @@ describe("handleTaskCreateCommand", () => {
     );
 
     handleTaskCreateCommand([
-      "Verify last night's backup and record any failures.",
+      "Verify last night's backup and record any failures.", "--type", "general",
     ]);
 
     expect(listJobs()[0]).toMatchObject({
@@ -420,7 +420,7 @@ describe("handleTaskCreateCommand", () => {
     });
 
     handleTaskCreateCommand([
-      "Prepare the daily report.",
+      "Prepare the daily report.", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(0);
@@ -457,7 +457,7 @@ describe("handleTaskCreateCommand", () => {
     });
 
     handleTaskCreateCommand([
-      "Verify last night's backup.",
+      "Verify last night's backup.", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(0);
@@ -491,7 +491,7 @@ describe("handleTaskCreateCommand", () => {
     handleTaskCreateCommand([
       "Verify last night's backup.",
       "--job",
-      "Backups",
+      "Backups", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(0);
@@ -506,7 +506,7 @@ describe("handleTaskCreateCommand", () => {
     createSafetyJob();
 
     handleTaskCreateCommand([
-      "Review the toy safety evidence.",
+      "Review the toy safety evidence.", "--type", "general",
     ]);
 
     expect(listJobs()).toHaveLength(0);
@@ -556,7 +556,7 @@ describe("handleTaskCreateCommand", () => {
     const ask = () => createTask([
       "Summarize captured fashion sources and label uncertainty.",
       "--search-query",
-      "current recycled cotton outerwear trends",
+      "current recycled cotton outerwear trends", "--type", "general",
     ]);
 
     // This computer's setting alone never lets anything search (W3).

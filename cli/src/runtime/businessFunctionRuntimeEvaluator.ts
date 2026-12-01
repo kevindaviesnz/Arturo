@@ -596,7 +596,7 @@ export async function createEventTask(input: {
     ...(input.sourceTask ? carriedTaskArgs(input.sourceTask) : []),
     ...(input.inputArtefactRefs.length ? ["--input-artefact", input.inputArtefactRefs.join(",")] : []),
     ...(input.sourceTask ? ["--follows", input.sourceTask.id] : []),
-  ]);
+  ], { origin: "function-runtime" });
   const job = outcome.created && outcome.taskId ? getJob(outcome.taskId) : undefined;
   return job ? { job } : { refused: outcome.message.split("\n")[0] };
 }

@@ -340,7 +340,11 @@ export function refuseChangeReason(reason: string | undefined): WorkRefusal | un
 }
 
 /** The sentence the terminal shows for an owner-only change (the brief's fixed wording). */
-export const OWNER_CHANGE_ON_PAGE_TEXT = "Make this change on the company page, signed in as the owner.";
+// It used to say "Make this change on the company page, signed in as the
+// owner." The page was removed on 24 Nov 2026, so that sent owners nowhere
+// (demo 1 Dec 2026, must-fix 3). "No AI" off goes through the terminal's
+// owner sign-in now; the rest have no terminal path yet, and say so.
+export const OWNER_CHANGE_ON_PAGE_TEXT = "Only the owner can make this change, and Arturo has no way to make it at the terminal yet. Nothing was changed.";
 
 /** What a tightening lock is logged with when no reason is given (Grace). */
 export const NO_REASON_GIVEN = "No reason given";

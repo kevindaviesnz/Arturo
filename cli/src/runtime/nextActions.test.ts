@@ -86,7 +86,7 @@ describe("a restart between a Task finishing and what follows it", () => {
   afterEach(() => { vi.restoreAllMocks(); reset(); });
 
   const ask = (instruction: string) => {
-    const outcome = createTask([instruction, "--function", fn("Drafting"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise"]);
+    const outcome = createTask([instruction, "--function", fn("Drafting"), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", "--type", "general"]);
     expect(outcome.created, outcome.message).toBe(true);
     return outcome.taskId!;
   };

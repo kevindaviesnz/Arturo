@@ -31,9 +31,9 @@ The Regional Support Agency wants entitlement assessment framed as fair process,
 ```text
 /task                → 1 · "Analyse, using a fully synthetic and anonymised example only, how a hardship-grant request should be assessed as a process: evidence needed, eligibility questions, fairness and vulnerability considerations, appeal rights, and why a case manager must decide. Do not determine eligibility or identify anyone." · 1 (nothing to work from)
 /approval-status <task-id>
-/reject <task-id> "Example includes identifying details; reframe as an anonymised process before analysis."
+/reject <task-id> "Example includes identifying details; reframe as an anonymised process before analysis." --as "<your name>"
 /task                → 1 · "Revised analysis, fully synthetic and anonymised: analyse only the assessment process, evidence needs, fairness checks, appeal rights, and the point a case manager must decide. No identities, no determination." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

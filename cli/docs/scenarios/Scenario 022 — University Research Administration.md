@@ -32,7 +32,7 @@ Kauri University's Research Office wants grant-readiness checks that are gated, 
 
 ```text
 /task                → 1 · "Using synthetic assumptions only, draft a grant-readiness checklist for a research funding application: eligibility, ethics approval status, data-management plan, budget justification, and named gaps that must be resolved before submission. Do not claim access to a real application." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /create-human-task "Submission go/no-go" "Decide whether the application is ready to submit or what must be resolved first. Do not submit anything."
 /complete-human-task <human-task-id> "Not ready: ethics approval and the data-management plan are outstanding; resubmit for review once both are attached." --as "Research Office Manager"

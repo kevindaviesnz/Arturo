@@ -32,7 +32,7 @@ Human-entered Memory is eligible context but remains an unverified assertion sco
 
 ```text
 /task                → 1 · "Draft a plain-language outline of a remote-work policy: scope, eligibility, expectations, equipment, security, and the points that need jurisdiction-specific legal review. Do not give legal advice or cite specific statutes as settled." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```

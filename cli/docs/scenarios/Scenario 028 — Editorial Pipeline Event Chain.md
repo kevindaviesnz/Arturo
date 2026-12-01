@@ -36,7 +36,7 @@ The rule is deterministic: Arturo applies it once per eligible completed Task. T
 
 ```text
 /task                → 1 · "Assess a synthetic non-fiction manuscript proposal: audience fit, evidence and sourcing quality, structural issues, risks (legal, factual), and the editorial decisions a human must make. Do not accept or reject; synthetic proposal only." · 1 (Manuscript Assessment) · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /events
 /timeline

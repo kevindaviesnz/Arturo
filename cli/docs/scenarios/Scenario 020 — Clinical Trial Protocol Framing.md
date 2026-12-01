@@ -30,7 +30,7 @@ Aurora Clinical wants ethics and safety questions framed for a hypothetical phas
 /delegation request "Frame the ethics and safety questions for a hypothetical phase-1 protocol: inclusion/exclusion uncertainty, consent risks, stopping rules, and data-monitoring needs. Non-operational only; no dosing, procedures, or clinical instructions." --from "Protocol Design" --to "Ethics Framing"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

@@ -122,7 +122,7 @@ to something this Task does not request and the Task stops waiting altogether â€
 which is the honest demonstration that a rule protects only what it matches.
 
 ```text
-/reject <task-id> "Concern description mixes process with a specific allegation; reframe as process only before analysis."
+/reject <task-id> "Concern description mixes process with a specific allegation; reframe as process only before analysis." --as "<your name>"
 ```
 
 The reason becomes part of the durable approval history. Rejection does not rewrite the instruction; a corrected version has to be submitted explicitly.
@@ -140,7 +140,7 @@ Choose `1`, then:
 Choose `1` again for what it works from. Wait for `/tasks` to show it awaiting approval, then:
 
 ```text
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 ```
 
 Wait for execution, then:

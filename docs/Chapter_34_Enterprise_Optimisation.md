@@ -180,7 +180,7 @@ Run the advisory analysis:
 ```text
 /task-cap --capability optimization --bounded-task "SYNTHETIC OPTIMIZATION ANALYSIS. Baseline assumptions: 20 drafts/week; Candidate A uses 2 AI review runs per draft; Candidate B uses 1 combined review per draft plus specialist accessibility follow-up for 5 drafts/week; Candidate C removes specialist accessibility review. Hard constraints: retain accessibility scrutiny, visible evidence status, human release authority, privacy, and no external action. Reject infeasible candidates before comparison. Show deterministic arithmetic separately from assumptions; compare plausible benefits, failure modes, guardrail evidence, token-cost questions, sensitivity, and unknowns. Do not apply changes or claim measured improvement."
 /approvals
-/approve <optimization-task-id>
+/approve <optimization-task-id> --as "<your name>"
 /approval-status <optimization-task-id>
 /task inspect <optimization-task-id>
 ```

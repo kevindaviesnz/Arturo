@@ -34,7 +34,7 @@ The running Function evaluates the Event and **may** create bounded work — or 
 
 ```text
 /task                → 1 · "Using a synthetic alert only, prepare a triage plan for a suspected customer-database anomaly: known facts, hypotheses, evidence to request, severity criteria, customer-impact questions, and authorised decision points. Do not claim telemetry access or execute containment." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /events
 ```

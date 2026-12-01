@@ -39,7 +39,7 @@ describe("the chain counter on createTask --follows", () => {
   afterEach(() => { vi.restoreAllMocks(); reset(); });
 
   const ask = (instruction: string, extra: string[] = []) =>
-    createTask([instruction, "--function", drafting(), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...extra]);
+    createTask([instruction, "--function", drafting(), "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...extra, "--type", "general"]);
   // A finished result nobody needs to sign off (not written by an AI model), at a given depth.
   const finishedAt = (depth: number) => {
     const outcome = ask("Draft the heads of terms.");

@@ -24,7 +24,7 @@ Meridian Newsroom wants claims turned into checkable questions, with an editor a
 ```text
 /memory add "Separate what a source says from what is established; never present an unverified claim as fact." --scope "Fact Check Desk"
 /task                → 1 · "For a hypothetical local story claiming a new cycleway cut commute times by 30 percent, list the specific claims to verify, the primary sources and data needed, the caveats, and which statements must not run until checked. Do not assert any figure as verified." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

@@ -188,6 +188,9 @@ export function saveJob(
     webSearchQuery:
       job.webSearchQuery ??
       null,
+    workType:
+      job.workType ??
+      null,
     inputArtefactRefs:
       job.inputArtefactRefs
         ? JSON.stringify(
@@ -274,6 +277,7 @@ export function saveJob(
         follow_up_depth,
         scheduled_occurrence_at,
         web_search_query,
+        work_type,
         input_artefact_refs,
         artefact_approval_dependencies,
         review_token,
@@ -324,6 +328,7 @@ export function saveJob(
         @followUpDepth,
         @scheduledOccurrenceAt,
         @webSearchQuery,
+        @workType,
         @inputArtefactRefs,
         @artefactApprovalDependencies,
         @reviewToken,
@@ -388,6 +393,7 @@ export function loadJobs(): Job[] {
           follow_up_depth as followUpDepth,
           scheduled_occurrence_at as scheduledOccurrenceAt,
           web_search_query as webSearchQuery,
+          work_type as workType,
           input_artefact_refs as inputArtefactRefs,
           artefact_approval_dependencies as artefactApprovalDependencies,
           review_token as reviewToken,
@@ -487,6 +493,9 @@ export function loadJobs(): Job[] {
       undefined,
     webSearchQuery:
       row.webSearchQuery ??
+      undefined,
+    workType:
+      row.workType ??
       undefined,
     inputArtefactRefs:
       parseRequiredCapabilities(

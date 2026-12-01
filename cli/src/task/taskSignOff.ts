@@ -48,7 +48,7 @@ export type TaskSignOffOutcome = {
   readonly code?: string;
 };
 
-const USAGE = 'Usage: /task signoff <task-id> [--as "<human-worker>"] [--accepted-by "<name>"] [--email-date "<date>"] [--email-subject "<subject>"] [--email-from "<sender>"]';
+const USAGE = 'Usage: /task signoff <task-id> --as "<your name>" [--accepted-by "<name>"] [--email-date "<date>"] [--email-subject "<subject>"] [--email-from "<sender>"]';
 
 const NOTE_FLAGS = new Set(["--accepted-by", "--email-date", "--email-subject", "--email-from"]);
 

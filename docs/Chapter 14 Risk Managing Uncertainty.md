@@ -82,7 +82,7 @@ description is wrong with the first.
 If the prompt is safe and properly limited, approve it:
 
 ```text
-/approve task-1
+/approve task-1 --as "<your name>"
 ```
 
 ```text
@@ -117,7 +117,7 @@ If important context is missing, reject instead — use the second Task,
 which asked Arturo to name what is unknown from a description it never saw:
 
 ```text
-/reject task-2 "The description is too incomplete for useful analysis."
+/reject task-2 "The description is too incomplete for useful analysis." --as "<your name>"
 ```
 
 ```text

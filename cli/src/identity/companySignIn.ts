@@ -414,7 +414,11 @@ export function turnOnSignIn(input: { readonly enterpriseId: string; readonly ow
 }
 
 /** The sentence an owner-only change made at the terminal is refused with (brief section 5). */
-export const OWNER_CHANGE_ON_PAGE = "Make this change on the company page, signed in as the owner.";
+// It used to say "Make this change on the company page, signed in as the
+// owner." The page was removed on 24 Nov 2026, so that sent owners nowhere
+// (demo 1 Dec 2026, must-fix 3). "No AI" off goes through the terminal's
+// owner sign-in now; the rest have no terminal path yet, and say so.
+export const OWNER_CHANGE_ON_PAGE = "Only the owner can make this change, and Arturo has no way to make it at the terminal yet. Nothing was changed.";
 
 /**
  * Why an actor may not make an owner-only change at this business, or
@@ -755,4 +759,117 @@ export function clearSignIn(): void {
   clearPersistedSignIn();
   clearPersistedGoAheadRights();
   guesses.clear();
+}
+
+/**
+ * Where a business's owner stands for signing in at the terminal (demo
+ * 1 Dec 2026, must-fix 3). The company page was removed on 24 Nov, so the
+ * terminal's /owner-password is now the only way an owner gets a password.
+ *
+ *   - off: sign-in is off, so there is no owner account yet;
+ *   - no-password: sign-in is on and the owner has never chosen a password;
+ *   - has-password: the owner has a password;
+ *   - unreadable: a sign-in record exists but does not verify (fail closed).
+ *
+ * SIDE EFFECT: Reads sign-in state.
+ */
+export type OwnerPasswordStatus =
+  | { readonly state: "off" }
+  | { readonly state: "unreadable" }
+  | { readonly state: "no-password" | "has-password"; readonly owner: string; readonly ownerWorker: string };
+
+export function ownerPasswordStatus(enterpriseId: string): OwnerPasswordStatus {
+  const stored = loadCompanySignIns().find((one) => one.enterpriseId === enterpriseId);
+  if (!stored) return { state: "off" };
+  const record = signInRecord(enterpriseId);
+  if (!record) return { state: "unreadable" };
+  const owner = getWorker(record.ownerWorker)?.displayName ?? record.ownerWorker;
+  return {
+    state: loadSignInPassword(record.ownerUserId) ? "has-password" : "no-password",
+    owner,
+    ownerWorker: record.ownerWorker,
+  };
+}
+
+/**
+ * Sets the owner's password at the terminal. Every check runs before
+ * anything is written:
+ *
+ *   - sign-in off: the person named as owner must work at the business and be
+ *     able to sign off; sign-in is turned on with them as owner (people who
+ *     can sign off keep that right under a grant in the owner's name) and the
+ *     password is set;
+ *   - sign-in on, no password yet: the password is set for the recorded owner,
+ *     on this computer, as claimOwnerAccount always allowed;
+ *   - a password already set: only with the current one. A forgotten
+ *     password is a new invite code from `npm run identity -- invite`, used
+ *     with /owner-password --code.
+ *
+ * No email is asked for: the terminal never asks for one (setup brief).
+ * The session the password change starts is ended at once.
+ *
+ * SIDE EFFECT: May turn sign-in on, write a password and the authority log.
+ */
+export function setOwnerPasswordAtTerminal(input: {
+  readonly enterpriseId: string;
+  readonly password: string;
+  readonly owner?: string;
+  readonly currentPassword?: string;
+  readonly now?: number;
+}): { readonly owner: string; readonly turnedOn: boolean } | Refusal {
+  const enterprise = getEnterprise(input.enterpriseId);
+  if (!enterprise) return { refused: "Choose your business first. Nothing was changed." };
+  const problem = passwordProblem(input.password);
+  if (problem) return { refused: `${problem} Nothing was changed.` };
+  const now = input.now ?? Date.now();
+  const status = ownerPasswordStatus(enterprise.id);
+  const finish = (outcome: { readonly token: string; readonly name: string } | Refusal, turnedOn: boolean) => {
+    if ("refused" in outcome) return { refused: `${outcome.refused} Nothing was changed.` };
+    signOut(outcome.token);
+    return { owner: outcome.name, turnedOn };
+  };
+  if (status.state === "unreadable") {
+    return { refused: `${enterprise.name}'s sign-in record does not verify, so Arturo can't tell who the owner is. Nothing was changed.` };
+  }
+  if (status.state === "off") {
+    const named = (input.owner ?? "").trim();
+    if (!named) return { refused: `Say who owns ${enterprise.name}. Nothing was changed.` };
+    const person = personAt(enterprise.id, named);
+    if (!person) return { refused: `Nobody called ${named} works at ${enterprise.name}. Add yourself as a person who can sign off first (/add-human-worker). Nothing was changed.` };
+    if (!isApprovalCapableMode(getWorker(person)?.humanMode)) return { refused: `${person} cannot sign off work, so they cannot be the owner. Nothing was changed.` };
+    const on = turnOnSignIn({ enterpriseId: enterprise.id, owner: person, now });
+    if ("refused" in on) return { refused: `${on.refused} Nothing was changed.` };
+    return finish(redeemInvite({ code: on.code, password: input.password, now }), true);
+  }
+  if (status.state === "no-password") {
+    const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor: undefined, now });
+    if ("refused" in invite) return { refused: `${invite.refused} Nothing was changed.` };
+    return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+  }
+  const current = input.currentPassword ?? "";
+  if (!current) return { refused: "Type your current password first. Nothing was changed." };
+  const signedIn = signIn({ name: status.ownerWorker, password: current, from: "terminal", now });
+  if ("refused" in signedIn) return { refused: `${signedIn.refused} Nothing was changed.` };
+  const actor = accountFromSession(signedIn.token);
+  signOut(signedIn.token);
+  if (!actor || actor.roles.get(enterprise.id) !== "owner") return { refused: `Only the owner of ${enterprise.name} can change the owner's password. Nothing was changed.` };
+  const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor, now });
+  if ("refused" in invite) return { refused: `${invite.refused} Nothing was changed.` };
+  return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+}
+
+/**
+ * Uses an invite code at the terminal to choose a password: the code from
+ * `npm run identity -- signin-on` or `invite` (the company page that used to
+ * take it was removed). The session it starts is ended at once.
+ *
+ * SIDE EFFECT: Consumes the invite and writes the password.
+ */
+export function setPasswordWithInviteCode(input: { readonly code: string; readonly password: string; readonly now?: number }): { readonly name: string } | Refusal {
+  const problem = passwordProblem(input.password);
+  if (problem) return { refused: `${problem} Nothing was changed.` };
+  const outcome = redeemInvite({ code: input.code, password: input.password, ...(input.now !== undefined ? { now: input.now } : {}) });
+  if ("refused" in outcome) return { refused: `${outcome.refused} Nothing was changed.` };
+  signOut(outcome.token);
+  return { name: outcome.name };
 }

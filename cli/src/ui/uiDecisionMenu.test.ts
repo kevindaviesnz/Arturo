@@ -79,14 +79,22 @@ describe("deciding through the guided flow", () => {
     expect(isCommandMenuActive()).toBe(false);
   });
 
-  it("approves the only waiting Task as the only approver, asking nothing", () => {
+  // Demo 1 Dec 2026 must-fix 2: Arturo never takes the only person on record
+  // to be whoever is typing. They choose their own name, even when it is the
+  // only one.
+  it("asks who is deciding even as the only approver, then approves the only waiting Task", async () => {
     const job = waitingJob("Analyse the brief");
     addWorker(createHumanWorker("Priya Raman", "guardian", undefined, "available"));
 
     const entries = startDecisionMenu("approve");
 
+    expect(entries[0].label).toBe("Who is deciding?");
     expect(entries[0].body).toContain("Priya Raman");
-    expect(entries[0].body).toContain(job.id);
+    expect(isCommandMenuActive()).toBe(true);
+
+    const decided = await handleCommandMenuReply("1");
+    expect(decided?.[0].body).toContain("Priya Raman");
+    expect(decided?.[0].body).toContain(job.id);
     expect(isCommandMenuActive()).toBe(false);
   });
 
@@ -107,7 +115,7 @@ describe("deciding through the guided flow", () => {
     expect(decided?.[0].body).toContain("Priya Raman");
   });
 
-  it("asks who is deciding only when more than one person could", async () => {
+  it("asks who is deciding, listing everyone who could", async () => {
     waitingJob("Analyse the brief");
     addWorker(createHumanWorker("Priya Raman", "guardian", undefined, "available"));
     addWorker(createHumanWorker("Sam Okonjo", "reviewer", undefined, "available"));
@@ -139,8 +147,11 @@ describe("deciding through the guided flow", () => {
     expect(approverNamesForJob(job.id)).toEqual(["Priya Raman"]);
 
     const entries = startDecisionMenu("approve");
-    // One candidate, so it decides without asking who.
-    expect(entries[0].label).not.toBe("Who is deciding?");
+    // One candidate, offered alone: they still choose their own name
+    // (demo 1 Dec 2026 must-fix 2).
+    expect(entries[0].label).toBe("Who is deciding?");
+    expect(entries[0].body).toContain("Priya Raman");
+    expect(entries[0].body).not.toContain("Sam Okonjo");
   });
 
   it("takes every approval-capable person when no designation is recorded", () => {
@@ -157,7 +168,9 @@ describe("deciding through the guided flow", () => {
     waitingJob("Analyse the brief");
     addWorker(createHumanWorker("Priya Raman", "guardian", undefined, "available"));
 
-    const entries = startDecisionMenu("reject");
+    const who = startDecisionMenu("reject");
+    expect(who[0].label).toBe("Who is deciding?");
+    const entries = (await handleCommandMenuReply("1"))!;
     expect(entries[0].label).toBe("Why are you turning it down?");
 
     // Blank re-asks rather than recording an empty reason.

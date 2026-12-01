@@ -27,7 +27,7 @@ Reply `yes` to each proposed Worker.
 
 ```text
 /task                → 1 · "For a hypothetical neurodegenerative-disease programme, create a non-operational research-question map covering mechanism uncertainty, evidence types needed, reproducibility, translational risk, safety unknowns, and stop criteria. Do not invent studies or provide laboratory, synthesis, dosing, or clinical instructions." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

@@ -239,6 +239,9 @@ export function demoGovernedTaskStep(): DemoStep {
       DEMO_ENTERPRISE_NAME,
       "--input-artefact",
       DEMO_AGREEMENT_REFERENCE,
+      // Every Task a person starts names its work type (demo 1 Dec 2026 must-fix 1).
+      "--type",
+      "general",
     ],
     narrative: "Task created — held by policy, awaiting approval",
   };

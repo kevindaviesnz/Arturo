@@ -63,6 +63,11 @@ import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/st
 import { clearNextActions } from "./nextActions";
 
 import { ensureTestSigner } from "../testing/cliTestSetup";
+import { getJob } from "./jobQueue";
+import { getApprovalChain } from "./approvalChainStore";
+import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
+import { createHumanWorker } from "../control/workers";
+import { decideApproval } from "../repl/approvalCommands";
 
 function createAndSaveEnterprise(
   input: Parameters<typeof persistEnterprise>[0]
@@ -205,6 +210,12 @@ describe("Business Function Runtime signal evaluation", () => {
     // Created through createTask: queued for the staffed Worker, under the
     // Function and its business.
     expect(listJobs()[0].task.startsWith("Assess the submitted toy safety evidence.")).toBe(true);
+    // The first Task at a business waits for a person's go-ahead (demo
+    // 1 Dec 2026 must-fix 1). A person gives it; then it is queued as before.
+    expect(getJob(listJobs()[0].id)?.status).toBe("awaiting_approval");
+    expect(getApprovalChain(listJobs()[0].id)?.governancePolicyId).toBe(FIRST_TASK_GO_AHEAD_RULE_ID);
+    addWorker(createHumanWorker("Kevin", "guardian"));
+    expect(decideApproval([listJobs()[0].id, "--as", "Kevin"]).recorded).toBe(true);
     expect(listJobs()[0]).toMatchObject({
       status: "queued",
       worker: "product-safety-worker",
@@ -384,6 +395,12 @@ describe("Business Function Runtime signal evaluation", () => {
     expect(evaluations).toHaveLength(1);
     expect(evaluations[0].runtimeId).toBe(runtime.id);
     expect(listJobs()).toHaveLength(1);
+    // The first Task at a business waits for a person's go-ahead (demo
+    // 1 Dec 2026 must-fix 1). A person gives it; then it is queued as before.
+    expect(getJob(listJobs()[0].id)?.status).toBe("awaiting_approval");
+    expect(getApprovalChain(listJobs()[0].id)?.governancePolicyId).toBe(FIRST_TASK_GO_AHEAD_RULE_ID);
+    addWorker(createHumanWorker("Kevin", "guardian"));
+    expect(decideApproval([listJobs()[0].id, "--as", "Kevin"]).recorded).toBe(true);
     expect(listJobs()[0]).toMatchObject({
       task: "Determine whether a toy is ready for safety assessment.",
       status: "queued",

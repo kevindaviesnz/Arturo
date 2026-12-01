@@ -34,7 +34,7 @@ A Schedule creates a dormant Task immediately; it cannot run before its first du
 
 ```text
 /task                → 1 · "Draft a triage rubric for inbound support tickets: severity levels, information needed from the customer, escalation criteria, and when a human must reply. Do not claim access to the ticket system or customer data." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```

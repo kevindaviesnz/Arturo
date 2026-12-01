@@ -153,7 +153,7 @@ Create a deterministic approval rule before requesting the analysis:
 ```text
 /governance policy add "Historical product conclusions require founder review" --effect require-approval --capability "analysis"
 /governance policy inspect "Historical product conclusions require founder review"
-/task create "Compare the conventional response to Arturo's historical staffing-plan validation failures with the response an Arturo-operated company would use. Identify ownership, verification, documentation, governance, and learning gaps. Use only the supplied reconstruction context, label assumptions, and do not claim code changes or external research."
+/task create "Compare the conventional response to Arturo's historical staffing-plan validation failures with the response an Arturo-operated company would use. Identify ownership, verification, documentation, governance, and learning gaps. Use only the supplied reconstruction context, label assumptions, and do not claim code changes or external research." --type general
 /tasks
 /approvals
 ```
@@ -162,7 +162,7 @@ Copy the new governed Task ID, then inspect and approve it:
 
 ```text
 /approval-status <task-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /approval-status <task-id>
 /task inspect <task-id>
 ```

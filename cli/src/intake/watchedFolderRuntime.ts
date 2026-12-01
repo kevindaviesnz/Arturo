@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { formatArtefactReference } from "../artefacts/artefact";
 import { createArtefact } from "../artefacts/artefactStore";
-import { handleTaskCreateCommand } from "../repl/taskRoutingCommands";
+import { createTask } from "../repl/taskRoutingCommands";
 import { listJobs } from "../runtime/jobQueue";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
 import {
@@ -139,7 +139,10 @@ function createTaskForFile(
   try {
     // The arguments that follow "create", as the interface passes them. With
     // "create" included, a real Task's instruction began "create Summarise…".
-    handleTaskCreateCommand([
+    // A watched folder is a listener: nobody picks a type as each file
+    // arrives (task/taskStartCheck.ts), but its Tasks still wait for the
+    // first go-ahead like every other.
+    console.log(createTask([
       watched.instruction,
       "--function",
       watched.functionLabel,
@@ -147,7 +150,7 @@ function createTaskForFile(
       watched.enterpriseName,
       "--input-artefact",
       artefactReference,
-    ]);
+    ], { origin: "watched-folder" }).message);
   } finally {
     console.log = originalLog;
   }

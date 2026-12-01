@@ -36,7 +36,7 @@ The Task is held in **Awaiting approval** before any model call. Exercise
 rejection when the evidence is insufficient:
 
 ```text
-/reject <task-id> "Policy wording, loss evidence, and customer-impact information are missing."
+/reject <task-id> "Policy wording, loss evidence, and customer-impact information are missing." --as "<your name>"
 /approval-status <task-id>
 /tasks
 /timeline

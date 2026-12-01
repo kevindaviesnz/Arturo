@@ -42,7 +42,7 @@ describe("Job governance integration", () => {
     expect(getJob(job.id)?.status).toBe("awaiting_approval");
 
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    handleApproveCommand([job.id]);
+    handleApproveCommand([job.id, "--as", "Kevin"]); // --as: nobody is chosen for the person any more (demo 1 Dec 2026, must-fix 2)
     expect(getApprovalChain(job.id)?.status).toBe("approved");
     expect(getApprovalChain(job.id)?.decisions[0].worker).toBe("Kevin");
     expect(getJob(job.id)?.status).toBe("queued");
@@ -59,7 +59,7 @@ describe("Job governance integration", () => {
     const job = enqueueJob("Release toy", undefined, { requiredCapabilities: ["safety"] });
     await processNextQueuedJob(() => undefined);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    handleRejectCommand([job.id, "Evidence is incomplete"]);
+    handleRejectCommand([job.id, "Evidence is incomplete", "--as", "Kevin"]); // --as: see above
     expect(getApprovalChain(job.id)?.status).toBe("rejected");
     expect(getApprovalChain(job.id)?.decisions[0].worker).toBe("Kevin");
     expect(getJob(job.id)?.status).toBe("failed");

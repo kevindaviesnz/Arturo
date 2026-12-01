@@ -84,7 +84,7 @@ describe("setting up a business and its clients", () => {
   it("gives work for a client that client's record as data, shows the owner's words, and carries the client on a retry", async () => {
     const { area } = await lawPractice();
     const { clientId } = addClient(["Jane Smith", "--phone", "021 555 0101", "--detail", "Matter: Lease", "--as", "Amy Chen"]);
-    const outcome = createTask(["Draft a welcome letter.", "--function", area.id, "--enterprise", area.enterpriseId, "--client", clientId!, "--asked-by", "Amy Chen"]);
+    const outcome = createTask(["Draft a welcome letter.", "--function", area.id, "--enterprise", area.enterpriseId, "--client", clientId!, "--asked-by", "Amy Chen", "--type", "general"]);
     expect(outcome).toMatchObject({ created: true });
     const job = getJob(outcome.taskId!)!;
     expect(job.clientId).toBe(clientId);
@@ -110,7 +110,7 @@ describe("setting up a business and its clients", () => {
     const proposal = await proposeClientAssistant(repiling.id, async () => "none") as AssistantProposal;
     createClientAssistant({ enterpriseId: repiling.id, proposalId: proposal.id, as: "Kevin Davies" });
     const area = listBusinessFunctionDefinitions().find((row) => row.enterpriseId === repiling.id)!;
-    const refused = createTask(["Quote the job.", "--function", area.id, "--enterprise", repiling.id, "--client", clientId!]);
+    const refused = createTask(["Quote the job.", "--function", area.id, "--enterprise", repiling.id, "--client", clientId!, "--type", "general"]);
     expect(refused).toMatchObject({ created: false });
     expect(refused.message).toContain("No client client-1 is recorded for this company");
     expect(listJobs()).toEqual([]);

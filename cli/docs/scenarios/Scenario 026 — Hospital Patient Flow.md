@@ -37,7 +37,7 @@ Reply `yes` to each proposed Worker across all three Functions.
 /delegation request "Frame the discharge-readiness questions for a synthetic medically-stable patient awaiting a home-support package: safety checks, follow-up needs, information a clinician must confirm, and the point a human must decide. No real patient data; no clinical instructions." --from "Discharge Planning" --to "Triage Support"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

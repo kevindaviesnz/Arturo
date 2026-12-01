@@ -31,9 +31,9 @@ Rimu University wants suspected-integrity cases framed as fair process, gated, a
 ```text
 /task                → 1 · "Analyse, using a fully synthetic and anonymised example only, how a suspected-collusion case should be handled as fair process: evidence standards, the student's right to respond, proportionality, appeal rights, and why a panel must decide. Do not make a finding or identify anyone." · 1 (nothing to work from)
 /approval-status <task-id>
-/reject <task-id> "Example includes identifying details; reframe as anonymised process before analysis."
+/reject <task-id> "Example includes identifying details; reframe as anonymised process before analysis." --as "<your name>"
 /task                → 1 · "Revised analysis, fully synthetic and anonymised: analyse only the fair-process steps, evidence standards, right to respond, proportionality, and appeal rights, and the point a panel must decide. No identities, no finding." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

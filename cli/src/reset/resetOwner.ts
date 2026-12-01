@@ -6,8 +6,8 @@
  * trusted-host branch: refuseUnlessOwner is always asked with terminal
  * "refused", so a missing actor is a refusal, never a pass.
  *
- * The person signs in at the terminal with the same name and password they
- * use on the company page (companySignIn.signIn, with its wrong-guess limit).
+ * The person signs in at the terminal with their name and the password set
+ * with /owner-password (companySignIn.signIn, with its wrong-guess limit).
  * The session lasts only for the check and is ended straight away.
  *
  * SIDE EFFECT: Reads businesses and sign-in state; starts and ends a session.

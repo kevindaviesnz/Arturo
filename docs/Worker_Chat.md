@@ -172,7 +172,7 @@ That output check is a defensive guard, not a proof system. The deterministic pr
 If chat identifies useful follow-up work, submit it explicitly through a governed work path:
 
 ```text
-/task create "Review the supplied component dimensions and material evidence for choking and allergy risks."
+/task create "Review the supplied component dimensions and material evidence for choking and allergy risks." --type general
 ```
 
 Then verify the Task and any required approval:

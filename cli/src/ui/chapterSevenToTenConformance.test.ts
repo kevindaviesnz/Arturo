@@ -76,6 +76,11 @@ import {
 } from "./uiMemoryEntries";
 
 import { ensureTestSigner } from "../testing/cliTestSetup";
+import { getJob } from "../runtime/jobQueue";
+import { getApprovalChain } from "../runtime/approvalChainStore";
+import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
+import { createHumanWorker } from "../control/workers";
+import { decideApproval } from "../repl/approvalCommands";
 
 function createAndSaveEnterprise(
   input: Parameters<typeof persistEnterprise>[0]
@@ -152,6 +157,12 @@ describe("Chapters 7–10 conformance", () => {
     );
 
     expect(listJobs()).toHaveLength(1);
+    // The first Task at a business waits for a person's go-ahead (demo
+    // 1 Dec 2026 must-fix 1). A person gives it; then it is queued as before.
+    expect(getJob(listJobs()[0].id)?.status).toBe("awaiting_approval");
+    expect(getApprovalChain(listJobs()[0].id)?.governancePolicyId).toBe(FIRST_TASK_GO_AHEAD_RULE_ID);
+    addWorker(createHumanWorker("Kevin", "guardian"));
+    expect(decideApproval([listJobs()[0].id, "--as", "Kevin"]).recorded).toBe(true);
     const completed = await processNextQueuedJob();
     expect(completed?.status).toBe("completed");
 

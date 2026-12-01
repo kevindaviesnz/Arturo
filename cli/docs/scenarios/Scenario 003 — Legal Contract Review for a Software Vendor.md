@@ -37,7 +37,7 @@ This is a deterministic business rule — it holds matching work for a person, a
 ```text
 /task                → 1 · "Using synthetic assumptions only, identify the material commercial issues a principal lawyer should check in a software supply agreement: liability, indemnities, IP ownership, data protection, termination, and service levels. Separate general issue-spotting from claims needing the actual contract text. Do not give legal advice or claim to have read a real agreement." · 1 (nothing to work from)
 /approval-status <task-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /tasks
 /task inspect <task-id>
 ```

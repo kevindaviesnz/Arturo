@@ -32,7 +32,7 @@ Farmwise Advisory wants seasonal guidance framed, gated, scheduled, and bounded 
 
 ```text
 /task                → 1 · "Analyse, using synthetic assumptions only, the considerations for planning a pasture-renewal programme on a temperate dairy farm: soil and climate evidence needed, timing trade-offs, cost factors, agronomic uncertainties, and the decisions a qualified adviser must make. Do not specify agrichemical rates or guarantee outcomes." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /timeline
 ```

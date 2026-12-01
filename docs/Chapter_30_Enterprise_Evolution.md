@@ -160,7 +160,7 @@ Run a second pilot to exercise the new policy:
 ```text
 /task-cap --capability review --bounded-task "Review the revised fictional instruction—'Choose Continue to move to the next step'—for remaining accessibility questions and missing evidence."
 /approvals
-/approve <governed-task-id>
+/approve <governed-task-id> --as "<your name>"
 /approval-status <governed-task-id>
 /task inspect <governed-task-id>
 ```

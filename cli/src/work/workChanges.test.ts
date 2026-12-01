@@ -78,7 +78,7 @@ const open = (input: Partial<CreateWorkInput> & { name: string; kind: string }):
 };
 
 const task = (instruction: string, ...args: string[]) =>
-  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args]);
+  createTask([instruction, "--function", functionId, "--enterprise", enterpriseId, "--asked-by", "Amy Wise", ...args, "--type", "general"]);
 
 describe("changing named work", () => {
   beforeEach(setUp);

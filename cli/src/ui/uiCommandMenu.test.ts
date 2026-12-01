@@ -89,6 +89,17 @@ describe("interactive /enterprise and /function menus", () => {
 
   /** Sets up an Enterprise + Function staffed by one capable AI Worker. */
 
+  /** A person typing at the terminal: the guided work-type pick runs. Restored after each test. */
+  let ttyBefore: { value: boolean | undefined } | undefined;
+  function asPersonAtTerminal(): void {
+    ttyBefore = { value: process.stdin.isTTY };
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+  }
+  afterEach(() => {
+    if (ttyBefore) Object.defineProperty(process.stdin, "isTTY", { value: ttyBefore.value, configurable: true });
+    ttyBefore = undefined;
+  });
+
   function seedStaffedFunctionWithSigner(): { enterpriseId: string; functionId: string } {
     const seeded = seedStaffedFunction();
     ensureTestSigner({ enterpriseId: seeded.enterpriseId });
@@ -407,6 +418,7 @@ describe("interactive /enterprise and /function menus", () => {
    * and invisible.
    */
   it("offers a completed Human Task as work to continue from", async () => {
+    asPersonAtTerminal();
     seedStaffedFunctionWithSigner();
     clearHumanTasks();
     const inspection = createHumanTask({
@@ -433,6 +445,12 @@ describe("interactive /enterprise and /function menus", () => {
     expect(picker?.[0].body).toContain("what a person found");
     expect(picker?.[0].body).toContain(inspection.id);
 
+    // A person at the terminal picks the work type, then creates the Task
+    // (demo 1 Dec 2026 must-fix 1: every Task a person starts has one).
+    const typeAsk = await handleCommandMenuReply("1");
+    expect(typeAsk?.[0].body).toContain("What kind of work is this?");
+    expect(listJobs()).toHaveLength(0);
+    await handleCommandMenuReply("1"); // the first type listed
     const created = await handleCommandMenuReply("1");
     expect(created?.[0].label).toBe("Task created");
 
@@ -474,6 +492,7 @@ describe("interactive /enterprise and /function menus", () => {
   });
 
   it("creates a task from a plain description, no switches", async () => {
+    asPersonAtTerminal();
     seedStaffedFunctionWithSigner();
     startTaskMenu();
 
@@ -486,9 +505,16 @@ describe("interactive /enterprise and /function menus", () => {
     expect(evidenceAsk?.[0].label).toBe("Does this task need anything else?");
     expect(evidenceAsk?.[0].body).not.toContain("--");
 
-    const done = await handleCommandMenuReply("1"); // nothing to work from
+    // The work type is picked by the person, then the first Task waits for a
+    // signed go-ahead (demo 1 Dec 2026 must-fix 1).
+    const typeAsk = await handleCommandMenuReply("1"); // nothing to work from
+    expect(typeAsk?.[0].body).toContain("What kind of work is this?");
+    expect(typeAsk?.[0].body).not.toContain("--");
+    const goAhead = await handleCommandMenuReply("1"); // the first type listed
+    expect(goAhead?.[0].body).toContain("first Task");
+    const done = await handleCommandMenuReply("1");
     expect(done?.[0].label).toBe("Task created");
-    expect(done?.[0].body).toContain("task queued");
+    expect(done?.[0].body).toContain("awaiting a go-ahead");
     expect(done?.[0].body).toContain("Customer Enquiries");
     expect(isCommandMenuActive()).toBe(false);
   });

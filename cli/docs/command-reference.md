@@ -37,7 +37,7 @@ missing from the tables below, so a new command cannot ship undocumented.
 | `/talk` | Tell your assistant about a new client in your own words. |
 | `/assistant` | See who takes down new clients, or have Arturo propose a Personal Assistant. |
 | `/clients` | List a business's clients. |
-| `/work` | Open named work (a matter, a book or a deal), list or inspect it, turn "no AI" on for it, or cancel it. |
+| `/work` | Open named work (a matter, a book or a deal), list or inspect it, turn "no AI" on for it (the owner turns it off, signing in at the terminal), or cancel it. |
 | `/client` | Add a client directly, after checking for one already recorded who may be the same. |
 
 ## Workers and work
@@ -51,7 +51,7 @@ missing from the tables below, so a new command cannot ship undocumented.
 | `/add-human-worker` | Register a Human Worker with optional role guidance, contact metadata, availability, and specialization. |
 | `/refine-worker` | Update a Worker's specialization using the supported refinement workflow. |
 | `/tasks` | List bounded Tasks and their current state, routing, evidence, and result preview. |
-| `/task` | Create one bounded Task for an ongoing Function, or inspect one complete Task record. |
+| `/task` | Create one bounded Task for an ongoing Function, or inspect one complete Task record. A Task a person starts names its work type (`--type`, typed `--work`, or the `/task` list). |
 | `/chat` | Talk to an AI Worker in a process-local, read-only conversation. |
 | `/ask` | Submit a one-off plain-English objective to Arturo's workflow planner. |
 
@@ -87,8 +87,8 @@ every model-backed command until you change it there. See
 |---|---|
 | `/governance` | Inspect Governance or manage deterministic policies. |
 | `/approvals` | List pending and recorded approval decisions. |
-| `/approve` | Approve a governed Task using the configured signing controls. |
-| `/reject` | Reject a governed Task and record the reason. |
+| `/approve` | Approve a governed Task, or give a business its first go-ahead, in your own name with `--as`. |
+| `/reject` | Reject a governed Task in your own name with `--as`, and record the reason. |
 | `/approval-status` | Inspect the approval chain for one Task. |
 | `/human-tasks` | List Human Tasks and their states. |
 | `/human-task` | Inspect one Human Task, its instructions, notes, and available actions. |
@@ -101,6 +101,11 @@ every model-backed command until you change it there. See
 Approval authorises the proposed execution boundary. It is not a judgement that
 the eventual result is correct, safe, or externally verified.
 
+Every decision names who made it: `/approve`, `/reject` and `/task signoff`
+refuse without `--as "<your name>"`, even when only one person is on record,
+because Arturo cannot tell who is at the keyboard. Until a go-ahead has been
+given at a business, each new Task waits for one (see `/approvals`).
+
 ## Terminal
 
 | Command | What it does |
@@ -108,9 +113,14 @@ the eventual result is correct, safe, or externally verified.
 | `/clear` | Clear the terminal display without deleting Arturo records. |
 | `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
+| `/owner-password` | Set the owner's sign-in password at this terminal, typed hidden. Needs the current password if one is set, or a code from `--code`. |
 | `/sign-off-rule` | Say who may sign off a business function's work: only a person, or a person or an AI worker the owner has given a grant. |
 | `/help` | Show the command overview or detailed help for one command. |
 | `/exit` | Stop the native terminal interface. |
+
+`/owner-password` is how an owner gets the password the owner sign-in asks for:
+`/reset`, letting an AI worker accept work, and turning "no AI" off all ask for
+it. The password is typed hidden and never echoed or kept in history.
 
 `/clear` affects the display only. `/reset` asks the owner to sign in, offers a
 copy of signed records first, needs the business name typed, and has no undo.

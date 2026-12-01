@@ -52,7 +52,7 @@ the rule is a standing boundary, not something the transcript demonstrates.
 /delegation request "Analyse a synthetic scenario where trap-line data suggests a rising predator population near a nesting site: evidence needed, high-level response options, non-target risks, and the field decisions a ranger must make. Do not issue field instructions." --from "Operations Planning" --to "Threat Analysis"
 /delegation list
 /delegation inspect <delegation-id>
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /create-human-task "Field response decision" "Decide whether a response is warranted, what evidence must be confirmed, and the non-target safeguards required. Do not authorise any field action."
 /complete-human-task <human-task-id> "Confirm the trap-line trend against a second data source first; if confirmed, plan a targeted response with non-target safeguards and iwi consultation. No field action authorised yet." --as "Head Ranger"

@@ -6,6 +6,7 @@ import { startSetupFlow, replyToSetup, isSetupFlowActive, clearSetupFlow, runSet
 import { startTaskWorkType, replyToTaskWorkType, isTaskWorkTypeActive, clearTaskWorkType } from "./uiTaskWorkType";
 import { startLaterStaffMenu, replyToLaterStaff, isLaterStaffActive, clearLaterStaff } from "./uiStaffLater";
 import { runWorkCommand } from "../work/workCommands";
+import { isWorkNoAiOff, runWorkNoAiOff } from "../work/workNoAiOffCommand";
 import { refuseTypedWorkSettingCommand, resolveEnterpriseIdForTypedWorkCheck } from "../work/workLocks";
 import { assignClientDesk, createClientAssistant, describeProposal, findClientAssistant, latestProposal, proposeClientAssistant } from "../clients/clientAssistant";
 import { checklistFor, talkToAssistant } from "../clients/clientIntake";
@@ -98,6 +99,7 @@ import {
 } from "../repl/askWorkflow";
 
 import { runKeepSignedRecordsCommand } from "../reset/keepSignedRecordsCommand";
+import { runOwnerPasswordCommand } from "./uiOwnerPasswordCommand";
 import { answerResetFlow, clearResetFlow, isResetFlowOpen, startResetFlow } from "./uiResetFlow";
 
 import {
@@ -5972,14 +5974,18 @@ export function startDecisionMenu(
   );
 }
 
-/** Asks who is deciding when more than one person could, then finishes. */
+/**
+ * Asks who is deciding, then finishes. Asked even when only one person could
+ * decide: Arturo doesn't pick the person at the keyboard for them (demo
+ * 1 Dec 2026, must-fix 2), so they choose their own name.
+ */
 function continueDecisionMenu(
   action: "approve" | "reject",
   id: string
 ): readonly WorkStreamEntry[] {
   const names = approverNamesForJob(id);
 
-  if (names.length > 1) {
+  if (names.length >= 1) {
     commandMenu = { kind: "decision", stage: "who", action, id, names };
     return pickList("Who is deciding?", names);
   }
@@ -10405,6 +10411,8 @@ if (command === "/workers") {
   }
 
   if (command === "/work") {
+    // "No AI" off is owner only, through the terminal's owner sign-in.
+    if (isWorkNoAiOff(args)) return runWorkNoAiOff(args);
     const outcome = runWorkCommand(args);
     return [{ actor: "Arturo", label: outcome.refused ? REFUSED_LABEL : "Work", body: outcome.text }];
   }
@@ -10487,6 +10495,10 @@ if (command === "/workers") {
 
   if (command === "/keep-signed-records") {
     return runKeepSignedRecordsCommand(args);
+  }
+
+  if (command === "/owner-password") {
+    return runOwnerPasswordCommand(args);
   }
 
   if (command === "/sign-off-rule") {

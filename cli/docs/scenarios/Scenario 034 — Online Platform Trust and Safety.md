@@ -31,9 +31,9 @@ Beacon Platform Trust wants moderation framed as process, gated, and decided by 
 ```text
 /task                → 1 · "Analyse, using a fully synthetic and anonymised example only, the moderation process for suspected coordinated inauthentic behaviour: signals to gather, false-positive risks, proportionate responses, appeal rights, and why a human must decide. Do not identify anyone or decide enforcement." · 1 (nothing to work from)
 /approval-status <task-id>
-/reject <task-id> "Example names a specific account pattern; reframe as anonymised process only before analysis."
+/reject <task-id> "Example names a specific account pattern; reframe as anonymised process only before analysis." --as "<your name>"
 /task                → 1 · "Revised analysis, fully synthetic and anonymised: analyse only the moderation process steps, signal thresholds, proportionality ladder, appeal rights, and the point a human must decide. No identities, no enforcement." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

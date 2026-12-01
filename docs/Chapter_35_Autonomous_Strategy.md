@@ -168,7 +168,7 @@ The policy gates the analysis Task before it runs. It does not approve its recom
 ```text
 /task-cap --capability advice --bounded-task "STRATEGIC OPTIONS ANALYSIS. Question: should Harbour Studio keep Quality Review and Accessibility Review separate, consolidate them, or retain specialization with redesigned boundaries? Constraints: human release authority; accessibility scrutiny retained; model synthesis remains unverified; no personal data; no external commitment; no configuration action. Known gaps: no validated outcome data, no measured duplicate effort, no user research, no complete cost model, no dependency graph. For Options A, B, and C provide: strategic logic, required capabilities, explicit sacrifices, assumptions, evidence for and against, risks, affected stakeholders, reversible pilot, leading indicators, stopping conditions, and unknowns. Include a status-quo option. Do not choose, contact anyone, spend money, or claim evidence not supplied."
 /approvals
-/approve <strategy-analysis-task-id>
+/approve <strategy-analysis-task-id> --as "<your name>"
 /approval-status <strategy-analysis-task-id>
 /task inspect <strategy-analysis-task-id>
 ```

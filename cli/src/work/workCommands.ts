@@ -50,10 +50,11 @@ export const WORK_USAGE = [
   "       /work types [--enterprise <business>]",
   "       /work inspect <work-id>",
   '       /work no-ai <work-id> on [--confirm] --as "<your name>"',
+  '       /work no-ai <work-id> off --reason "<why>"   (owner only: the owner signs in first, with the password set with /owner-password)',
   '       /work cancel <work-id> --as "<your name>" --reason "<why>" [--confirm]   (someone who can sign off; for good, nothing is deleted)',
   '       /work type <work-id> <work-type> --as "<your name>" [--reason "<why>"]   (locked to locked: someone who can sign off, with a reason; unlocked to locked: anyone, reason optional; locked to unlocked: never)',
   '       /work type-reason <work-id> --as "<your name>" --reason "<why>"   (adds a reason to the last type change, in its own signed entry)',
-  "Owner only, each with a typed reason where it loosens a lock (these are refused at the terminal): /work no-ai <work-id> off, /work type between unlocked types, /work practice, /work escalation, /work matter-type add|unlock, and reopening a cancelled locked matter's number as an unlocked type.",
+  "Owner only, each with a typed reason where it loosens a lock (these can't be made at the terminal yet): /work type between unlocked types, /work practice, /work escalation, /work matter-type add|unlock, and reopening a cancelled locked matter's number as an unlocked type.",
   "On a law-practice account, only a matter with --number and --type can be opened.",
 ].join("\n");
 

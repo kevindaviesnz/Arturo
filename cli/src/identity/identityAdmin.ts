@@ -22,7 +22,7 @@ worker <enterprise-id> <worker-name> [human-user-id]
 session <user-id> [minutes: 1..1440, default 480]
 show <enterprise-id>
 disable <user-id> <true|false>
-signin-on "<business>" "<owner's name>"      turn sign-in on for the company page; prints the owner's invite code
+signin-on "<business>" "<owner's name>"      turn sign-in on; prints the owner's invite code (or just type /owner-password in Arturo)
 invite "<business>" "<person's name>"        a new invite code for a person (also for a forgotten password)
 people "<business>"                          who can sign in, by the name they sign in with
 (<business> is its name or id)
@@ -82,13 +82,13 @@ export function runIdentityAdmin(args: readonly string[]): string {
       arity(2);
       const outcome = turnOnSignIn({enterpriseId: businessId(values[0]), owner: values[1]});
       if ("refused" in outcome) throw new Error(outcome.refused);
-      return `Sign-in is on. ${outcome.owner}'s invite code, valid for three days: ${outcome.code}\nOpen the company page, choose "I have an invite code", and choose a password.`;
+      return `Sign-in is on. ${outcome.owner}'s invite code, valid for three days: ${outcome.code}\nIn Arturo, type /owner-password --code, then type this code and choose a password.`;
     }
     case "invite": {
       arity(2);
       const outcome = issueInvite({enterpriseId: businessId(values[0]), person: values[1], actor: undefined});
       if ("refused" in outcome) throw new Error(outcome.refused);
-      return `${outcome.person}'s invite code, valid for three days: ${outcome.code}\nOn the sign-in page choose "First time, or a new code?", enter it and choose a password. Sign in afterwards with the name "${outcome.person}".`;
+      return `${outcome.person}'s invite code, valid for three days: ${outcome.code}\nIn Arturo, type /owner-password --code, then type this code and choose a password. Sign in afterwards with the name "${outcome.person}".`;
     }
     case "people": {
       arity(1);

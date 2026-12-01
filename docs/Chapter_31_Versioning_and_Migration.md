@@ -158,7 +158,7 @@ Run bounded synthetic work through each explicit capability:
 Depending on the v1 policy retained from Chapter 30, one or both Tasks may await approval. Use the IDs Arturo returns:
 
 ```text
-/approve <v2-task-id>
+/approve <v2-task-id> --as "<your name>"
 /approval-status <v2-task-id>
 /task inspect <v1-task-id>
 /task inspect <v2-task-id>

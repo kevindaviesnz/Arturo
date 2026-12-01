@@ -34,7 +34,7 @@ Meridian Telecom's NOC wants a deterministic hand-off: when a fault analysis com
 
 ```text
 /task                → 1 · "Analyse a synthetic scenario where a regional link shows rising packet loss during peak hours: evidence needed, likely causes at a high level, customer-impact questions, and the change decisions a shift lead must make. Do not issue a network change." · 1 (Fault Analysis) · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /events
 /timeline

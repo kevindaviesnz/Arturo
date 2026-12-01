@@ -27,7 +27,7 @@ Portside Logistics wants to see what operational Health actually reflects: recor
 
 ```text
 /task                → 1 · "Analyse a synthetic berth-scheduling scenario where two vessels request the same tide window: evidence needed, sequencing options at a high level, knock-on yard effects, and the decisions an operations manager must make. Do not commit a berth." · 1 (Berth Scheduling) · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /health "Berth Scheduling"
 /health "Yard Planning"

@@ -54,6 +54,7 @@ describe("checks Arturo makes itself on work asked of an area", () => {
       "--function", over.functionId ?? reviews,
       "--enterprise", enterpriseId,
       "--asked-by", "John Smith",
+      "--type", "general",
     ];
     if (over.file) {
       const artefact = createTempTextArtefact({
@@ -191,12 +192,12 @@ describe("checks Arturo makes itself on work asked of an area", () => {
       const first = ask({ file: file("fine.txt", words(4)) });
       expect(first.created).toBe(true);
       const [fine] = listArtefacts();
-      const outcome = createTask(["Review these.", "--function", reviews, "--enterprise", enterpriseId, "--input-artefact", `${fine.id}@1`]);
+      const outcome = createTask(["Review these.", "--function", reviews, "--enterprise", enterpriseId, "--input-artefact", `${fine.id}@1`, "--type", "general"]);
       expect(outcome.created).toBe(true);
       const long = ask({ instruction: "Review this.", file: file("long.txt", words(50)) });
       expect(long.created).toBe(false);
       const [, longDocument] = listArtefacts();
-      const both = createTask(["Review both.", "--function", reviews, "--enterprise", enterpriseId, "--input-artefact", `${fine.id}@1,${longDocument.id}@1`]);
+      const both = createTask(["Review both.", "--function", reviews, "--enterprise", enterpriseId, "--input-artefact", `${fine.id}@1,${longDocument.id}@1`, "--type", "general"]);
       expect(both.created).toBe(false);
       expect(both.message).toContain("long.txt is 50 words");
       expect(listJobs()).toHaveLength(2);

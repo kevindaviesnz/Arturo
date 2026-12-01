@@ -34,7 +34,7 @@ A started, staffed Function evaluates the Event and **may** create bounded work 
 
 ```text
 /task                → 1 · "Frame the evidence questions for a coastal-flooding briefing for a specified New Zealand region: observed versus projected data needed, tide and storm-surge uncertainty, key assumptions, and what must be verified against primary sources. Do not invent figures or claim data access." · 1 (nothing to work from)
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 /events
 ```

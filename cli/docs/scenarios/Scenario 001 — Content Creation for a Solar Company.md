@@ -59,7 +59,7 @@ created when the runtime picks the Task up, a moment after it is queued, so
 approving immediately reports that there is nothing to approve yet.
 
 ```text
-/approve <task-id>
+/approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 

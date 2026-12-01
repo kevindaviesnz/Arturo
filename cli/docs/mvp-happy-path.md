@@ -66,11 +66,11 @@ npm run ui
 ## 5. Create and approve bounded work
 
 ```text
-/task create "Using synthetic assumptions only, identify the evidence required before a children's learning product can proceed to prototyping. Separate educational, accessibility, safety, privacy, and manufacturing questions."
+/task create "Using synthetic assumptions only, identify the evidence required before a children's learning product can proceed to prototyping. Separate educational, accessibility, safety, privacy, and manufacturing questions." --type general
 /tasks
 /approvals
 /approval-status <job-id>
-/approve <job-id>
+/approve <job-id> --as "<your name>"
 ```
 
 Replace `<job-id>` with Arturo's ID. Approval authorises execution; it does not validate the eventual answer.

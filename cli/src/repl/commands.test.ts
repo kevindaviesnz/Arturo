@@ -241,7 +241,7 @@ describe("REPL approval commands", () => {
       );
 
     await handleCommand(
-      `/approve ${job.id}`,
+      `/approve ${job.id} --as Kevin`, // --as: nobody is chosen for the person any more (demo 1 Dec 2026, must-fix 2)
       new Kernel()
     );
 
@@ -267,7 +267,7 @@ describe("REPL approval commands", () => {
       );
 
     await handleCommand(
-      `/reject ${job.id} "Unsafe"`,
+      `/reject ${job.id} "Unsafe" --as Kevin`, // --as: see above
       new Kernel()
     );
 
@@ -318,7 +318,7 @@ describe("REPL approval commands", () => {
       );
 
     await handleCommand(
-      `/approve ${job.id}`,
+      `/approve ${job.id} --as Kevin`, // --as: nobody is chosen for the person any more (demo 1 Dec 2026, must-fix 2)
       new Kernel()
     );
 
