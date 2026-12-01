@@ -20,7 +20,7 @@
     "test-email": "ts-node scripts/testEmail.ts",
     "ui": "ts-node src/ui/lineInterface.ts",
     "ui:bot": "ts-node src/ui/lineInterface.ts bot",
-    "ui:bot:isolated": "D=$(mktemp -d \"${TMPDIR:-/tmp}/arturo-bot.XXXXXX\") && ARTURO_DATA_DIRECTORY=\"$D\" ARTURO_RUNTIME_DATABASE_PATH=\"$D/runtime.db\" ts-node src/ui/lineInterface.ts bot --yes",
+    "ui:bot:isolated": "bash scripts/startIsolatedBot.sh",
     "demo": "npx tsx src/demo/seedDemo.ts",
     "try": "ts-node src/demo/tryArturo.ts",
     "eval:clauses": "ts-node src/evaluation/runClauseBenchmark.ts",

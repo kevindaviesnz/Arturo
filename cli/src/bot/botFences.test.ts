@@ -18,7 +18,10 @@ import { hasGivenGoAhead } from "../task/taskStartCheck";
 import { setUpEnterpriseArea } from "../testing/cliTestSetup";
 import { clearPracticeSettings } from "../work/practiceSetting";
 import { clearWork } from "../work/workStore";
-import { AUTO_APPROVE_REFUSAL, AUTO_LIVE_DATA_REFUSAL, parseBotArguments, refuseAutoOutsideIsolatedData } from "./botArgs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { join } from "node:path";
+import { AUTO_APPROVE_REFUSAL, AUTO_LIVE_DATA_REFUSAL, parseBotArguments, refuseAutoOutsideIsolatedData, writeBotIsolatedMarker } from "./botArgs";
 import {
   BOT_NOT_A_PERSON,
   BOT_OPERATOR_NAME,
@@ -117,11 +120,28 @@ describe("bot auto mode (B7)", () => {
   });
 
   it("runs only on the throwaway data folder ui:bot:isolated makes", () => {
-    expect(refuseAutoOutsideIsolatedData({})).toBe(AUTO_LIVE_DATA_REFUSAL);
-    expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/Users/kevin/Arturo/cli/.data", ARTURO_RUNTIME_DATABASE_PATH: "/Users/kevin/Arturo/cli/.data/runtime.db" })).toBe(AUTO_LIVE_DATA_REFUSAL);
-    expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/tmp/arturo-bot.Xy12", ARTURO_RUNTIME_DATABASE_PATH: "/Users/kevin/Arturo/cli/.data/runtime.db" })).toBe(AUTO_LIVE_DATA_REFUSAL);
-    expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/tmp/arturo-bot.Xy12/../live", ARTURO_RUNTIME_DATABASE_PATH: "/tmp/live/runtime.db" })).toBe(AUTO_LIVE_DATA_REFUSAL);
-    expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/tmp/arturo-bot.Xy12" })).toBe(AUTO_LIVE_DATA_REFUSAL);
-    expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/var/folders/ab/T/arturo-bot.Xy12", ARTURO_RUNTIME_DATABASE_PATH: "/var/folders/ab/T/arturo-bot.Xy12/runtime.db" })).toBeUndefined();
+    const folder = mkdtempSync(join(os.tmpdir(), "arturo-bot."));
+    const database = join(folder, "runtime.db");
+    writeFileSync(database, "");
+    const env = { ARTURO_DATA_DIRECTORY: folder, ARTURO_RUNTIME_DATABASE_PATH: database };
+    try {
+      expect(refuseAutoOutsideIsolatedData({})).toBe(AUTO_LIVE_DATA_REFUSAL);
+      expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: "/Users/kevin/Arturo/cli/.data", ARTURO_RUNTIME_DATABASE_PATH: "/Users/kevin/Arturo/cli/.data/runtime.db" })).toBe(AUTO_LIVE_DATA_REFUSAL);
+      expect(refuseAutoOutsideIsolatedData({ ...env })).toBe(AUTO_LIVE_DATA_REFUSAL);
+      writeFileSync(join(folder, ".arturo-bot-isolated"), "   ");
+      expect(refuseAutoOutsideIsolatedData(env)).toBe(AUTO_LIVE_DATA_REFUSAL);
+      writeBotIsolatedMarker(folder);
+      expect(refuseAutoOutsideIsolatedData(env)).toBeUndefined();
+      expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: folder, ARTURO_RUNTIME_DATABASE_PATH: join(os.tmpdir(), "runtime.db") })).toBe(AUTO_LIVE_DATA_REFUSAL);
+      const outside = mkdtempSync(join(os.tmpdir(), "arturo-not-bot-"));
+      try {
+        // A real folder that is not under the same check: missing marker is enough.
+        expect(refuseAutoOutsideIsolatedData({ ARTURO_DATA_DIRECTORY: outside, ARTURO_RUNTIME_DATABASE_PATH: join(outside, "runtime.db") })).toBe(AUTO_LIVE_DATA_REFUSAL);
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

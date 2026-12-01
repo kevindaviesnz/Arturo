@@ -75,7 +75,7 @@ describe("the hard gate for an AI signer", () => {
     enterpriseId = listEnterprises()[0].id;
     expect(setUpEnterpriseArea({ enterpriseId, name: "Drafting", purpose: "Drafting", helperName: "Drafting AI worker", helperKind: "auto", archetype: "creator", approver: "Amy Wise", as: "Amy Wise" }).created).toBe(true);
     functionId = listBusinessFunctionDefinitions().find((one) => one.label === "Drafting")!.id;
-    registerAiWorker("Checker", "assistant", "model-b");
+    registerAiWorker("Checker", "assistant", "qwen2.5");
     // The Function lets AI workers accept, so each test reaches the check it is about.
     expect(recordSetupSignOffAnswer({ functionId, answer: "person-or-ai", as: "Amy Wise" })).not.toHaveProperty("refused");
   });
@@ -91,14 +91,14 @@ describe("the hard gate for an AI signer", () => {
 
   it("lets ordinary work through to the grant check, and refuses there with no grant", () => {
     const job = finishedOn(open({ name: "Lease", kind: "matter", matterType: "commercial", matterNumber: "C-1" }).id);
-    recordProviderSend(job, "task", 1, Date.now(), "model-a");
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.2");
     expect(gate(job)).toBeUndefined();
     expect(refuseAiSigner({ job, signerWorkerId: getWorker("Checker")!.id, signerName: "Checker" })).toMatchObject({ code: "ai_signer_no_grant" });
   });
 
   it('refuses work with the "sign off at the terminal only" mark, on its Function or its work type', () => {
     const job = finishedOn(open({ name: "Lease", kind: "matter", matterType: "commercial", matterNumber: "C-1" }).id);
-    recordProviderSend(job, "task", 1, Date.now(), "model-a");
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.2");
     expect(gate(job)).toBeUndefined();
     expect(markTerminalOnly({ enterpriseId, kind: "work-type", target: "commercial", actor: undefined })).not.toHaveProperty("refused");
     const refusal = gate(job);

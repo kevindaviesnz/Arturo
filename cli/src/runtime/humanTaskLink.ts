@@ -1,12 +1,9 @@
+import { servedReviewLink } from "./servedReviewLink";
 import crypto from "crypto";
 
 import type {
   HumanTask,
 } from "./humanTaskStore";
-
-import {
-  getPublicBaseUrl,
-} from "../config/publicUrl";
 
 import {
   getRequiredRuntimeSecret,
@@ -174,23 +171,18 @@ export function verifyHumanTaskToken(
  * @returns Human task URL.
  *
  * SIDE EFFECT:
- * - Reads PUBLIC_BASE_URL through getPublicBaseUrl.
- * - Reads token signing secret.
+ * - Prints a URL only when review links are served and PUBLIC_BASE_URL is accepted;
+ *   otherwise returns /human-task <id>.
+ * - Reads token signing secret when a URL is printed.
  */
 export function buildHumanTaskUrl(
   task: HumanTask
 ): string {
-  return [
-    getPublicBaseUrl(),
+  return servedReviewLink(task.id, (baseUrl) => [
+    baseUrl,
     "/human-tasks/",
-    encodeURIComponent(
-      task.id
-    ),
+    encodeURIComponent(task.id),
     "?token=",
-    encodeURIComponent(
-      createHumanTaskToken(
-        task
-      )
-    ),
-  ].join("");
+    encodeURIComponent(createHumanTaskToken(task)),
+  ].join(""));
 }

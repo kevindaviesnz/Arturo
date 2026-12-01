@@ -163,7 +163,8 @@ describe("uiCommandHandlers", () => {
       expect(listHumanTasks()).toHaveLength(1);
       expect(created[0].label).toBe("Human task created");
       expect(created[0].body).toContain("human task created:");
-      expect(created[0].body).toContain("open: unavailable");
+      expect(created[0].body).toContain("open: /human-task");
+      expect(created[0].body).not.toContain("http");
       expect(created[0].body).not.toContain("Error");
     } finally {
       if (previousSecret === undefined) {

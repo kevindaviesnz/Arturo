@@ -81,6 +81,7 @@ import {
 import {
   areReviewLinksServed,
 } from "./reviewSurface";
+import { servedPublicBaseUrl } from "./servedReviewLink";
 
 import {
   appendRunEvent,
@@ -421,7 +422,7 @@ export function createApprovalReviewUrl(
 export function announceApprovalReviewLinks(
   job: Job
 ): void {
-  if (!areReviewLinksServed()) {
+  if (!areReviewLinksServed() || !servedPublicBaseUrl()) {
     return;
   }
 

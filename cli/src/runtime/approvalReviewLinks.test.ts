@@ -26,12 +26,18 @@ function staffApprover(workerName: string): void {
   });
 }
 
+const ACCEPTED_BASE = "https://sign.harbourlegal.example";
+
 describe("review links for a Task held for approval", () => {
+  const originalPublicBaseUrl = process.env.PUBLIC_BASE_URL;
+  const originalTokenSecret = process.env.HUMAN_TASK_TOKEN_SECRET;
   beforeEach(() => {
     clearJobs();
     clearNotifications();
     clearStaffingAssignments();
     resetReviewLinksServedForTests();
+    delete process.env.PUBLIC_BASE_URL;
+    process.env.HUMAN_TASK_TOKEN_SECRET = "test-human-task-secret-000000000000";
     vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
   afterEach(() => {
@@ -39,6 +45,10 @@ describe("review links for a Task held for approval", () => {
     clearNotifications();
     clearStaffingAssignments();
     resetReviewLinksServedForTests();
+    if (originalPublicBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalPublicBaseUrl;
+    if (originalTokenSecret === undefined) delete process.env.HUMAN_TASK_TOKEN_SECRET;
+    else process.env.HUMAN_TASK_TOKEN_SECRET = originalTokenSecret;
     vi.restoreAllMocks();
   });
 
@@ -51,6 +61,8 @@ describe("review links for a Task held for approval", () => {
   });
 
   it("names the approver in the link, not the Worker that will do the work", () => {
+    markReviewLinksServed();
+    process.env.PUBLIC_BASE_URL = ACCEPTED_BASE;
     const held = heldTask();
     const token = new URL(createApprovalReviewUrl(held, "Principal Lawyer")!).searchParams.get("token");
 
@@ -61,6 +73,7 @@ describe("review links for a Task held for approval", () => {
     staffApprover("Principal Lawyer");
     staffApprover("Practice Partner");
     markReviewLinksServed();
+    process.env.PUBLIC_BASE_URL = ACCEPTED_BASE;
 
     announceApprovalReviewLinks(heldTask());
 
@@ -81,8 +94,18 @@ describe("review links for a Task held for approval", () => {
     expect(listNotifications()).toHaveLength(0);
   });
 
+  it("announces nothing when links are marked served but PUBLIC_BASE_URL is not accepted", () => {
+    staffApprover("Principal Lawyer");
+    markReviewLinksServed();
+
+    announceApprovalReviewLinks(heldTask());
+
+    expect(listNotifications()).toHaveLength(0);
+  });
+
   it("announces nothing when the staffing plan names no approver", () => {
     markReviewLinksServed();
+    process.env.PUBLIC_BASE_URL = ACCEPTED_BASE;
 
     announceApprovalReviewLinks(heldTask());
     announceApprovalReviewLinks(heldTask(undefined));
