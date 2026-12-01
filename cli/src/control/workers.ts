@@ -54,7 +54,11 @@ import {
 export type WorkerKind =
   | "ai"
   | "human"
-  | "workflow";
+  | "workflow"
+  // Arturo's bot operator (`npm run ui bot`): not a person and not an AI
+  // worker. It never counts as a go-ahead or a sign-off
+  // (identity/botOperatorIdentity.ts).
+  | "bot";
 
 export type WorkerAvailability =
   | "available"

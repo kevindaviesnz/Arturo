@@ -19,7 +19,7 @@ import { broadcastEvent } from "../runtime/runtimeEventPublisher";
 import { deliverHandOff } from "../runtime/handOff";
 import { readResultSetAsideStanding } from "../runtime/resultSetAside";
 import { refuseSignOffOrder } from "../runtime/signOffOrder";
-import { refuseWorkUnderLocks } from "../work/workLocks";
+import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { claimNextAction, finishNextAction, recordNextAction } from "../runtime/nextActions";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import type { Job } from "../runtime/jobQueue";
@@ -255,7 +255,7 @@ export function signOffTaskResult(
 
   // Named work is checked again at sign-off: a result on work that is now
   // locked, or has "no AI" on, is not accepted (work/workLocks.ts).
-  const locked = refuseWorkUnderLocks({ workId: job.workId, enterpriseId: job.enterpriseId, functionId: job.businessFunctionId, when: "signoff" });
+  const locked = refuseWorkUnderLocks({ workId: job.workId, enterpriseId: job.enterpriseId, functionId: job.businessFunctionId, when: "signoff", request: lockRequestOf(job) });
   if (locked) {
     return refused(`${locked} Nothing was recorded.`);
   }
@@ -410,7 +410,7 @@ export function refuseAiAcceptance(
   if (ownWork) return ownWork;
   const outOfOrder = refuseSignOffOrder(job);
   if (outOfOrder) return { message: outOfOrder.message, code: outOfOrder.code ?? "order" };
-  const locked = refuseWorkUnderLocks({ workId: job.workId, enterpriseId: job.enterpriseId, functionId: job.businessFunctionId, when: "signoff" });
+  const locked = refuseWorkUnderLocks({ workId: job.workId, enterpriseId: job.enterpriseId, functionId: job.businessFunctionId, when: "signoff", request: lockRequestOf(job) });
   if (locked) return { message: `${locked} Nothing was recorded.`, code: "locked" };
   const gate = refuseAiSigner({ job, signerWorkerId, signerName: signer.name, signerModel, bundle });
   if (gate) return gate;

@@ -156,7 +156,8 @@ describe("the hard gate for an AI signer", () => {
     const job = finishedOn();
     const locks = vi.fn(() => undefined);
     refuseAiSigner({ job, signerWorkerId: getWorker("Checker")!.id, signerName: "Checker", locks, grantFor: () => ({ grantId: "g" }) });
-    expect(locks).toHaveBeenCalledWith({ workId: undefined, enterpriseId, functionId, when: "start", taskCreatedAt: job.createdAt });
+    // The request text goes too, so a Task with no Function and no work is still word-checked (start-check work list A).
+    expect(locks).toHaveBeenCalledWith({ workId: undefined, enterpriseId, functionId, when: "start", taskCreatedAt: job.createdAt, request: job.task });
   });
 
   it("treats an unknown or missing signer kind as AI, and refuses", () => {

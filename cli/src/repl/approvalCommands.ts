@@ -1,4 +1,5 @@
 import { goAheadWithheld } from "../identity/companySignIn";
+import { BOT_NOT_A_PERSON, isBotOperator } from "../identity/botOperatorIdentity";
 import {
   getJob,
   approveJob,
@@ -267,6 +268,7 @@ export function resolveApprovalCommandIdentity(
 
   const canApprove = (worker: ReturnType<typeof listWorkers>[number]) =>
     worker.kind === "human" &&
+    !isBotOperator(worker) &&
     worker.availability !== "offline" &&
     isApprovalCapableMode(worker.humanMode);
 
@@ -294,6 +296,10 @@ export function resolveApprovalCommandIdentity(
         throw new Error(
           `No registered Worker named ${requestedName}. Register one with /add-human-worker, or check /workers for the exact name.`
         );
+      }
+
+      if (isBotOperator(registered)) {
+        throw new Error(BOT_NOT_A_PERSON);
       }
 
       if (registered.kind !== "human") {

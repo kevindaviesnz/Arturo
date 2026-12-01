@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 
 /**
  * How fast the bot works.
@@ -109,17 +109,49 @@ export const BOT_USAGE = [
   "Usage:",
   "  npm run ui bot                     replay scenario 001",
   "  npm run ui bot 025                 replay any scenario plan by number",
-  "  npm run ui bot auto \"<goal>\"       let the model choose each command",
+  "  npm run ui:bot:isolated auto \"<goal>\"  let the model choose each command (throwaway data folder only)",
   "",
   "Options (after --, because npm keeps flags for itself):",
   "  npm run ui bot -- --pace 3000      milliseconds thinking before each line",
   "  npm run ui bot -- --type-pace 60   milliseconds per keystroke (0 pastes)",
-  "  npm run ui bot -- --approve        let the bot give go-aheads (it never signs a result off)",
+  "  npm run ui bot -- --approve        let a script type approve lines that name a person (never with auto;",
+  "                                     the bot itself is not a person and gives no go-ahead)",
   "  npm run ui bot -- --paid           let the run spend money on a paid model",
   "  npm run ui bot -- --quiet          no banners or closing summary (for filming)",
   "  npm run ui bot -- --yes            skip the confirmation for a plan that resets",
   "  npm run ui bot auto \"<goal>\" -- --max-turns 40",
 ].join("\n");
+
+/** Said when auto mode is asked to approve. */
+export const AUTO_APPROVE_REFUSAL =
+  "Autonomous mode can't take --approve: a model would be typing go-aheads, and a go-ahead is a person's decision. Nothing ran.";
+
+/** Said when auto mode would run on a business's own data folder. */
+export const AUTO_LIVE_DATA_REFUSAL = [
+  "Autonomous mode runs only on a throwaway data folder, never on this installation's own data. Nothing ran.",
+  'Start it with: npm run ui:bot:isolated auto "<goal>"',
+].join("\n");
+
+/**
+ * Why auto mode may not run against this data folder, or undefined when it is
+ * the throwaway one `npm run ui:bot:isolated` makes: ARTURO_DATA_DIRECTORY
+ * names a folder called arturo-bot.<random>, and the runtime database is inside
+ * it (fences work list B7, 1 Dec 2026). Anything else, including no setting at
+ * all (the live cli/.data), is refused.
+ *
+ * PURE: Reads only the environment it is given.
+ */
+export function refuseAutoOutsideIsolatedData(
+  environment: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  const directory = environment.ARTURO_DATA_DIRECTORY?.trim();
+  const database = environment.ARTURO_RUNTIME_DATABASE_PATH?.trim();
+  if (!directory || !database) return AUTO_LIVE_DATA_REFUSAL;
+  const folder = resolve(directory);
+  if (!basename(folder).startsWith("arturo-bot.")) return AUTO_LIVE_DATA_REFUSAL;
+  if (!resolve(database).startsWith(`${folder}${sep}`)) return AUTO_LIVE_DATA_REFUSAL;
+  return undefined;
+}
 
 /** Flags that are followed by a value, rather than standing alone. */
 const VALUED_FLAGS = new Set(["pace", "type-pace", "plan", "max-turns", "max-minutes"]);
@@ -181,6 +213,11 @@ export function parseBotArguments(
   const quiet = hasFlag("quiet");
 
   if (positional[1] === "auto") {
+    // Fences work list B7: a model choosing go-aheads, under any name, is
+    // never allowed.
+    if (mayApprove) {
+      return { ok: false, error: AUTO_APPROVE_REFUSAL };
+    }
     const goal = positional.slice(2).join(" ").trim();
     if (!goal) {
       return {

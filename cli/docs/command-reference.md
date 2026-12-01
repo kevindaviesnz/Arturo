@@ -51,12 +51,12 @@ missing from the tables below, so a new command cannot ship undocumented.
 | `/add-human-worker` | Register a Human Worker with optional role guidance, contact metadata, availability, and specialization. |
 | `/refine-worker` | Update a Worker's specialization using the supported refinement workflow. |
 | `/tasks` | List bounded Tasks and their current state, routing, evidence, and result preview. |
-| `/task` | Create one bounded Task for an ongoing Function, or inspect one complete Task record. A Task a person starts names its work type (`--type`, typed `--work`, or the `/task` list). |
+| `/task` | Create one bounded Task for an ongoing Function, or inspect one complete Task record. A Task a person starts names its work type (`--type`, typed `--work`, or the `/task` list). The same start check runs on every other way of starting work: `/run`, `/start`, `/run-cap`, `/schedule add`, `/delegation request` (each takes `--type`), `/workflow-run`, kernel dispatch and client intake. Until a go-ahead has been given at a business, new work waits for one, and a schedule is refused. |
 | `/chat` | Talk to an AI Worker in a process-local, read-only conversation. |
 | `/ask` | Submit a one-off plain-English objective to Arturo's workflow planner. |
 
 `/ask` stops at a plan on purpose. It writes the steps down and chooses a Worker
-for each, and nothing executes until `/start <workflow-run-id>` creates the
+for each, and nothing executes until `/start <workflow-run-id> --type <work type>` creates the
 Tasks. Read the plan first; the run ID is printed by `/ask`. `/start` is in
 [Beyond the primary surface](#beyond-the-primary-surface).
 

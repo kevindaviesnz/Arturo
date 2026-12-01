@@ -9,6 +9,8 @@ import { listPeople, setSignOffRight } from "../identity/companySignIn";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { assignWorkerOwnership } from "../identity/organisationIdentity";
 import { saveStaffingAssignment } from "../staffing/staffingStore";
+import { createTask } from "../repl/taskRoutingCommands";
+import { decideApproval } from "../repl/approvalCommands";
 
 export type TestPersonInput = {
   readonly enterpriseId: string;
@@ -141,4 +143,24 @@ export function createTempTextArtefact(input: {
 export function ensureTestAuthor(name = "Drafting AI worker"): string {
   if (!getWorker(name)) registerAiWorker(name, "assistant", "test-model");
   return name;
+}
+
+/**
+ * Gives a business its first go-ahead (task/taskStartCheck.ts) the way a
+ * person does: one Task created with a work type, then approved with --as.
+ * For tests of a path that is refused until a business has given one (a
+ * schedule). Returns the Task's id; it adds one Task to listJobs().
+ *
+ * SIDE EFFECT: Writes a Task and a signed approval.
+ */
+export function giveFirstGoAhead(input: {
+  readonly enterpriseId: string;
+  readonly functionId: string;
+  readonly as: string;
+}): string {
+  const created = createTask(["Draft a short office note.", "--function", input.functionId, "--enterprise", input.enterpriseId, "--type", "general"]);
+  if (!created.created || !created.taskId) throw new Error(created.message);
+  const decided = decideApproval([created.taskId, "--as", input.as]);
+  if (!decided.recorded) throw new Error(decided.message);
+  return created.taskId;
 }

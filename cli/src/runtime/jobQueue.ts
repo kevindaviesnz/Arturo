@@ -25,6 +25,7 @@ import {
 } from "./decisionToken";
 
 import {
+  lockRequestOf,
   refuseWorkUnderLocks,
 } from "../work/workLocks";
 
@@ -1139,6 +1140,7 @@ export function startJob(
       functionId: job.businessFunctionId,
       when: "start",
       taskCreatedAt: job.createdAt,
+      request: lockRequestOf(job),
     });
   if (locked) {
     throw new Error(
@@ -1340,10 +1342,6 @@ export function clearJobs():
 export const jobQueue = {
   get jobs() {
     return listJobs();
-  },
-
-  enqueue(task: string) {
-    return enqueueJob(task);
   },
 
   next() {

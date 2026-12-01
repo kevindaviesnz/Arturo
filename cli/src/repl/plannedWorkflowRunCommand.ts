@@ -4,6 +4,7 @@ import type {
 
 import {
   queueWorkflowExecution,
+  refuseWorkflowStart,
 } from "../agents/queueWorkflowExecution";
 
 import {
@@ -60,6 +61,8 @@ export type PlannedWorkflowRunOptions = {
   readonly task: string;
   readonly inputArtefactRefs: readonly string[];
   readonly enterpriseId?: string;
+  /** --type: the person's pick of work type, for the one start check. */
+  readonly typeReference?: string;
 };
 
 export type PlannedWorkflowRunResult = {
@@ -94,6 +97,9 @@ export function parsePlannedWorkflowRunOptions(
     string |
     undefined;
   let enterpriseValue:
+    string |
+    undefined;
+  let typeValue:
     string |
     undefined;
   const remaining:
@@ -156,6 +162,27 @@ export function parsePlannedWorkflowRunOptions(
       continue;
     }
     if (
+      arg ===
+      "--type"
+    ) {
+      typeValue =
+        args[
+          index + 1
+        ];
+      if (
+        !typeValue ||
+        typeValue.startsWith(
+          "--"
+        )
+      ) {
+        throw new Error(
+          "--type requires a work type."
+        );
+      }
+      index += 1;
+      continue;
+    }
+    if (
       arg.startsWith(
         "--enterprise="
       )
@@ -190,6 +217,7 @@ export function parsePlannedWorkflowRunOptions(
   ] = remaining;
 
   return {
+    ...(typeValue !== undefined ? { typeReference: typeValue } : {}),
     autoWorkers,
     workflowName,
     task:
@@ -388,7 +416,7 @@ export function runPlannedWorkflowFromArgs(
 
   if (!options.workflowName) {
     throw new Error(
-      'Usage: /run [--auto-workers] <workflow> ["<task>"] [--enterprise "<enterprise>"] [--input-artefact <artefact-id>@<version>[,...]]'
+      'Usage: /run [--auto-workers] <workflow> ["<task>"] --type <work type> [--enterprise "<enterprise>"] [--input-artefact <artefact-id>@<version>[,...]]'
     );
   }
 
@@ -418,6 +446,20 @@ export function runPlannedWorkflowFromArgs(
       options.inputArtefactRefs
     );
 
+  // The one start check, before any Worker is created for the run
+  // (task/taskStartCheck.ts); queueWorkflowExecution runs it again.
+  const startRefused =
+    refuseWorkflowStart(
+      runnablePlan,
+      options.enterpriseId,
+      options.typeReference !== undefined
+        ? { typeReference: options.typeReference }
+        : {}
+    );
+  if (startRefused) {
+    throw new Error(startRefused);
+  }
+
   const autoCreatedWorkers =
     ensureWorkflowWorkersAvailable(
       runnablePlan,
@@ -434,7 +476,10 @@ export function runPlannedWorkflowFromArgs(
     queueWorkflowExecution(
       resolvedPlan,
       options.inputArtefactRefs,
-      options.enterpriseId
+      options.enterpriseId,
+      options.typeReference !== undefined
+        ? { typeReference: options.typeReference }
+        : {}
     );
 
   wakeWorkerRuntime();

@@ -67,12 +67,19 @@ export function refuseStaffNotReady(enterpriseId: string | undefined): string | 
 export function refuseStartIfNotReady(input: {
   readonly enterpriseId?: string;
   readonly functionId?: string;
+  /** The words of the request, checked when there is no Function (workLocks.ts). */
+  readonly request?: string;
 }): string | undefined {
   const staff = refuseStaffNotReady(input.enterpriseId);
   if (staff) return staff;
+  // A pre-check with no Function and no words yet (the guided /task before a
+  // Function is picked) has nothing to lock on; the start itself is checked
+  // again, with its words, by the one start check (task/taskStartCheck.ts).
+  if (!input.functionId && input.request === undefined) return undefined;
   return refuseWorkUnderLocks({
     enterpriseId: input.enterpriseId,
     functionId: input.functionId,
     when: "create",
+    request: input.request,
   });
 }

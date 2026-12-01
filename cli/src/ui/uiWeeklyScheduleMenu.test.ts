@@ -20,7 +20,8 @@ import {
 import { clearEventSchedules, listEventSchedules } from "../scheduling/eventScheduleStore";
 import { addWorker, clearWorkers } from "../control/workers";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
-import { ensureTestSigner } from "../testing/cliTestSetup";
+import { ensureTestSigner, giveFirstGoAhead } from "../testing/cliTestSetup";
+import { clearJobs } from "../runtime/jobQueue";
 
 /**
  * "--every weekly" is what five separate scenarios typed unprompted. It names a
@@ -61,6 +62,8 @@ describe("a weekly schedule typed with no day", () => {
       role: "ai",
       rationale: "For this test.",
     });
+    // A schedule is refused until the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ enterpriseId: enterprise.id, functionId: definition.id, as: ensureTestSigner({ enterpriseId: enterprise.id }).name });
   });
 
   afterEach(() => {
@@ -70,6 +73,7 @@ describe("a weekly schedule typed with no day", () => {
     clearEventSchedules();
     clearWorkers();
     clearStaffingAssignments();
+    clearJobs();
     process.stdin.isTTY = false;
   });
 
@@ -85,6 +89,9 @@ describe("a weekly schedule typed with no day", () => {
     "Pacific/Auckland",
     "--function",
     "Route Planning",
+    // The person's pick of work type (start-check work list A).
+    "--type",
+    "general",
   ];
 
   it("asks which day instead of refusing the line", async () => {

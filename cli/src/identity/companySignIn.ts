@@ -38,6 +38,7 @@ import { formatRoleChangeHandBackConfirm, openHandBacksForLostRight, waitingDraf
 import { recordStaffChangeEvent } from "../staffing/staffChanges";
 import { isApprovalCapableMode } from "../control/humanWorkerMode";
 import { addWorker, getWorker, setHumanWorkerSignOff } from "../control/workers";
+import { isBotOperator } from "./botOperatorIdentity";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
 import { runtimeDb } from "../storage/runtimeDatabase";
@@ -319,6 +320,9 @@ export function isOwner(enterpriseId: string, workerName: string): boolean {
 }
 
 export function maySignOff(enterpriseId: string | undefined, workerName: string): boolean {
+  // The bot operator is not a person: never a sign-off, never a go-ahead,
+  // even a copy an older run registered as a person (fences work list B6).
+  if (isBotOperator(getWorker(workerName) ?? { kind: undefined, name: workerName })) return false;
   if (!isApprovalCapableMode(getWorker(workerName)?.humanMode)) return false;
   // The owner can always sign off, so a hand-back never lands on nobody.
   if (enterpriseId && isOwner(enterpriseId, workerName)) return true;

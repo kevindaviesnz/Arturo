@@ -13,8 +13,11 @@ async function main(): Promise<void> {
   process.stdout.write(
     [
       `Arturo sign-off listener is on 127.0.0.1:${listener.port}.`,
-      "Point your own tunnel or reverse proxy at that address.",
-      "TLS must end on this computer. Do not use a hosted relay that can read the traffic.",
+      listener.route === "own-tunnel"
+        ? "Route: your own tunnel (the default). Point your own tunnel or reverse proxy at that address."
+        : "Route: a hosted relay you opted in to (ARTURO_SIGN_OFF_ROUTE=hosted-relay), passing TLS through unopened.",
+      ...listener.routeWarnings.map((warning) => `Warning: ${warning}`),
+      "TLS must end on this computer. Arturo refuses a relay or tunnel mode that decrypts the traffic.",
       "Set PUBLIC_BASE_URL to https:// plus your hostname before any link is sent.",
       "Press Ctrl+C to stop.",
       "",

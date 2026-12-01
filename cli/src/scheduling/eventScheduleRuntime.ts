@@ -23,6 +23,7 @@ import {
 
 import {
   refuseTaskWithoutWork,
+  lockRequestOf,
   refuseWorkUnderLocks,
 } from "../work/workLocks";
 
@@ -233,6 +234,8 @@ export async function runDueEventSchedules(
             task.businessFunctionId,
           when:
             "start",
+          request:
+            lockRequestOf(task),
         });
       if (needsWork) {
         const reason =

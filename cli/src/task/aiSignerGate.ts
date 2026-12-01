@@ -1,9 +1,10 @@
 import { getWorkerById, type Worker } from "../control/workers";
+import { BOT_NOT_A_PERSON, isBotOperator, isBotOperatorName } from "../identity/botOperatorIdentity";
 import type { Job } from "../runtime/jobQueue";
 import { AI_WORKER_LABEL } from "../runtime/resultSignOff";
 import { isAuthor, resolveTaskAuthor } from "../runtime/taskAuthor";
 import { getPracticeSetting } from "../work/practiceSetting";
-import { refuseWorkUnderLocks } from "../work/workLocks";
+import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { matterTypeLabel } from "../work/workRecord";
 import { getWork } from "../work/workStore";
 import { SIGN_OFF_BUNDLE_MAX_CHARS } from "../runtime/chainLimits";
@@ -43,6 +44,7 @@ import { refuseSameModel } from "./signOffProvenance";
 export type AiSignerRefusal = {
   readonly code:
     | "ai_signer_kind_unknown"
+    | "bot_signer"
     | "person_must_sign"
     | "terminal_only"
     | "ai_signer_no_grant"
@@ -76,8 +78,10 @@ export const STORED_AI_SIGN_OFF_GRANTS: AiSignOffGrantLookup = ({ functionId, wo
 type GateJob = Job;
 
 /** Whether a Worker is a person. Anything else, or nothing, is not (fail closed). PURE. */
-export function isPersonWorker(worker: Pick<Worker<any, any>, "kind"> | undefined): boolean {
-  return worker?.kind === "human";
+export function isPersonWorker(worker: Pick<Worker<any, any>, "kind" | "name"> | undefined): boolean {
+  // The bot operator is never a person, even a copy an older run registered
+  // as one (fences work list B6).
+  return worker?.kind === "human" && !isBotOperator(worker);
 }
 
 /** "Wills work", "this work". SIDE EFFECT: Reads the work record. */
@@ -116,6 +120,11 @@ export function refuseAiSigner(input: {
   readonly bundle?: SignOffBundle;
 }): AiSignerRefusal | undefined {
   const signer = input.signerWorkerId ? getWorkerById(input.signerWorkerId) : undefined;
+  // The bot operator signs nothing, as a person or as an AI worker, whatever
+  // ID or name it comes with (fences work list B6).
+  if (isBotOperator(signer) || isBotOperatorName(input.signerName)) {
+    return { code: "bot_signer", message: [BOT_NOT_A_PERSON, ...whoCan(input.job)].join("\n") };
+  }
   if (signer && isPersonWorker(signer)) return undefined;
   const name = signer ? signer.displayName ?? signer.name : input.signerName;
 
@@ -138,6 +147,7 @@ export function refuseAiSigner(input: {
     functionId: input.job.businessFunctionId,
     when: "start",
     taskCreatedAt: input.job.createdAt,
+    request: lockRequestOf(input.job),
   });
   if (locked) {
     return {

@@ -8,10 +8,17 @@ import {
 
 import {
   completeJobFromHumanTask,
-  enqueueJob,
   getJob,
   requestJobRevision,
 } from "./jobQueue";
+
+import {
+  checkTaskStart,
+} from "../task/taskStartCheck";
+
+import {
+  startGatedJobOrThrow,
+} from "../task/startGatedJob";
 
 import {
   queueNextWorkflowStep,
@@ -247,6 +254,29 @@ export function requestHumanTaskRevisionWorkflow(
     );
   }
 
+  // The one start check (task/taskStartCheck.ts), before anything is
+  // written: a revision is part of a run that already passed it, so its
+  // locks are checked again (the person's own words that started the run).
+  const revisionStart = {
+    path: "revision" as const,
+    origin: "arturo" as const,
+    destination: "ai" as const,
+    continuesRun: true,
+    ...(sourceJob.enterpriseId ? { enterpriseId: sourceJob.enterpriseId } : {}),
+    ...(sourceJob.businessFunctionId ? { functionId: sourceJob.businessFunctionId } : {}),
+    ...(sourceJob.workId ? { workId: sourceJob.workId } : {}),
+    request: sourceJob.workflowBaseTask ?? sourceJob.task,
+  };
+  const revisionChecked =
+    checkTaskStart(
+      revisionStart
+    );
+  if (!revisionChecked.ok) {
+    throw new Error(
+      revisionChecked.message
+    );
+  }
+
   const updatedTask =
     requestHumanTaskRevision(
       id,
@@ -259,17 +289,18 @@ export function requestHumanTaskRevisionWorkflow(
     );
   }
 
-  const revisionJob =
-    enqueueJob(
-      createHumanTaskRevisionPrompt(
+  const { job: revisionJob } =
+    startGatedJobOrThrow({
+      task: createHumanTaskRevisionPrompt(
         id,
         previousStep.instruction,
         task.inputArtifact ??
           task.instructions,
         revisionInstructions
       ),
-      previousStep.workerName,
-      {
+      worker: previousStep.workerName,
+      start: revisionStart,
+      routing: {
         selectedWorker:
           previousStep.workerName,
         routingReason:
@@ -295,8 +326,8 @@ export function requestHumanTaskRevisionWorkflow(
             sourceJob.id,
           revisionInstructions,
         },
-      }
-    );
+      },
+    });
 
   requestJobRevision(
     sourceJob.id,

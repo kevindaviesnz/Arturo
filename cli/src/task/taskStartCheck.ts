@@ -1,7 +1,13 @@
 /**
- * The one check every way of starting work goes through, inside createTask
- * (repl/taskRoutingCommands.ts), before anything is written (demo
- * 1 Dec 2026, must-fix 1; setup brief final v3, story 4):
+ * The one check every way of starting work goes through, before anything is
+ * written (demo 1 Dec 2026, must-fix 1; setup brief final v3, story 4;
+ * start-check work list A, 1 Dec 2026). createTask
+ * (repl/taskRoutingCommands.ts) calls checkTaskStart; every other way of
+ * starting work (workflows, delegation, kernel dispatch, a schedule, a
+ * workflow's later steps and revisions, client intake, /workflow-run) goes
+ * through startGatedJob (task/startGatedJob.ts), which calls it too. A guard
+ * test (task/startPaths.test.ts) fails if a new direct enqueueJob caller
+ * appears. The check covers:
  *
  *   1. A work type. Every Task a person starts for an AI worker has a work
  *      type picked by a person from the fixed list, never by a model: from
@@ -27,6 +33,8 @@ import { resolveApprovalGate } from "../runtime/approvalGate";
 import { getWork } from "../work/workStore";
 import { getPracticeSetting } from "../work/practiceSetting";
 import { isKnownMatterType, matterTypeLabel, type WorkRecord } from "../work/workRecord";
+import { refuseRequestByWords, refuseWorkUnderLocks } from "../work/workLocks";
+import { isBotOperatorName } from "../identity/botOperatorIdentity";
 import { isPickedTypeLocked, SOMETHING_ELSE_LABEL, SOMETHING_ELSE_TYPE, workTypesForPick } from "../work/workTypePick";
 
 /** Who or what is starting the work. A caller that says nothing is a person (fail closed). */
@@ -134,7 +142,10 @@ export function hasGivenGoAhead(enterpriseId: string | undefined): boolean {
   return listJobs().some((job) => {
     if ((job.enterpriseId ?? undefined) !== (enterpriseId ?? undefined)) return false;
     const chain = getApprovalChain(job.id);
-    return Boolean(chain) && resolveApprovalGate(job, chain, true) === "approved";
+    if (!chain || resolveApprovalGate(job, chain, true) !== "approved") return false;
+    // A go-ahead is a person's: a chain approved by nobody but the bot
+    // operator (a demo folder from before fences work list B6) doesn't count.
+    return chain.decisions.some((decision) => decision.decision === "approved" && !isBotOperatorName(decision.worker));
   });
 }
 
@@ -146,6 +157,114 @@ export function hasGivenGoAhead(enterpriseId: string | undefined): boolean {
  */
 export function needsFirstGoAhead(enterpriseId: string | undefined): boolean {
   return !hasGivenGoAhead(enterpriseId);
+}
+
+/** Which way the work came in: for messages, and so each path is named once. */
+export type StartPath =
+  | "task"
+  | "delegation"
+  | "workflow"
+  | "workflow-step"
+  | "revision"
+  | "schedule"
+  | "kernel"
+  | "client-intake"
+  | "workflow-worker";
+
+/**
+ * Where the work goes. "ai" is an AI worker; "workflow" a registered
+ * deterministic workflow Worker; "person" a decision or task for a person,
+ * where nothing goes to an AI; "record" a Task created already done, as a
+ * record of work a person confirmed (client intake).
+ */
+export type StartDestination = "ai" | "workflow" | "person" | "record";
+
+export type TaskStartInput = {
+  readonly path: StartPath;
+  /** Who started it. A person's own pick of work type is needed only from a person. */
+  readonly origin: TaskStartOrigin | "kernel" | "arturo";
+  readonly destination: StartDestination;
+  readonly enterpriseId?: string;
+  readonly functionId?: string;
+  readonly work?: WorkRecord;
+  /** The piece of work by id alone, for a later step that carries only its id (locks only). */
+  readonly workId?: string;
+  readonly typeReference?: string;
+  readonly inheritedType?: string;
+  /**
+   * The words of the request: a person's own where there are any (a
+   * workflow's base task for its later steps). Read by the word check, and
+   * by the lock check when there is no Function and no piece of work.
+   */
+  readonly request: string | undefined;
+  /**
+   * A later step or revision of a run whose first step already went through
+   * this check: it needs no new go-ahead and no new pick of type, but its
+   * locks are checked again.
+   */
+  readonly continuesRun?: boolean;
+};
+
+export type TaskStartRefusalCode = Extract<WorkTypeChoice, { ok: false }>["code"] | "work_locked";
+
+export type TaskStartDecision =
+  | { readonly ok: true; readonly workType?: string; readonly holdForGoAhead: boolean }
+  | { readonly ok: false; readonly code: TaskStartRefusalCode; readonly message: string };
+
+/**
+ * The one start check (A1). In order, refusing before anything is written:
+ * the locks (a Function's marks, the work's locks, or, with neither, the
+ * request's words; nothing known fails closed), then the work type a person
+ * picks, then whether the work waits for the business's first go-ahead.
+ *
+ * Work for a person ("person") is a decision, not work for an AI, so it is
+ * not refused here. A record of finished work ("record") is checked for
+ * locks only.
+ *
+ * SIDE EFFECT: Reads work records, the practice setting, Tasks and approval chains.
+ */
+export function checkTaskStart(input: TaskStartInput): TaskStartDecision {
+  if (input.destination === "person") return { ok: true, holdForGoAhead: false };
+  const locked = refuseWorkUnderLocks({
+    workId: input.work?.id ?? input.workId,
+    enterpriseId: input.enterpriseId,
+    functionId: input.functionId,
+    when: "create",
+    request: input.request,
+  });
+  if (locked) return { ok: false, code: "work_locked", message: `${locked} ${NOTHING_STARTED}` };
+  if (input.destination === "record") return { ok: true, holdForGoAhead: false };
+
+  // A person picks the type of work an AI worker is given; a carried or
+  // typed type is checked whoever started it.
+  let workType: string | undefined;
+  const typed = input.typeReference !== undefined || input.inheritedType !== undefined || input.work !== undefined;
+  const typeChecked = (input.destination === "ai" && input.origin === "person" && !input.continuesRun) || typed;
+  if (!typeChecked && !input.continuesRun && input.request !== undefined && input.request.trim() !== "") {
+    // No person picked a type here (kernel dispatch, a deterministic worker,
+    // an Arturo-started run): the request's words are still checked, so a
+    // will never reaches an AI worker because nobody was asked its type.
+    // A later step of a run already checked was checked at its start.
+    const byWords = refuseRequestByWords(input.request);
+    if (byWords) return { ok: false, code: "work_locked", message: `${byWords} ${NOTHING_STARTED}` };
+  }
+  if (typeChecked) {
+    const origin: TaskStartOrigin =
+      input.origin === "kernel" || input.origin === "arturo" ? "function-runtime" : input.origin;
+    const choice = checkTaskWorkType({
+      origin: input.destination === "ai" ? origin : "function-runtime",
+      enterpriseId: input.enterpriseId ?? "",
+      ...(input.work ? { work: input.work } : {}),
+      ...(input.typeReference !== undefined ? { typeReference: input.typeReference } : {}),
+      ...(input.inheritedType !== undefined ? { inheritedType: input.inheritedType } : {}),
+      request: input.request ?? "",
+    });
+    if (!choice.ok) return { ok: false, code: choice.code, message: choice.message };
+    if (choice.source === "type") workType = choice.typeId;
+  }
+
+  const holdForGoAhead = !input.continuesRun && needsFirstGoAhead(input.enterpriseId);
+  return { ok: true, ...(workType ? { workType } : {}), holdForGoAhead };
 }
 
 /** What the person is told when the first Task waits. PURE. */

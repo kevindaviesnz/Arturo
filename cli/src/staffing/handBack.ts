@@ -20,7 +20,7 @@ import { readResultSignOffStanding } from "../runtime/resultSignOff";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
 import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
 import { formatRuntimeEventTimestamp } from "../ui/uiTimelineEntries";
-import { refuseWorkUnderLocks } from "../work/workLocks";
+import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { getDraftsFor } from "./draftsFor";
 import { designatedApproversForFunction } from "./functionApprovers";
 import { clearPersistedHandBacks, loadHandBackRows, saveHandBackRow } from "../storage/handBackRepository";
@@ -191,6 +191,7 @@ function isLockedOrMarked(job: Job): boolean {
       enterpriseId: job.enterpriseId,
       functionId: job.businessFunctionId,
       when: "signoff",
+      request: lockRequestOf(job),
     })
   );
 }

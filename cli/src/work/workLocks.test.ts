@@ -4,7 +4,7 @@ import { clearBusinessFunctions } from "../business/businessFunctionRuntimeStore
 import { clearFunctionOrigins } from "../business/functionOrigin";
 import { addClient, setUpBusiness } from "../clients/clientCommands";
 import { clearClients } from "../clients/clientStore";
-import { addEnterprisePerson as addPersonFromPage, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
+import { addEnterprisePerson as addPersonFromPage, giveFirstGoAhead, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
 import { clearWorkers } from "../control/workers";
 import { clearEnterprises, listEnterprises } from "../enterprise/enterpriseStore";
 import { clearSignIn } from "../identity/companySignIn";
@@ -324,7 +324,9 @@ describe("the paths that skip createTask", () => {
 
   it("a Schedule's occurrence is checked again as it fires, and skipped once it would need a matter", async () => {
     clearEventSchedules();
-    const schedule = addEventScheduleFromArgs(["add", "Check in with Jane Smithers.", "--every", "daily", "--at", "06:00", "--timezone", "Pacific/Auckland", "--function", "Drafting", "--enterprise", enterpriseId]);
+    // A schedule needs a work type and the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ enterpriseId, functionId, as: "Amy Wise" });
+    const schedule = addEventScheduleFromArgs(["add", "Check in with Jane Smithers.", "--every", "daily", "--at", "06:00", "--timezone", "Pacific/Auckland", "--function", "Drafting", "--enterprise", enterpriseId, "--type", "general"]);
     lawPractice();
     const results = await runDueEventSchedules(schedule.nextRunAt);
     expect(results).toEqual([expect.objectContaining({ status: "skipped", reason: expect.stringContaining("must belong to a typed piece of work") })]);
@@ -377,7 +379,9 @@ describe("the general setting 'AI work must belong to a typed piece of work' (se
     for (const kind of ["workflow", "run", "recurring", "send"] as const) {
       expect(refuseTypedWorkSettingCommand(enterpriseId, kind), kind).toBeUndefined();
     }
-    const schedule = addEventScheduleFromArgs(["add", "Draft the monthly office notes.", "--every", "daily", "--at", "06:00", "--timezone", "Pacific/Auckland", "--function", "Drafting", "--enterprise", enterpriseId]);
+    // A schedule needs a work type and the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ enterpriseId, functionId, as: "Amy Wise" });
+    const schedule = addEventScheduleFromArgs(["add", "Draft the monthly office notes.", "--every", "daily", "--at", "06:00", "--timezone", "Pacific/Auckland", "--function", "Drafting", "--enterprise", enterpriseId, "--type", "general"]);
     expect(schedule.taskId).toBeTruthy();
     clearEventSchedules();
   });

@@ -4,10 +4,9 @@ import type { BotTerminal } from "./botTerminal";
 
 import {
   attributeBotApproval,
-  BOT_OPERATOR_NAME,
-  ensureBotOperatorRegistered,
-  isBotOperatorRegistered,
+  BOT_NOT_A_PERSON,
   isResultSignOffLine,
+  revokeBotOperatorRights,
 } from "./botOperator";
 
 import {
@@ -263,8 +262,12 @@ export async function runBotSession(input: {
   readonly closeOpenFlowLine?: () => string;
   /** Records the run in the timeline. Injected so tests do not write events. */
   readonly emit?: (type: string, message: string) => void;
-  /** Registers the approver. Injected so tests do not write the registry. */
-  readonly ensureApprover?: () => void;
+  /**
+   * Takes away any approver rights the bot holds (bot/botOperator.ts), at the
+   * start of the run and again when it ends. Injected so tests do not write
+   * the registry.
+   */
+  readonly revokeBotRights?: () => void;
 }): Promise<BotSessionSummary> {
   // Set here as well as in startBotRun, so no way into a bot session can
   // leave a sign-off recordable (bot/botSession.ts).
@@ -273,13 +276,14 @@ export async function runBotSession(input: {
   const isWorkInFlight = input.isWorkInFlight ?? hasWorkInFlight;
   const emit =
     input.emit ?? ((type: string, message: string) => broadcastEvent(type, "warn", message));
-  const ensureApprover =
-    input.ensureApprover ??
+  // The bot is not a person (fences work list B6): it holds no approver
+  // rights, not even ones an older run left behind.
+  const revokeBotRights =
+    input.revokeBotRights ??
     (() => {
-      if (!isBotOperatorRegistered()) {
-        ensureBotOperatorRegistered({ staffAllFunctions: true });
-      }
+      revokeBotOperatorRights();
     });
+  revokeBotRights();
   const history: BotTurn[] = [];
   let failures = 0;
   // Consecutive, not cumulative. Counting every refusal a run ever had ends a
@@ -287,10 +291,9 @@ export async function runBotSession(input: {
   // between — and reports it as "three in a row", which it was not.
   let consecutiveFailures = 0;
   let refusedApprovals = 0;
-  // Counted, not inferred from the flag: --approve says the bot *may* sign, not
-  // that it did. A script whose every approve line names a person — which is how
-  // the scenario plans are written — signs nothing itself.
-  let botSignedApprovals = 0;
+  // Approve lines that named nobody, so would have been the bot's own: turned
+  // down, because the bot is not a person (fences work list B6).
+  let botOnlyApprovals = 0;
   let stopReason = "the script finished";
   const startedAt = Date.now();
 
@@ -384,20 +387,27 @@ export async function runBotSession(input: {
       continue;
     }
 
-    // Every approve/reject the bot submits names the bot, from a plan or from a
-    // model alike, and unconditionally: gating this on the same flag as the
-    // refusal above would let the two drift apart, and the consequence of that
-    // is a person's name on a script's decision.
+    // An approve/reject that names nobody would be the bot's own decision,
+    // from a plan or from a model alike. The bot is not a person, so it can't
+    // give a go-ahead (fences work list B6): the line is turned down here, and
+    // the approval commands refuse the bot's name again behind this.
     const line = attributeBotApproval(proposed);
-
-    // Register just before it is first needed, rather than at startup: most
-    // plans open with /reset, which deletes the Worker registry — so an
-    // operator registered up front signs nothing, and the approval is refused
-    // with "No registered Worker named …". Registering here also means the
-    // Functions exist, so the approver can actually be designated on them.
-    if (input.mode.mayApprove && line !== proposed) {
-      ensureApprover();
-      botSignedApprovals += 1;
+    if (line !== proposed) {
+      botOnlyApprovals += 1;
+      refusedApprovals += 1;
+      input.terminal.note(
+        noteEntry(
+          "Bot line turned down",
+          [
+            `It was about to type: ${line}`,
+            BOT_NOT_A_PERSON,
+            "A person gives that go-ahead, with their own name: /approve <task-id> --as \"<your name>\".",
+          ].join("\n")
+        )
+      );
+      failures += 1;
+      consecutiveFailures += 1;
+      continue;
     }
 
     // No pause here: the terminal owns the whole rhythm of a line — thinking,
@@ -449,6 +459,10 @@ export async function runBotSession(input: {
     }
   }
 
+  // The run is over: whatever happened in it, the bot leaves holding no
+  // approver rights.
+  revokeBotRights();
+
   const summary: BotSessionSummary = {
     turns: history.length,
     failures,
@@ -469,18 +483,14 @@ export async function runBotSession(input: {
         // Said from what happened, not from the flag. Reading it off
         // mayApprove alone is how this line came to claim nothing had been
         // approved in a run that had just recorded an approval.
-        input.mode.mayApprove && botSignedApprovals > 0
-          ? [
-              `${botSignedApprovals} ${
-                botSignedApprovals === 1 ? "decision" : "decisions"
-              } in this run ${
-                botSignedApprovals === 1 ? "was" : "were"
-              } signed off by ${BOT_OPERATOR_NAME}, not by a person.`,
-              // It stays registered on purpose. Removing it would leave the
-              // signed decisions pointing at an approver who no longer exists,
-              // which is a worse record than an obviously-named bot in /workers.
-              `It is still on your team, and shows up in /workers, so those decisions still say who made them.`,
-            ].join("\n")
+        botOnlyApprovals > 0
+          ? `${botOnlyApprovals} ${
+              botOnlyApprovals === 1 ? "approve line" : "approve lines"
+            } named nobody, so ${
+              botOnlyApprovals === 1 ? "it" : "they"
+            } would have been the bot's own, and ${
+              botOnlyApprovals === 1 ? "was" : "were"
+            } turned down: the bot is not a person and can't give a go-ahead. That work is still waiting for a person.`
           : input.mode.mayApprove
             ? "The bot signed nothing off — every decision in this script named a real person."
             : refusedApprovals > 0

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { getWorker, isWorkerAvailableForNewTask, registerWorkflowWorker, setWorkerAvailability, type WorkerAvailability } from "../control/workers";
 import { validateWorkflowDefinition } from "../control/workflowWorker";
 
-import { enqueueJob } from "../runtime/jobQueue";
+import { startGatedJobOrThrow } from "../task/startGatedJob";
 import { resolveJobEnterpriseId } from "../runtime/jobOrganisation";
 import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { getEnterprise } from "../enterprise/enterpriseStore";
@@ -23,8 +23,18 @@ export function handleWorkerLifecycleCommand(command: string, args: readonly str
       if (args[3] && !getEnterprise(args[3])) throw new Error("Unknown Enterprise.");
       const enterpriseId = resolveJobEnterpriseId({id:"",task:args[1],status:"queued",createdAt:Date.now(),enterpriseId:args[3]});
       if (!workerBelongsToEnterprise(worker.name, enterpriseId)) throw new Error("Workflow Worker does not belong to the selected Enterprise; specify --enterprise.");
-      const job = enqueueJob(args[1],worker.name,{requiredCapabilities:["conversion"],enterpriseId});
-      console.log(`Workflow Task ${job.id} queued for ${worker.name}; normal governance applies.`);
+      // The one start check (task/taskStartCheck.ts): a deterministic
+      // workflow Worker is not an AI, so no work type is picked, but the
+      // input's words are checked for locks and the first go-ahead applies.
+      const { job, heldForGoAhead } = startGatedJobOrThrow({
+        task: args[1]!,
+        worker: worker.name,
+        routing: { requiredCapabilities: ["conversion"], enterpriseId },
+        start: { path: "workflow-worker", origin: "person", destination: "workflow", enterpriseId, request: args[1] },
+      });
+      console.log(heldForGoAhead
+        ? `Workflow Task ${job.id} is waiting for a go-ahead: this is the first Task at this business. To give it: /approve ${job.id} --as "<your name>"`
+        : `Workflow Task ${job.id} queued for ${worker.name}; normal governance applies.`);
     } else if (command === "/worker-availability") {
       if (args.length !== 2) throw new Error("Usage: /worker-availability <name> <available|busy|offline>");
       const worker = setWorkerAvailability(args[0]!, args[1] as WorkerAvailability);

@@ -62,7 +62,12 @@ import {
 
 import {
   ensureTestSigner,
+  giveFirstGoAhead,
 } from "../testing/cliTestSetup";
+
+/** The number the guided work-type pick shows for "General work". */
+const generalWorkNumber = (body: string | undefined): string =>
+  body!.split("\n").find((line) => line.includes("General work"))!.trim().split(".")[0]!;
 
 import {
   addWorker,
@@ -622,7 +627,9 @@ describe("interactive /enterprise and /function menus", () => {
   });
 
   it("walks a schedule through description, cadence, and time", async () => {
-    seedStaffedFunctionWithSigner();
+    const seeded = seedStaffedFunctionWithSigner();
+    // A schedule is refused until the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ ...seeded, as: ensureTestSigner({ enterpriseId: seeded.enterpriseId }).name });
     startScheduleMenu();
 
     const menu = await handleCommandMenuReply("1");
@@ -636,14 +643,19 @@ describe("interactive /enterprise and /function menus", () => {
     const timeAsk = await handleCommandMenuReply("1");
     expect(timeAsk?.[0].label).toBe("What time?");
 
-    // One Function → inferred, schedule is created.
-    const done = await handleCommandMenuReply("09:00");
+    // One Function → inferred; then the person picks the work type
+    // (start-check work list A), and the schedule is created.
+    const typeAsk = await handleCommandMenuReply("09:00");
+    expect(typeAsk?.[0].label).toBe("What kind of work is this?");
+    const done = await handleCommandMenuReply(generalWorkNumber(typeAsk?.[0].body));
     expect(done?.[0].label).toBe("Task schedule added");
     expect(isCommandMenuActive()).toBe(false);
   });
 
   it("asks which day for a weekly schedule", async () => {
-    seedStaffedFunctionWithSigner();
+    const seeded = seedStaffedFunctionWithSigner();
+    // A schedule is refused until the business's first go-ahead (start-check work list A).
+    giveFirstGoAhead({ ...seeded, as: ensureTestSigner({ enterpriseId: seeded.enterpriseId }).name });
     startScheduleMenu();
     await handleCommandMenuReply("1");
     await handleCommandMenuReply("Prepare a weekly summary.");
@@ -653,7 +665,9 @@ describe("interactive /enterprise and /function menus", () => {
 
     const timeAsk = await handleCommandMenuReply("1"); // Monday
     expect(timeAsk?.[0].label).toBe("What time?");
-    const done = await handleCommandMenuReply("09:00");
+    const typeAsk = await handleCommandMenuReply("09:00");
+    expect(typeAsk?.[0].label).toBe("What kind of work is this?");
+    const done = await handleCommandMenuReply(generalWorkNumber(typeAsk?.[0].body));
     expect(done?.[0].label).toBe("Task schedule added");
   });
 

@@ -108,6 +108,8 @@ describe("delegation runtime", () => {
       fromBusinessFunction: "Curriculum Development",
       toBusinessFunction: "Resource Development",
       work: "Prepare accessible component options",
+      // The person's pick of work type (start-check work list A).
+      type: "general",
     });
 
     expect(request).toMatchObject({
@@ -118,7 +120,9 @@ describe("delegation runtime", () => {
     expect(getJob(request.jobId!)).toMatchObject({
       task: "Prepare accessible component options",
       worker: "Resource Analyst",
-      status: "queued",
+      // Start-check work list A: no go-ahead has been given at this business
+      // yet, so delegated work waits for one like any other new Task.
+      status: "awaiting_approval",
     });
 
     const completed = completeJob(

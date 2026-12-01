@@ -1,5 +1,5 @@
 import { describeHandedWork } from "./resultSignOff";
-import { refuseWorkUnderLocks } from "../work/workLocks";
+import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { recordWorkSend } from "../work/workSendLog";
 import { recordProviderSend, recordSearchSend, repeatOnNamedWorkRefusal, runOf, wouldRepeatSend } from "./providerSendLog";
 import { executeWorkflowDefinition } from "../control/workflowWorker";
@@ -631,6 +631,7 @@ export async function executeWorkerJob(
             functionId: job.businessFunctionId,
             when: "send",
             taskCreatedAt: job.createdAt,
+            request: lockRequestOf(job),
           })
         : undefined;
     const lockedBeforeSending = refuseSend();

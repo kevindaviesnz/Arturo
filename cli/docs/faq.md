@@ -100,7 +100,7 @@ trigger this Function rule.
 Create a persistent daily or weekly Schedule for one bounded Task:
 
 ```text
-/schedule add "Retrieve current public science news" --every daily --at "09:00" --timezone "Pacific/Auckland" --job "Science Discovery" --enterprise "Science Tracker" --search-query "latest public science news"
+/schedule add "Retrieve current public science news" --every daily --at "09:00" --timezone "Pacific/Auckland" --job "Science Discovery" --enterprise "Science Tracker" --search-query "latest public science news" --type general
 ```
 
 Arturo, not the model, checks the clock. Schedule creation makes a dormant Task
@@ -113,7 +113,7 @@ controls.
 A common weekly example is a Friday evening backup:
 
 ```text
-/schedule add "Verify the weekly code backup" --every friday --at "18:00" --timezone "Pacific/Auckland" --job "Back up code" --enterprise "Code Keeper"
+/schedule add "Verify the weekly code backup" --every friday --at "18:00" --timezone "Pacific/Auckland" --job "Back up code" --enterprise "Code Keeper" --type general
 ```
 
 The Schedule routes the Task, but a real backup still requires an authorized

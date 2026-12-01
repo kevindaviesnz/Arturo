@@ -46,6 +46,8 @@ export function resultModels(job: ProvenanceJob): ResultModels {
   return { state: "known", uses };
 }
 
+// Known limitation (THREAT_MODEL.md item 29): exact names only, so two sizes
+// of one family (llama3.1:8b and llama3.1:70b) count as different models.
 const sameModel = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**

@@ -66,6 +66,10 @@ import {
   listAllOperationalMemory,
 } from "../memory/operationalMemoryStore";
 
+/** The number the guided work-type pick shows for "General work". */
+const generalWorkNumber = (body: string | undefined): string =>
+  body!.split("\n").find((line) => line.includes("General work"))!.trim().split(".")[0]!;
+
 /**
  * A command given a name but not the value that decides what the thing can do
  * used to store it silently. With the switches gone, supplying only the name is
@@ -418,8 +422,11 @@ describe("a partial invocation of a wizard-backed command", () => {
     const toAsk = await handleCommandMenuReply("1");
     expect(toAsk?.[0].label).toContain("Function 1");
 
-    // The work was given up front, so there is nothing further to ask.
-    const done = await handleCommandMenuReply("1");
+    // The work was given up front, so the only thing left to ask is the
+    // work type, which a person picks (start-check work list A).
+    const typeAsk = await handleCommandMenuReply("1");
+    expect(typeAsk?.[0].label).toBe("What kind of work is this?");
+    const done = await handleCommandMenuReply(generalWorkNumber(typeAsk?.[0].body));
     expect(done?.[0].label).toBe("Delegation requested");
     expect(isCommandMenuActive()).toBe(false);
   });

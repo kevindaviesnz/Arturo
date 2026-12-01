@@ -13,7 +13,10 @@ import type {
 } from "./jobQueue";
 
 import {
+  effectiveWorkerSandboxMode,
+  formatSandboxStartupWarning,
   hostEffectCapabilitiesForJob,
+  refuseTrustedHostDev,
   resolveWorkerSandboxMode,
   validateWorkerSandboxForJob,
 } from "./workerSandboxPolicy";
@@ -97,5 +100,35 @@ describe("workerSandboxPolicy", () => {
     ).toThrow(
       "ARTURO_WORKER_SANDBOX_MODE must be required or trusted-host-dev"
     );
+  });
+
+  describe("trusted-host-dev is refused off a trusted developer's own computer (fences work list B8)", () => {
+    const trusted = { ARTURO_WORKER_SANDBOX_MODE: "trusted-host-dev" };
+
+    it("refuses it when NODE_ENV is production, and the Task's host work stays blocked", () => {
+      const env = { ...trusted, NODE_ENV: "production" };
+      expect(refuseTrustedHostDev({ env, offTerminalOn: false })).toContain("NODE_ENV is production");
+      expect(effectiveWorkerSandboxMode(env, false)).toBe("required");
+      expect(validateWorkerSandboxForJob(shellJob, aiWorker, env, () => false)?.message).toContain("NODE_ENV is production");
+    });
+
+    it("refuses it when off-terminal sign-off is on", () => {
+      expect(refuseTrustedHostDev({ env: trusted, offTerminalOn: true })).toContain("off-terminal sign-off is on");
+      expect(effectiveWorkerSandboxMode(trusted, true)).toBe("required");
+      expect(validateWorkerSandboxForJob(shellJob, aiWorker, trusted, () => true)?.message).toContain("off-terminal sign-off is on");
+    });
+
+    it("still allows it on a developer's own computer with off-terminal sign-off off", () => {
+      expect(refuseTrustedHostDev({ env: { ...trusted, NODE_ENV: "development" }, offTerminalOn: false })).toBeUndefined();
+      expect(validateWorkerSandboxForJob(shellJob, aiWorker, trusted, () => false)).toBeUndefined();
+    });
+
+    it("shows a warning line at startup whenever it is set, saying whether it is refused", () => {
+      expect(formatSandboxStartupWarning({}, false)).toBeUndefined();
+      expect(formatSandboxStartupWarning(trusted, false)).toContain("no sandbox");
+      expect(formatSandboxStartupWarning(trusted, true)).toContain("is refused because off-terminal sign-off is on");
+      expect(formatSandboxStartupWarning({ ...trusted, NODE_ENV: "production" }, false)).toContain("is refused because NODE_ENV is production");
+      expect(formatSandboxStartupWarning({ ARTURO_WORKER_SANDBOX_MODE: "loose" }, false)).toContain("must be required or trusted-host-dev");
+    });
   });
 });

@@ -41,7 +41,7 @@ export type RuntimeWorker = {
   name: string;
   displayName?: string;
   email?: string;
-  type: "ai" | "human" | "workflow";
+  type: "ai" | "human" | "workflow" | "bot";
   status:
     | "idle"
     | "running"

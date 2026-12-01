@@ -10,15 +10,13 @@ import { refuseTaskWithoutWork, refuseWorkUnderLocks, type DraftKind } from "../
 import { getWork } from "../work/workStore";
 import { getPracticeSetting } from "../work/practiceSetting";
 import { labelForWorkType } from "../work/workTypePick";
-import { createJobApprovalChain } from "../runtime/approvalRuntime";
-import { getApprovalChain } from "../runtime/approvalChainStore";
 import {
-  checkTaskWorkType,
-  FIRST_TASK_GO_AHEAD_RULE_ID,
+  checkTaskStart,
   formatFirstGoAheadLines,
-  needsFirstGoAhead,
   type TaskStartOrigin,
+  type TaskStartRefusalCode,
 } from "../task/taskStartCheck";
+import { holdForFirstGoAhead } from "../task/startGatedJob";
 import { UNVERIFIED_WORK, type WorkRecord } from "../work/workRecord";
 import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { formatClientRecordForWorker, type ClientRecord } from "../clients/clientRecords";
@@ -986,7 +984,7 @@ export type TaskCreateOutcome = {
 };
 
 /** Fixed refusal codes from createTask. */
-export type TaskCreateRefusalCode = "chain_depth_exceeded" | WebSearchRefusalCode | "work_type_missing" | "work_type_unknown" | "work_type_locked" | "work_type_twice";
+export type TaskCreateRefusalCode = "chain_depth_exceeded" | WebSearchRefusalCode | TaskStartRefusalCode;
 
 /**
  * The refusal when a Task would be deeper than MAX_CHAIN_DEPTH in a chain
@@ -1280,26 +1278,31 @@ export function createTask(
     return refuse(refusedByChecks);
   }
 
-  // The one start check (task/taskStartCheck.ts, demo 1 Dec 2026 must-fix 1):
-  // a work type picked by a person, after the other refusals (so a lock or a
-  // check still names itself first) and before anything is written. Every way of
-  // starting work comes through here.
+  // The one start check (task/taskStartCheck.ts, demo 1 Dec 2026 must-fix 1,
+  // start-check work list A1): the locks again, a work type picked by a
+  // person, and whether this is the business's first Task, after the other
+  // refusals (so a lock or a check still names itself first) and before
+  // anything is written. Every other way of starting work runs the same
+  // check through task/startGatedJob.ts.
   const origin: TaskStartOrigin = internal.origin ?? (internal.passOnClaim ? "pass-on" : "person");
-  const workType = checkTaskWorkType({
+  const startDecision = checkTaskStart({
+    path: "task",
     origin,
+    destination: "ai",
     enterpriseId: enterpriseOfFunction,
+    functionId: jobResolution.job.id,
     ...(work ? { work } : {}),
     ...(parsed.options.typeReference !== undefined ? { typeReference: parsed.options.typeReference } : {}),
     request: parsed.options.request,
     ...(followed?.workType ? { inheritedType: followed.workType } : {}),
   });
-  if (!workType.ok) {
-    return { created: false, code: workType.code, message: workType.message };
+  if (!startDecision.ok) {
+    return { created: false, code: startDecision.code, message: startDecision.message };
   }
-
-  // The first Task at a business always waits for a go-ahead (decided here,
-  // before it is queued, so the answer does not depend on this Task).
-  const firstGoAhead = needsFirstGoAhead(jobResolution.job.enterpriseId);
+  const workType = startDecision.workType;
+  // The first Task at a business always waits for a go-ahead (decided before
+  // it is queued, so the answer does not depend on this Task).
+  const firstGoAhead = startDecision.holdForGoAhead;
 
   const request = client
     ? [parsed.options.request, "", formatClientRecordForWorker(client, getClientTerms(client.enterpriseId))].join("\n")
@@ -1354,7 +1357,7 @@ export function createTask(
         workId: work?.id,
         // Recorded on the Task itself, so a retry, a reply or a pass-on
         // carries the same person's pick (task/carriedTaskArgs.ts).
-        ...(workType.source === "type" ? { workType: workType.typeId } : {}),
+        ...(workType ? { workType } : {}),
       }
     );
   const gated =
@@ -1363,12 +1366,9 @@ export function createTask(
     );
   // Held for its go-ahead: a signed approval chain marked as the first
   // Task's, released only by /approve (runtime/approvalGate.ts).
-  if (firstGoAhead && !getApprovalChain(gated.id)) {
-    createJobApprovalChain(gated.id, 1, undefined, FIRST_TASK_GO_AHEAD_RULE_ID);
-  }
   const taskWithGates =
-    firstGoAhead && gated.status === "queued"
-      ? requestJobApproval(gated.id)
+    firstGoAhead
+      ? holdForFirstGoAhead(gated)
       : gated;
   if (passOnChoice) {
     recordPassOnChoice({ jobId: taskWithGates.id, choice: passOnChoice, ...(requestedBy ? { by: requestedBy } : {}), at: Date.now() });
@@ -1386,7 +1386,7 @@ export function createTask(
   if (requestedBy) say(`asked for by: ${requestedBy}`);
   if (client) say(`for: ${client.name} (${client.id})`);
   if (work) say(`work: ${work.name} (${work.id})`);
-  if (workType.source === "type") say(`work type: ${labelForWorkType(workType.typeId, getPracticeSetting(enterpriseOfFunction).customMatterTypes)}`);
+  if (workType) say(`work type: ${labelForWorkType(workType, getPracticeSetting(enterpriseOfFunction).customMatterTypes)}`);
   say(
     `selected worker: ${workerResolution.worker.displayName ?? workerResolution.worker.name}`
   );

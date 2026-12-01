@@ -98,7 +98,7 @@ Create a recurring bounded Task at a fixed daily local time with a persistent
 Schedule:
 
 ```text
-/schedule add "Retrieve current public science news" --every daily --at "09:00" --timezone "Pacific/Auckland" --job "Science Discovery" --enterprise "Science Tracker" --search-query "latest public science news"
+/schedule add "Retrieve current public science news" --every daily --at "09:00" --timezone "Pacific/Auckland" --job "Science Discovery" --enterprise "Science Tracker" --search-query "latest public science news" --type general
 /schedule list --enterprise "Science Tracker"
 ```
 

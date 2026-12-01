@@ -490,7 +490,7 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     ],
     boundaries: [
       "These commands only call the existing off-terminal functions; they add no special cases.",
-      "Go-aheads stay at the terminal. The hosted relay is not used. TLS must end at this computer.",
+      "Go-aheads stay at the terminal. Your own tunnel is the default. A hosted relay is opt-in only (ARTURO_SIGN_OFF_ROUTE=hosted-relay with ARTURO_SIGN_OFF_RELAY_TLS=passthrough), end to end, and comes with a warning about the relay's subdomain certificates. TLS must end at this computer: a relay or tunnel service that decrypts is refused.",
       "A recorded acceptance or a passkey on a phone is not a legal signature.",
     ],
   },

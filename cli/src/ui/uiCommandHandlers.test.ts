@@ -872,6 +872,9 @@ describe("uiCommandHandlers", () => {
         "/start",
         [
           run.id,
+          // The person's pick of work type (start-check work list A).
+          "--type",
+          "general",
         ]
       )
     ).resolves.toEqual([

@@ -20,6 +20,7 @@ import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
 import { formatHandBackSessionLine, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffSessionStart } from "../business/signOffHomeLines";
+import { formatSandboxStartupWarning, isOffTerminalSignOffOnAnywhere } from "../runtime/workerSandboxPolicy";
 
 // Only the markup the shared formatters actually emit. Matching anything in
 // braces also deleted every JSON object from a supplied document on its way to
@@ -875,6 +876,16 @@ export function startLineInterface(
   const startupHint = formatEmptyEnterpriseHint(listEnterprises().length);
   if (startupHint) {
     process.stdout.write(`\n${colour(startupHint, ansi.mint)}\n`);
+  }
+  // Fences work list B8: say so whenever trusted-host-dev is set, and
+  // whether it is refused here.
+  try {
+    const sandboxWarning = formatSandboxStartupWarning(process.env, isOffTerminalSignOffOnAnywhere());
+    if (sandboxWarning) {
+      process.stdout.write(`\n${colour(sandboxWarning, ansi.red)}\n`);
+    }
+  } catch {
+    // Never stops the terminal from starting; the check runs again per Task.
   }
   const handBackLine = formatHandBackSessionLine(listOpenHandBacks().length);
   if (handBackLine) {

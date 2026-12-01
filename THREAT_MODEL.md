@@ -45,7 +45,12 @@ host, the terminal and the data directory stay the operator's.
   request `file-read`, `file-write`, `shell-read`, or `shell-execute` fail before model
   execution unless the operator explicitly opts into
   `ARTURO_WORKER_SANDBOX_MODE=trusted-host-dev` for trusted local development
-  (`cli/src/runtime/workerSandboxPolicy.ts`, `cli/src/runtime/workerRuntime.ts`).
+  (`cli/src/runtime/workerSandboxPolicy.ts`, `cli/src/runtime/workerRuntime.ts`). That
+  override is itself refused when `NODE_ENV=production` or off-terminal sign-off is on
+  for any business, and a warning line says so at every startup (item 3).
+- **Starting work by a side door.** Every way of starting work goes through one start
+  check, `checkTaskStart` in `cli/src/task/taskStartCheck.ts`, before anything is written
+  (item 27).
 - **Instruction injection via the task queue.** A Task carries only a lean Procedure
   reference (`proc-<id>@<version>`), never inline instructions. At execution the Worker
   resolves the Procedure from the registry, verifies its HMAC integrity signature, and
@@ -90,7 +95,14 @@ deployment, and the product should not be represented as such.
    not a real sandbox. The `trusted-host-dev` override deliberately moves that risk back
    inside the trusted-host boundary, and any malicious code already running inside the
    Arturo process can still reach process memory, local services, and locally readable
-   files.
+   files. Since 1 Dec 2026 (fences work list B8) `trusted-host-dev` is refused, and
+   counts as `required`, when `NODE_ENV=production` or when off-terminal sign-off is on
+   for any business here, because then Arturo is not a trusted developer's own computer
+   (`refuseTrustedHostDev`, `effectiveWorkerSandboxMode`). Whenever it is set, the
+   terminal and the REPL print a warning line at startup saying whether it is in force
+   (`formatSandboxStartupWarning`). Residual: `NODE_ENV` is the operator's own setting,
+   and a host reachable from outside some other way than off-terminal sign-off is not
+   detected.
 4. **Human identity depends on trusted provisioning.** With the company page gone (item 25)
    there is no public HTTP account or review surface, and no federated identity provider.
    People and the sign-off right are still created at the terminal by the owner, after the
@@ -128,20 +140,31 @@ deployment, and the product should not be represented as such.
    hold), destroys signed history, and that is the business's responsibility. Backup,
    retention and recovery are still not provided as a product, and still sit in the
    direction of travel below as a prerequisite for any public or hosted offering.
-7. **Bot mode can satisfy the human-approval gate.** `npm run ui bot -- --approve`
-   registers an automated operator (`cli/src/bot/botOperator.ts`) as a `guardian` Human
-   and signs governed work under it. The approval chain then proves that *a script*
-   authorised the work, which is strictly weaker than what the gate exists to prove. No
-   signing or entitlement code is relaxed to allow this — the bot is exactly as entitled
-   as any registered guardian — and the weakening is made visible four ways: the operator
-   name says "not a person" and travels inside the signed decision; every bot-submitted
-   `/approve`/`/reject` carries an explicit `--as` (without it,
-   `resolveApprovalCommandIdentity` would auto-select the sole eligible human and record
-   the decision under a real person's name); `/approvals` and the approval chain mark the
-   decision as bot-signed; and `bot.session_started`/`bot.input`/`bot.session_finished`
-   are written to the timeline. It is off by default and requires `--approve`. Treat any
-   installation that has run bot mode with `--approve` as having unverified approvals in
-   its history.
+7. **Bot mode never counts as a person.** Since 1 Dec 2026 (fences work list B6 and B7)
+   the bot operator (`cli/src/bot/botOperator.ts`, `cli/src/identity/botOperatorIdentity.ts`)
+   is registered as its own Worker kind, `bot`: not a person and not an AI worker. It is
+   never staffed as an approver. It never counts as a go-ahead or a sign-off:
+   `maySignOff`, `mayGiveGoAhead`, `resolveApprovalCommandIdentity`, `isPersonWorker` and
+   `refuseAiSigner` (code `bot_signer`) all refuse it, by kind and, for a copy an older run
+   registered as a human guardian, by its name. `hasGivenGoAhead` ignores a chain approved
+   only under the bot's name, so a demo folder from before this change has not given its
+   first go-ahead. The driver turns down any approve or reject line that names nobody
+   (it would be the bot's own) before it is typed, with or without `--approve`, and
+   `revokeBotOperatorRights` removes any approver staffing the bot holds, and
+   re-registers a person-kind copy as `bot`, when a run starts and again when it ends.
+
+   `--approve` now means only that a *scripted* run may type approve lines that name a
+   person with `--as`, as the scenario plans do. That is still a script recorded under a
+   real person's name, so treat any installation that ran a plan with `--approve` as
+   having unverified approvals in its history; the timeline's `bot.*` events say which.
+   Autonomous mode never takes `--approve` (`parseBotArguments` refuses it), and runs only
+   in the throwaway data folder `npm run ui:bot:isolated` makes
+   (`refuseAutoOutsideIsolatedData`: `ARTURO_DATA_DIRECTORY` named `arturo-bot.<random>`
+   with the runtime database inside it); on the live data folder it starts nothing.
+   Residual: the folder check reads the environment, so someone who sets
+   `ARTURO_DATA_DIRECTORY` to a folder named `arturo-bot.x` that holds real data defeats
+   it on purpose. Approvals recorded under the bot's name before this change stay in the
+   history, marked as bot-signed by `/approvals` and the chain view.
 
    A run *without* `--approve` refuses `/approve` and `/reject` outright, whether the line
    came from a plan or a model, and says what it would otherwise have recorded. That
@@ -149,16 +172,15 @@ deployment, and the product should not be represented as such.
    and because scenario 001 contains `/approve`, a scripted run without `--approve` typed
    it bare and produced a signed decision reading `Approved by Publication Reviewer` — a
    script recorded under a real person's name — while telling the operator nothing had
-   been approved. If either the refusal or the `--as` attribution is ever made conditional
-   on anything else, that failure returns.
+   been approved. If that refusal is ever made conditional on anything else, that failure
+   returns.
 
    Bot mode, including `--approve` and `--as`, never produces sign-offs of any kind:
    neither a person's sign-off nor an AI worker's acceptance (worker sign-off final). The
    driver turns down every `/task signoff` line before it is typed, whatever the run was
    started with and whatever name `--as` gives (`refuseBotSignOff` in `cli/src/bot/botDriver.ts`),
    and `signOffTaskResult` — the one write path — refuses again while the process has been
-   driven by a bot (`cli/src/bot/botSession.ts`), for the rest of that process. `--approve`
-   still lets a run give go-aheads, which are not sign-offs.
+   driven by a bot (`cli/src/bot/botSession.ts`), for the rest of that process.
 
    No model and no scripted plan confirms a wipe. `/reset` stays in the bot's
    `AUTO_DENIED` list, and its confirmation needs the owner's password and the typed
@@ -668,7 +690,7 @@ deployment, and the product should not be represented as such.
     and 8); a person who can sign off can still sign off without reading (item 24);
     behind a tunnel, loopback is not proof of presence at the host (item 5); the
     real-person test gate must be passed on the business's own tunnel before a hosted
-    relay is considered.
+    relay is considered. The route rules are in item 28.
     Visibility parity (a person and an AI signer are given the same sign-off bundle,
     `/task bundle`) is a convention at a shared host until a later brief: anyone at the
     terminal can read any result. No new limit on what a person can see ships until then.
@@ -689,7 +711,68 @@ deployment, and the product should not be represented as such.
     the cap of 2 AI acts in a row and the bundle size). An AI acceptance is a separate record
     (`result_ai_acceptances`): `readResultSignOffStanding` reads people's sign-offs only, so an AI
     acceptance never counts as "signed", and a person can still sign the result off; theirs is
-    the one that releases it. Bot mode records neither (item 7).
+    the one that releases it. Bot mode records neither (item 7). A test pins this
+    (`cli/src/task/aiAcceptance.test.ts`, related decisions work list C11): after an AI
+    acceptance the result is not handed to a person, no Task may follow it, it is not a
+    go-ahead, and it counts only as one more AI act in the chain inside the business
+    (`aiActsInRow`). Today that is stricter than decision 1: an AI acceptance does not
+    unlock even an internal follow-on Task (`/task create --follows` refuses it the same
+    as an unsigned result); only a business function's pass-on rule set by a person moves
+    an unsigned result on, to be checked.
+
+27. **One start check for every way of starting work.** Since 1 Dec 2026 (start-check
+    work list A) every path that starts work runs `checkTaskStart`
+    (`cli/src/task/taskStartCheck.ts`) before anything is written: a person's `/task`
+    (through `createTask`), and through `startGatedJob` (`cli/src/task/startGatedJob.ts`)
+    workflows (`/run`, `/start`, `/run-cap`), `/workflow-run`, delegation, client intake,
+    kernel dispatch (`/kernel-dispatch` and the automatic one in `cli.ts`), schedules,
+    a workflow's later steps and review-loop revisions. The check covers the work type a
+    person picks for an AI worker, the business's first go-ahead (new work waits for one
+    until one has been given), and locks: the Function and work locks, and, where nobody
+    picked a type, the request's own words (`refuseRequestByWords`, the same word check
+    the guided pick uses). `refuseWorkUnderLocks` now fails closed when a Task has no
+    Function and no piece of work: it checks the request text, and refuses when there
+    is none. A guard test (`cli/src/task/startPaths.test.ts`) fails CI when a new
+    `enqueueJob(` or `enqueueScheduledJob(` caller appears outside `createTask`,
+    `startGatedJob` and the schedule command. Judgement calls: a later step of a run
+    already checked (a workflow step, a revision) needs no new type or go-ahead, but its
+    locks are checked again; kernel dispatch and `/workflow-run` take no type and are
+    checked by their words; client intake writes a record, so only locks apply; a
+    schedule is refused until the business has given its first go-ahead, because its
+    occurrences run with nobody at the keyboard. Residual: the word check is a substring
+    match and strict (a request that says "will" in passing is refused for an AI worker);
+    the legacy `/run` compiled-worker mode runs log-only generators and starts no Task.
+
+28. **The phone route: the business's own tunnel, or an end-to-end relay.** Decision 3
+    and Kevin, 1 Dec 2026 11:15 (related decisions work list C9). Off-terminal sign-off
+    defaults to the business's own tunnel, with TLS ending on the business's computer
+    (`cli/docs/off-terminal-own-tunnel.md`). A hosted relay is opt-in only
+    (`ARTURO_SIGN_OFF_ROUTE=hosted-relay`) and must be end-to-end encrypted: TLS still
+    ends on this computer and the relay passes the encrypted bytes through, so it can't
+    read anything. Arturo doesn't build or run a relay. What it can detect it refuses
+    (`cli/src/offterminal/signOffRoute.ts`): a relay not declared as passing TLS through
+    (`ARTURO_SIGN_OFF_RELAY_TLS=passthrough`), so no link is sent and the listener won't
+    start; a `PUBLIC_BASE_URL` on a known tunnel service that ends TLS on its own servers
+    (trycloudflare.com, ngrok, localtunnel, serveo, localhost.run, Dev Tunnels and
+    others; `parsePublicBaseUrl`); and a request that reaches the listener carrying a
+    header only a decrypting proxy adds (`cf-ray`, `cf-connecting-ip`, `x-amz-cf-id`,
+    `fastly-client-ip`, `cdn-loop` and others; `decideSignOffListenerRequest`). With a
+    relay opted in, the listener and `/off-terminal status` warn about the subdomain
+    certificate risk. Residual, not detectable from inside the computer: a relay or a
+    tunnel on the business's own domain that decrypts and strips those headers; and a
+    relay operator who controls the hostname it hands out can get its own certificate
+    for it. Use a hostname on the business's own domain with a CAA record, and watch
+    Certificate Transparency logs. `PUBLIC_BASE_URL` also feeds the human-task review
+    links in `cli/src/config/publicUrl.ts`, which this route check does not cover.
+
+29. **The same-model rule compares model names exactly (known limitation).** Decision 2.
+    `refuseSameModel` (`cli/src/task/signOffProvenance.ts`) refuses an AI signer whose
+    model is the one that wrote the result, comparing the model names case-insensitively
+    and exactly. Two sizes of one family (`llama3.1:8b` and `llama3.1:70b`), the same
+    weights under two names, or a provider alias count as different models, so an AI
+    worker may accept a result written by a close sibling of its own model. Treat an AI
+    acceptance between models of one family as weaker still than model judgement across
+    families. Comparing model families is a possible later step; nothing does it today.
 
 ## Direction of travel
 

@@ -75,9 +75,9 @@ gates keep working. Do not turn it into a subprocess or a second renderer.
 ```bash
 npm run ui bot                          # replay scenario 001
 npm run ui bot 025                      # any scenario_harness plan by number
-npm run ui bot auto "grow a practice"   # the model chooses each command
+npm run ui:bot:isolated auto "grow a practice"   # the model chooses each command (throwaway data only)
 npm run ui:bot:isolated                 # against a throwaway data directory
-npm run ui bot -- --pace 3000 --approve --yes
+npm run ui bot -- --pace 3000 --approve --yes     # a script may type approve lines that name a person
 npm run ui bot -- --type-pace 0         # paste each line whole instead of typing it
 ```
 
@@ -109,14 +109,22 @@ Points to preserve when changing it (`cli/src/bot/`):
   stops and names `ui:bot:isolated`; `--yes` is the only way past it, and `ui:bot:isolated` passes
   `--yes` itself — the directory it resets is disposable by construction, so stopping to warn about
   it there would only be recommending the command the operator already ran.
-- **Every bot-submitted `/approve`/`/reject` carries an explicit `--as`**, and a run without
-  `--approve` refuses those lines outright — in both modes, from a plan as much as from a model.
-  Without either, `resolveApprovalCommandIdentity` auto-selects the sole eligible human and the
-  script's decision is recorded, inside the HMAC, under a real person's name. That is not
-  hypothetical: it happened, because the refusal was autonomous-mode-only and scenario 001 contains
-  `/approve`. Neither guard may be made conditional on anything else. See `THREAT_MODEL.md` item 7.
-- **Autonomous mode never runs `/reset`** or any removal, whatever the model proposes, and cannot
-  approve unless started with `--approve`. A refused suggestion is shown, not silently retried.
+- **The bot operator is not a person** (fences work list B6). It is registered as Worker kind
+  `bot`, never staffed as an approver, and never counts as a go-ahead or a sign-off: `maySignOff`,
+  `mayGiveGoAhead`, `resolveApprovalCommandIdentity` and `refuseAiSigner` refuse it by kind and by
+  name. An approve or reject line that names nobody would be the bot's own, so the driver turns it
+  down before it is typed, with or without `--approve`. `revokeBotOperatorRights` strips any
+  approver rights an older run gave it, when a run starts and when it ends.
+- **A run without `--approve` refuses `/approve` and `/reject` outright** — in both modes, from a
+  plan as much as from a model. Without that, `resolveApprovalCommandIdentity` would have
+  auto-selected the sole eligible human and recorded the script's decision under a real person's
+  name; it happened, because the refusal was autonomous-mode-only and scenario 001 contains
+  `/approve`. With `--approve`, a script may type approve lines that name a person with `--as`.
+  Neither guard may be made conditional on anything else. See `THREAT_MODEL.md` item 7.
+- **Autonomous mode never runs `/reset`** or any removal, whatever the model proposes, **never
+  takes `--approve`**, and **runs only in the throwaway folder `npm run ui:bot:isolated` makes**
+  (`refuseAutoOutsideIsolatedData` in `botArgs.ts`; fences work list B7). A refused suggestion is
+  shown, not silently retried.
 - The plan format is the expect harness's, unchanged, so `scenario_harness/plans/*.plan` work as
   they are. `botPlanSource.test.ts` fails if a plan uses a directive bot mode does not understand.
 - **`@wait N` is a ceiling, not a duration — in both drivers.** The numbers had to cover the

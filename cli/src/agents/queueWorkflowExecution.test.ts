@@ -57,7 +57,11 @@ describe(
                     "Research the market.",
                 },
               ],
-            }
+            },
+            [],
+            undefined,
+            // The person's pick of work type (start-check work list A).
+            { typeReference: "general" }
           );
 
         expect(
@@ -107,7 +111,7 @@ describe(
                   "Create the report.",
               },
             ],
-          });
+          }, [], undefined, { typeReference: "general" });
 
         expect(
           result.jobIds
@@ -172,7 +176,8 @@ describe(
               ],
             },
             [],
-            "enterprise-1"
+            "enterprise-1",
+            { typeReference: "general" }
           );
         const job =
           listJobs().find(

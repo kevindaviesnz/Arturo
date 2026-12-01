@@ -23,6 +23,10 @@ import { setUpEnterpriseArea } from "../testing/cliTestSetup";
 import { acceptTaskResultByAiWorker, aiAcceptancePrompt, parseAiAcceptanceAnswer } from "./aiAcceptance";
 import { countWaiting, formatWaitingLine, listAiAcceptancesSince } from "./aiAcceptanceList";
 import { signOffTaskResult } from "./taskSignOff";
+import { aiActsInRow } from "./aiChainCap";
+import { hasGivenGoAhead } from "./taskStartCheck";
+import { createTask } from "../repl/taskRoutingCommands";
+import { getJob, listJobs } from "../runtime/jobQueue";
 
 // Worker sign-off final, story 4 and section 6: one call, no tools, accept
 // or decline only; anything else records nothing; refusals run again after
@@ -91,6 +95,29 @@ describe("an AI worker's acceptance", () => {
     expect(refuseUnacceptedHandOver(job)).toContain("No person has signed this off");
     expect(listAiAcceptancesSince(0)).toHaveLength(1);
     // A person can still sign it off; theirs is the one that releases it.
+    expect(signOffTaskResult([job.id, "--as", "Amy Wise"]).signedOff).toBe(true);
+    expect(refuseUnacceptedHandOver(job)).toBeUndefined();
+  });
+
+  it("never releases work, and counts only as one more AI step inside the business (related decisions C11)", async () => {
+    const job = finished();
+    const jobsBefore = listJobs().length;
+    expect((await acceptTaskResultByAiWorker([job.id, "--by", "Reviewer"], { generate: answering("ACCEPT") })).signedOff).toBe(true);
+
+    // Not handed to a person, and no other Task works from it.
+    expect(refuseUnacceptedHandOver(job)).toContain("No person has signed this off");
+    const follow = createTask(["Send the renewal letter.", "--function", functionId, "--enterprise", enterpriseId, "--type", "general", "--follows", job.id]);
+    expect(follow).toMatchObject({ created: false });
+    expect(follow.message).toContain("nobody has signed it off");
+    expect(listJobs()).toHaveLength(jobsBefore);
+    expect(getJob(job.id)?.status).toBe("completed");
+    // Not a go-ahead either.
+    expect(hasGivenGoAhead(enterpriseId)).toBe(false);
+    // Where it counts: one more AI act in the chain inside the business (its
+    // writing, then its acceptance), so a further AI acceptance is capped.
+    expect(aiActsInRow(getJob(job.id)!)).toBe(2);
+
+    // A person's sign-off is what releases it.
     expect(signOffTaskResult([job.id, "--as", "Amy Wise"]).signedOff).toBe(true);
     expect(refuseUnacceptedHandOver(job)).toBeUndefined();
   });

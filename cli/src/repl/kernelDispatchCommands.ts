@@ -7,8 +7,8 @@ import {
 } from "../kernel/callDispatcher";
 
 import {
-  enqueueJob,
-} from "../runtime/jobQueue";
+  startGatedJob,
+} from "../task/startGatedJob";
 
 import {
   parseWorkerCapability,
@@ -212,11 +212,14 @@ export function handleKernelDispatchCommand(
     return;
   }
 
-  const job =
-    enqueueJob(
-      String(call.input),
-      worker.name,
-      {
+  // The one start check (task/taskStartCheck.ts): the kernel call's words
+  // are checked for locks (it has no Function and no piece of work), and it
+  // waits for the first go-ahead like any other first Task.
+  const outcome =
+    startGatedJob({
+      task: String(call.input),
+      worker: worker.name,
+      routing: {
         requiredCapabilities: [
           capability,
         ],
@@ -226,11 +229,26 @@ export function handleKernelDispatchCommand(
           `Kernel call ${call.callId} selected first worker matching: ${call.capability}`,
         kernelCallId:
           call.callId,
-      }
+      },
+      start: {
+        path: "kernel",
+        origin: "kernel",
+        destination: "ai",
+        request: String(call.input),
+      },
+    });
+
+  if (!outcome.started) {
+    console.log(
+      `kernel call not dispatched: ${call.callId}. ${outcome.message}`
     );
+    return;
+  }
 
   console.log(
-    `kernel call dispatched: ${call.callId} -> Task ${job.id}`
+    outcome.heldForGoAhead
+      ? `kernel call waiting for a go-ahead: ${call.callId} -> Task ${outcome.job.id}. To give it: /approve ${outcome.job.id} --as "<your name>"`
+      : `kernel call dispatched: ${call.callId} -> Task ${outcome.job.id}`
   );
 }
 

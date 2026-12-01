@@ -7,6 +7,7 @@
  * SIDE EFFECT: May send mail, write path, email, passkey or test records.
  */
 
+import { formatSignOffRouteStatus } from "./signOffRoute";
 import { flagValue, resolveEnterprise } from "../clients/clientCommands";
 import { formatNzTime } from "../core/nzTime";
 import { listPeople, type Actor } from "../identity/companySignIn";
@@ -162,7 +163,7 @@ export async function runOffTerminalCommand(
   }
 
   if (command === "status") {
-    return ok(formatPathStatus(enterprise.id, enterprise.name));
+    return ok([formatPathStatus(enterprise.id, enterprise.name), formatSignOffRouteStatus(process.env)].join("\n"));
   }
 
   if (command === "on") {
