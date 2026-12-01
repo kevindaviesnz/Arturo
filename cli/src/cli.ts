@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { formatSandboxStartupWarning, isOffTerminalSignOffOnAnywhere } from "./runtime/workerSandboxPolicy";
+import { formatSandboxStartupWarning, liveTrustedHostDevFacts } from "./runtime/workerSandboxPolicy";
 import { finishInterruptedReset } from "./reset/resetWipe";
 
 import {
@@ -241,7 +241,7 @@ async function main(): Promise<void> {
   initializeDefaultWorkers();
   // Fences work list B8: trusted-host-dev is said out loud at startup, and
   // whether it is refused here.
-  const sandboxWarning = formatSandboxStartupWarning(process.env, isOffTerminalSignOffOnAnywhere());
+  const sandboxWarning = formatSandboxStartupWarning(process.env, liveTrustedHostDevFacts());
   if (sandboxWarning) console.log(sandboxWarning);
   startEventScheduleRuntime();
 
