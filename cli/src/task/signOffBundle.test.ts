@@ -43,8 +43,8 @@ describe("the shared sign-off bundle", () => {
     expect(setUpEnterpriseArea({ enterpriseId, name: "Drafting", purpose: "Drafting", helperName: "Drafter", helperKind: "auto", archetype: "creator", approver: "Amy Wise", as: "Amy Wise" }).created).toBe(true);
     functionId = listBusinessFunctionDefinitions().find((one) => one.label === "Drafting")!.id;
     recordSetupSignOffAnswer({ functionId, answer: "person-or-ai", as: "Amy Wise" });
-    registerAiWorker("Drafter", "assistant", "model-a");
-    registerAiWorker("Checker", "assistant", "model-b");
+    registerAiWorker("Drafter", "assistant", "llama3.2");
+    registerAiWorker("Checker", "assistant", "qwen2.5");
     clearPersistedProviderSends();
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-"));
   });
@@ -85,7 +85,7 @@ describe("the shared sign-off bundle", () => {
     fs.writeFileSync(pdf, "%PDF-1.4 not really");
     const artefact = createArtefact({ enterpriseId, name: "Lease PDF", kind: "other", file: pdf, createdBy: "Amy Wise" });
     const job = finished("Summary.", { inputArtefactRefs: [formatArtefactReference({ artefactId: artefact.id, version: 1 })], webSearchQuery: "lease law", sourceTaskId: "job-gone" });
-    recordProviderSend(job, "task", 1, Date.now(), "model-a");
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.2");
     const bundle = assembleSignOffBundle(job);
     expect(bundle.unread.join("\n")).toContain("Lease PDF");
     expect(bundle.unread.join("\n")).toContain("web pages");
@@ -103,7 +103,7 @@ describe("the shared sign-off bundle", () => {
 
   it("refuses a bundle too big for the signer rather than shortening it", () => {
     const job = finished("x".repeat(SIGN_OFF_BUNDLE_MAX_CHARS + 1));
-    recordProviderSend(job, "task", 1, Date.now(), "model-a");
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.2");
     expect(gate(job)).toMatchObject({ code: "bundle_too_big" });
   });
 });

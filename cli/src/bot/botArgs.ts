@@ -1,4 +1,9 @@
-import { basename, join, resolve, sep } from "node:path";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { join, resolve, sep } from "node:path";
+
+import { resolveRuntimeDataDirectory } from "../storage/runtimeStoragePaths";
 
 /**
  * How fast the bot works.
@@ -132,14 +137,36 @@ export const AUTO_LIVE_DATA_REFUSAL = [
   'Start it with: npm run ui:bot:isolated auto "<goal>"',
 ].join("\n");
 
+/** Marker file `ui:bot:isolated` writes into the throwaway folder. */
+export const BOT_ISOLATED_MARKER = ".arturo-bot-isolated";
+
+/** Writes the isolated-folder marker, with a fresh random value. SIDE EFFECT: Writes a file. */
+export function writeBotIsolatedMarker(folder: string, value = randomBytes(32).toString("hex")): string {
+  writeFileSync(join(folder, BOT_ISOLATED_MARKER), value, { encoding: "utf8" });
+  return value;
+}
+
+function existingRealPath(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function isInside(parent: string, child: string): boolean {
+  return child === parent || child.startsWith(`${parent}${sep}`);
+}
+
 /**
  * Why auto mode may not run against this data folder, or undefined when it is
- * the throwaway one `npm run ui:bot:isolated` makes: ARTURO_DATA_DIRECTORY
- * names a folder called arturo-bot.<random>, and the runtime database is inside
- * it (fences work list B7, 1 Dec 2026). Anything else, including no setting at
- * all (the live cli/.data), is refused.
+ * the throwaway one `npm run ui:bot:isolated` makes. The folder must exist,
+ * contain the marker that script writes, have a real path under os.tmpdir(),
+ * not be this installation's default data folder, and hold the runtime
+ * database (fences work list B7, 2 Dec 2026). Anything else, including no
+ * setting at all (the live cli/.data), is refused. The check still trusts the host.
  *
- * PURE: Reads only the environment it is given.
+ * SIDE EFFECT: Reads the filesystem (the folder, the marker, and real paths).
  */
 export function refuseAutoOutsideIsolatedData(
   environment: Readonly<Record<string, string | undefined>>
@@ -147,9 +174,23 @@ export function refuseAutoOutsideIsolatedData(
   const directory = environment.ARTURO_DATA_DIRECTORY?.trim();
   const database = environment.ARTURO_RUNTIME_DATABASE_PATH?.trim();
   if (!directory || !database) return AUTO_LIVE_DATA_REFUSAL;
-  const folder = resolve(directory);
-  if (!basename(folder).startsWith("arturo-bot.")) return AUTO_LIVE_DATA_REFUSAL;
-  if (!resolve(database).startsWith(`${folder}${sep}`)) return AUTO_LIVE_DATA_REFUSAL;
+  const folder = existingRealPath(directory);
+  const db = existingRealPath(database) ?? resolve(database);
+  if (!folder) return AUTO_LIVE_DATA_REFUSAL;
+  const tmp = existingRealPath(os.tmpdir()) ?? resolve(os.tmpdir());
+  if (!isInside(tmp, folder)) return AUTO_LIVE_DATA_REFUSAL;
+  const { ARTURO_DATA_DIRECTORY: _ignored, ...withoutConfigured } = environment;
+  const defaultFolder = resolveRuntimeDataDirectory(withoutConfigured);
+  const defaultReal = existingRealPath(defaultFolder) ?? resolve(defaultFolder);
+  if (folder === defaultReal || isInside(defaultReal, folder)) return AUTO_LIVE_DATA_REFUSAL;
+  const productionDefault = resolveRuntimeDataDirectory({ ...withoutConfigured, NODE_ENV: "production", VITEST: undefined });
+  const productionReal = existingRealPath(productionDefault) ?? resolve(productionDefault);
+  if (folder === productionReal || isInside(productionReal, folder)) return AUTO_LIVE_DATA_REFUSAL;
+  const marker = join(folder, BOT_ISOLATED_MARKER);
+  if (!existsSync(marker)) return AUTO_LIVE_DATA_REFUSAL;
+  const markerValue = readFileSync(marker, "utf8").trim();
+  if (!markerValue) return AUTO_LIVE_DATA_REFUSAL;
+  if (!isInside(folder, db)) return AUTO_LIVE_DATA_REFUSAL;
   return undefined;
 }
 

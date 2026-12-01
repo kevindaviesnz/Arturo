@@ -48,7 +48,7 @@ function owner() {
 
 const finished = (output = DRAFT): Job => {
   const job = replaceJob({ ...enqueueJob("Draft the renewal letter.", "Drafter", { businessFunctionId: functionId, enterpriseId }), status: "completed", output });
-  recordProviderSend(job, "task", 1, Date.now(), "model-a");
+  recordProviderSend(job, "task", 1, Date.now(), "llama3.2");
   return job;
 };
 const answering = (response: string) => vi.fn(async () => ({ response }));
@@ -66,8 +66,8 @@ describe("an AI worker's acceptance", () => {
     enterpriseId = listEnterprises()[0].id;
     expect(setUpEnterpriseArea({ enterpriseId, name: "Letters", purpose: "Letters", helperName: "Drafter", helperKind: "auto", archetype: "creator", approver: "Amy Wise", as: "Amy Wise" }).created).toBe(true);
     functionId = listBusinessFunctionDefinitions().find((one) => one.label === "Letters")!.id;
-    registerAiWorker("Drafter", "assistant", "model-a");
-    registerAiWorker("Reviewer", "reviewer", "model-b");
+    registerAiWorker("Drafter", "assistant", "llama3.2");
+    registerAiWorker("Reviewer", "reviewer", "qwen2.5");
     recordSetupSignOffAnswer({ functionId, answer: "person-or-ai", as: "Amy Wise" });
     setClaimOnceSenderForTests(async () => "accepted");
     const granted = await requestAiSignOffGrant({ functionId, workerName: "Reviewer", actor: owner(), reason: "Checks routine letters.", notifyTo: "amy@example.com", now: Date.now() - signOffLooseningWaitMs() - 1000 });
@@ -139,11 +139,11 @@ describe("an AI worker's acceptance", () => {
   });
 
   it("refuses before any call without a standing grant, or with the model that wrote it", async () => {
-    registerAiWorker("Second", "reviewer", "model-c");
+    registerAiWorker("Second", "reviewer", "mistral");
     const generate = answering("ACCEPT");
     const job = finished();
     expect(await acceptTaskResultByAiWorker([job.id, "--by", "Second"], { generate })).toMatchObject({ code: "ai_signer_no_grant" });
-    registerAiWorker("Reviewer", "reviewer", "model-a");
+    registerAiWorker("Reviewer", "reviewer", "llama3.2");
     expect(await acceptTaskResultByAiWorker([job.id, "--by", "Reviewer"], { generate })).toMatchObject({ signedOff: false });
     expect(generate).not.toHaveBeenCalled();
   });

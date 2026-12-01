@@ -1,3 +1,4 @@
+import { servedReviewLink } from "../runtime/servedReviewLink";
 const DEFAULT_PUBLIC_BASE_URL =
   "http://localhost:8788";
 
@@ -48,13 +49,13 @@ export function buildReviewUrl(
   jobId: string,
   token: string
 ): string {
-  return [
-    getPublicBaseUrl(),
+  return servedReviewLink(jobId, (baseUrl) => [
+    baseUrl,
     "/review/",
     encodeURIComponent(jobId),
     "?token=",
     encodeURIComponent(token),
-  ].join("");
+  ].join(""));
 }
 
 /**
@@ -70,11 +71,11 @@ export function buildHumanTaskUrl(
   taskId: string,
   token: string
 ): string {
-  return [
-    getPublicBaseUrl(),
+  return servedReviewLink(taskId, (baseUrl) => [
+    baseUrl,
     "/human-tasks/",
     encodeURIComponent(taskId),
     "?token=",
     encodeURIComponent(token),
-  ].join("");
+  ].join(""));
 }

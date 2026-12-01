@@ -1,4 +1,5 @@
 import { getWorkerById } from "../control/workers";
+import { resolveModelIdentity, sameModelIdentity } from "../llm/modelIdentity";
 import type { Job } from "../runtime/jobQueue";
 import { listProviderSends, runOf } from "../runtime/providerSendLog";
 import { resolveTaskAuthor } from "../runtime/taskAuthor";
@@ -46,24 +47,37 @@ export function resultModels(job: ProvenanceJob): ResultModels {
   return { state: "known", uses };
 }
 
-// Known limitation (THREAT_MODEL.md item 29): exact names only, so two sizes
-// of one family (llama3.1:8b and llama3.1:70b) count as different models.
-const sameModel = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /**
  * Why an AI signer using `signerModel` may not accept this result: it is the
- * same model that wrote it (any provider), or which model wrote it is not
- * known. The same provider with a different model is allowed (point 5).
+ * same model that wrote it (same provider and family), or which model wrote it
+ * is not known, or the signer's or writer's identity cannot be resolved (fail
+ * closed: treated as the same model). A different family from the same
+ * provider is allowed.
  *
- * SIDE EFFECT: See the module comment.
+ * SIDE EFFECT: See the module comment; may read model profiles.
  */
-export function refuseSameModel(job: ProvenanceJob, signerModel: string | undefined): { readonly code: "same_model" | "model_unknown"; readonly message: string } | undefined {
+export function refuseSameModel(
+  job: ProvenanceJob,
+  signerModel: string | undefined,
+  signerProvider?: string
+): { readonly code: "same_model" | "model_unknown"; readonly message: string } | undefined {
   if (!signerModel?.trim()) return { code: "model_unknown", message: "Arturo can't tell which model this AI worker would answer with, so it can't accept this result. Nothing was recorded." };
   const models = resultModels(job);
   if (models.state === "unknown") return { code: "model_unknown", message: `${models.reason}, so an AI worker can't accept it. A person must sign it off. Nothing was recorded.` };
-  const clash = models.uses.find((use) => sameModel(use.model, signerModel));
+  if (models.uses.length === 0) return undefined;
+  const signer = resolveModelIdentity({ model: signerModel, ...(signerProvider ? { provider: signerProvider } : {}) });
+  const clash = models.uses.find((use) => {
+    const written = resolveModelIdentity({ model: use.model, provider: use.provider });
+    if (!signer || !written) return true;
+    return sameModelIdentity(signer, written);
+  });
   if (clash) {
-    return { code: "same_model", message: `This result was written with ${clash.model}, the same model this AI worker uses. An AI worker can't accept work its own model wrote. Nothing was recorded.` };
+    const written = resolveModelIdentity({ model: clash.model, provider: clash.provider });
+    const label = written ? `${written.family} (${written.provider})` : clash.model;
+    const reason = !signer || !written
+      ? `Arturo can't tell whether this AI worker's model is the one that wrote this result (${clash.model}), so it can't accept it. A person must sign it off. Nothing was recorded.`
+      : `This result was written with ${label}, the same model family this AI worker uses. An AI worker can't accept work its own model wrote. Nothing was recorded.`;
+    return { code: "same_model", message: reason };
   }
   return undefined;
 }

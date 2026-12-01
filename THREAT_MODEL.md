@@ -788,17 +788,27 @@ deployment, and the product should not be represented as such.
     tunnel on the business's own domain that decrypts and strips those headers; and a
     relay operator who controls the hostname it hands out can get its own certificate
     for it. Use a hostname on the business's own domain with a CAA record, and watch
-    Certificate Transparency logs. `PUBLIC_BASE_URL` also feeds the human-task review
-    links in `cli/src/config/publicUrl.ts`, which this route check does not cover.
+    Certificate Transparency logs. Human Task and review links
+    (`createHumanReviewUrl`, `buildHumanTaskUrl`, `/create-human-task`) now use
+    the same `parsePublicBaseUrl` check, and are printed only when this process
+    is serving review links (`areReviewLinksServed`). Otherwise the terminal
+    prints `/human-task <id>`. Linked pages show no client details before sign-in.
 
-29. **The same-model rule compares model names exactly (known limitation).** Decision 2.
-    `refuseSameModel` (`cli/src/task/signOffProvenance.ts`) refuses an AI signer whose
-    model is the one that wrote the result, comparing the model names case-insensitively
-    and exactly. Two sizes of one family (`llama3.1:8b` and `llama3.1:70b`), the same
-    weights under two names, or a provider alias count as different models, so an AI
-    worker may accept a result written by a close sibling of its own model. Treat an AI
-    acceptance between models of one family as weaker still than model judgement across
-    families. Comparing model families is a possible later step; nothing does it today.
+29. **The same-model rule compares provider and family, and fails closed when
+    identity cannot be resolved.** Decision 2. `refuseSameModel`
+    (`cli/src/task/signOffProvenance.ts`) refuses an AI signer whose model is the
+    one that wrote the result. Each name is resolved to a canonical provider plus
+    family (`cli/src/llm/modelIdentity.ts`), using the model profiles and catalog
+    Arturo already keeps, including local Ollama models, so a label or alias such
+    as `local` is not compared as-is. The same provider plus the same family
+    counts as the same model: `llama3.1:8b` and `llama3.1:70b` are refused, and a
+    dated cloud build (`gpt-4o-2024-08-06`) matches its family. A different
+    family from the same provider is allowed. If the provider or family cannot
+    be resolved, the check fails closed and treats the models as the same, so an
+    AI worker cannot accept the result. Remaining limitation: family is derived
+    from the configured id (the name before an Ollama tag, with a dated suffix
+    removed), so two names that are in fact the same weights under unrelated
+    labels still cannot be told apart except by that fail-closed path.
 
 ## Direction of travel
 

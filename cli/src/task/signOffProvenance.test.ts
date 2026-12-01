@@ -26,12 +26,20 @@ describe("which model wrote a result", () => {
     expect(resultModels(job)).toMatchObject({ state: "known", uses: [{ model: "model-a" }] });
   });
 
-  it("refuses the same model, under any provider, and allows a different model from the same provider", () => {
+  it("refuses the same family on the same provider, including two sizes, and allows a different family", () => {
     const job = finished("Drafter");
-    recordProviderSend(job, "task", 1, Date.now(), "model-a");
-    expect(refuseSameModel(job, "model-a")).toMatchObject({ code: "same_model" });
-    expect(refuseSameModel(job, "MODEL-A ")).toMatchObject({ code: "same_model" });
-    expect(refuseSameModel(job, "model-b")).toBeUndefined();
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.1:8b");
+    expect(refuseSameModel(job, "llama3.1:8b")).toMatchObject({ code: "same_model" });
+    expect(refuseSameModel(job, "llama3.1:70b")).toMatchObject({ code: "same_model" });
+    expect(refuseSameModel(job, "LLAMA3.1:latest")).toMatchObject({ code: "same_model" });
+    expect(refuseSameModel(job, "qwen2.5:7b")).toBeUndefined();
+  });
+
+  it("fails closed when a model's identity cannot be resolved, treating it as the same model", () => {
+    const job = finished("Drafter");
+    recordProviderSend(job, "task", 1, Date.now(), "llama3.2:latest");
+    expect(refuseSameModel(job, "mystery-weights")).toMatchObject({ code: "same_model" });
+    expect(refuseSameModel(job, "qwen2.5:7b")).toBeUndefined();
   });
 
   it("fails closed when the model is not recorded, or the signer's model is not known", () => {
