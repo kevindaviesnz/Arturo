@@ -165,7 +165,7 @@ describe("owner recovery code (THREAT_MODEL item 36)", () => {
     const again = now + 2 * HOUR;
     expect(await requestOwnerRecovery({ enterpriseId, reason: "I still forgot my password", code, now: again })).toHaveProperty("message");
     expect(describeOwnerRecovery(enterpriseId, again)).toContain("waiting");
-    expect(await completeOwnerRecovery({ enterpriseId, code, password: "short", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("10") });
+    expect(await completeOwnerRecovery({ enterpriseId, code, password: "short", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("8") });
     const done = await completeOwnerRecovery({ enterpriseId, code, password: NEW_PASSWORD, now: again + 12 * HOUR });
     expect(done).toMatchObject({ message: expect.stringContaining("has been reset") });
     const newCode = "message" in done ? done.message.split("\n").find((line) => /^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/.test(line)) : undefined;

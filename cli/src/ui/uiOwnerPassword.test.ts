@@ -155,7 +155,7 @@ describe("/owner-password at the terminal", () => {
     expect(isOwnerSignInSecret()).toBe(false);
     expect(text(await say(""))).toContain("Who owns Harbour Legal?");
 
-    expect(text(await say("Amy Wise"))).toContain("Choose a password of at least 10 characters");
+    expect(text(await say("Amy Wise"))).toContain("Choose a password of at least 8 characters");
     expect(isOwnerSignInSecret()).toBe(true);
     const typedOnce = await routeUiLine(PASSWORD);
     expect(typedOnce.route).toBe("confirmation");

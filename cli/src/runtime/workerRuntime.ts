@@ -2,6 +2,7 @@ import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { readResultSetAsideStanding, recordSystemSetAside } from "./resultSetAside";
+import { exportCompletedTaskOutput } from "./taskOutputExport";
 import { claimNextAction, finishNextAction, replayNextActions } from "./nextActions";
 import { resolveJobEnterpriseId } from "./jobOrganisation";
 import { isWorkerAvailableForNewTask } from "../control/workers";
@@ -2952,6 +2953,14 @@ export async function runAfterCompletion(
   broadcaster: RuntimeBroadcaster =
     broadcastEvent
 ): Promise<void> {
+  const exported = exportCompletedTaskOutput(finished);
+  if (exported.exported) {
+    broadcaster(
+      "job.output.exported",
+      "info",
+      `Saved output for ${finished.id} to ${exported.filePath}`
+    );
+  }
   try {
     const eventRuleEvaluations =
       await publishConfiguredEventsForCompletedJob(

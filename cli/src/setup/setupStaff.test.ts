@@ -67,14 +67,8 @@ describe("the /setup staff step", () => {
     expect(listPeople(enterpriseId).map((person) => person.name)).toEqual(["Amy Wise"]);
   });
 
-  it("Just me sets the sign-off right through the same grant, creates the account, and shows it on the staff list", () => {
+  it("Just me registers the owner's sign-off right immediately and goes straight to AI workers", () => {
     startStaffStep(enterpriseId);
-    const confirm = replyToStaffStep("1");
-    if ("back" in confirm) throw new Error("should not go back");
-    expect(flat(confirm)).toContain("no second check");
-    expect(flat(confirm)).toContain("sign off work and give go-aheads");
-    expect(flat(confirm)).toContain("1 Continue as Amy Wise");
-
     const after = replyToStaffStep("1");
     if ("back" in after) throw new Error("should not go back");
     expect(maySignOff(enterpriseId, "Amy Wise")).toBe(true);
@@ -86,38 +80,29 @@ describe("the /setup staff step", () => {
     expect(flat(after)).toContain('Add "Drafting drafter"');
   });
 
-  it("will not finish staff until each AI-allowed Function has an AI worker, then shows a summary that never says Staff complete", () => {
+  it("will not finish staff until each AI-allowed Function has an AI worker, then shows the clean summary for solo Just me", () => {
     startStaffStep(enterpriseId);
-    replyToStaffStep("1");
     const ai = replyToStaffStep("1");
     if ("back" in ai) throw new Error("should not go back");
     expect(refuseStaffNotReady(enterpriseId)).toContain("needs an AI worker");
-    const drafts = replyToStaffStep("1");
-    if ("back" in drafts) throw new Error("should not go back");
-    expect(flat(drafts)).toContain("drafts for");
-    const asked = replyToStaffStep("2");
-    if ("back" in asked) throw new Error("should not go back");
-    // Worker sign-off final, point 4: who may sign off is asked per Function, nothing pre-selected.
-    expect(flat(asked)).toMatch(/Who may sign off\s+Drafting\s+work\?/);
-    expect(flat(asked)).toMatch(/3\s+Decide later \(only a person until\s+then\)/);
-    const done = replyToStaffStep("");
+    const done = replyToStaffStep("1");
     if ("back" in done) throw new Error("should not go back");
-    expect(flat(done)).toMatch(/Who signs off:\s+Only a person\s+\(not\s+answered\)/);
     expect(listStaffingAssignments(functionId).some((row) => row.workerName === "Drafting drafter" && row.role === "ai")).toBe(true);
     expect(listWorkers().some((worker) => worker.name === "Drafting drafter" && worker.kind === "ai")).toBe(true);
     expect(refuseStaffNotReady(enterpriseId)).toBeUndefined();
     expect(firstMissingSetupStep(enterpriseId)).toBeUndefined();
-    expect(flat(done)).toContain("Staff are in place");
+    expect(flat(done)).toContain("Your team is ready.");
     expect(flat(done)).not.toContain("Staff complete");
-    expect(flat(done)).toMatch(/Signs off: Yes\s+·\s+Gives go-aheads: Yes/);
+    expect(flat(done)).not.toContain("Amy Wise");
+    expect(flat(done)).toContain("Drafting drafter (AI worker)");
+    expect(flat(done)).toContain("Can sign off own work: No");
+    expect(flat(done)).toContain("Can sign off other's work: No");
   });
 
   it("counts a people-only Function as staffed with a signer and no AI worker, and will not add one", () => {
     const marked = setFunctionMark({ functionId, mark: "people-only", actor: undefined, as: "Amy Wise" });
     if ("refused" in marked) throw new Error(marked.refused);
     startStaffStep(enterpriseId, "Amy Wise");
-    const confirm = replyToStaffStep("1");
-    if ("back" in confirm) throw new Error("should not go back");
     const done = replyToStaffStep("1");
     if ("back" in done) throw new Error("should not go back");
     expect(refuseStaffNotReady(enterpriseId)).toBeUndefined();
@@ -136,7 +121,6 @@ describe("the /setup staff step", () => {
     process.stdin.isTTY = true;
     startStaffStep(enterpriseId, "Amy Wise");
     replyToStaffStep("1"); // Just me
-    replyToStaffStep("1"); // Continue as Amy Wise
     process.stdin.isTTY = false;
     const named = startStaffStep(enterpriseId);
     expect(flat(named)).toContain("The signer is already Amy Wise");

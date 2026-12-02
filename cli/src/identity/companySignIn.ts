@@ -136,7 +136,7 @@ export type Actor = Account | undefined;
 
 export const INVITE_LIFETIME_MS = 3 * 24 * 60 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000;
-export const MIN_PASSWORD = 10;
+export const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 const GUESS_WINDOW_MS = 15 * 60 * 1000;
 const GUESS_LIMIT = 8;

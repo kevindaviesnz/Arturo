@@ -85,7 +85,7 @@ describe("change of owner (THREAT_MODEL item 4)", () => {
     expect(await requestOwnerChange({ enterpriseId, actor: amy, to: "Ben Clerk", reason: "Amy is retiring after all", notifyTo: "amy@example.com", now: again })).toHaveProperty("message");
     expect(describeOwnerChange(enterpriseId, again)).toContain("waiting");
     expect(completeOwnerChange({ enterpriseId, as: "Amy Wise", password: "handover-password-1", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("Only Ben Clerk") });
-    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "short", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("10") });
+    expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "short", now: again + 12 * HOUR })).toMatchObject({ refused: expect.stringContaining("8") });
     expect(isOwner(enterpriseId, "Amy Wise")).toBe(true);
     expect(completeOwnerChange({ enterpriseId, as: "Ben Clerk", password: "handover-password-1", now: again + 12 * HOUR })).toMatchObject({ message: expect.stringContaining("has set their password") });
     expect(isOwner(enterpriseId, "Ben Clerk")).toBe(true);

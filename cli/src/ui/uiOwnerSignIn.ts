@@ -142,7 +142,7 @@ export function promptIfPasswordRequired<T extends { readonly code?: string }>(
 export function startHandoverPassword(then: (password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>, now = Date.now()): readonly WorkStreamEntry[] {
   clearAllPromptStates();
   handoverPassword = { stage: "password", askedAt: now, then };
-  return [entry("New owner's password", "Type a password for the new owner, at least 10 characters (it will not show as you type):\n(q to quit)")];
+  return [entry("New owner's password", "Enter a password for the new owner, at least 8 characters (hidden as you type):\n(Esc to cancel)")];
 }
 
 /** Asks for the recovery code on a hidden line. */
@@ -178,11 +178,11 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
     const trimmed = reply;
     if (QUIT_WORDS.includes(trimmed.trim().toLowerCase())) { handoverPassword = undefined; return [entry("Okay", "Nothing was changed.")]; }
     if (!trimmed.trim()) {
-      return [entry("The owner's password", open.stage === "password" ? "Type a password for the new owner, at least 10 characters (it will not show as you type), or type q to quit." : "Type the same password again to confirm, or type q to quit.")];
+      return [entry("The owner's password", open.stage === "password" ? "Enter a password for the new owner, at least 8 characters (hidden as you type), or press Esc to cancel." : "Enter the same password again to confirm, or press Esc to cancel.")];
     }
     if (open.stage === "password") {
       const problem = passwordProblem(trimmed);
-      if (problem) return [entry("The owner's password", `${problem} Type a password of at least 10 characters.`)];
+      if (problem) return [entry("The owner's password", `${problem} Enter a password of at least 8 characters.`)];
       handoverPassword = { ...open, stage: "again", first: trimmed, askedAt: now };
       return [entry("The owner's password", "Type the same password again to confirm.")];
     }
@@ -210,15 +210,15 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
     if (QUIT_WORDS.includes(reply.trim().toLowerCase())) { recoveryCompletePending = undefined; return [entry("Okay", "Nothing was changed.")]; }
     if (!reply.trim()) {
       if (open.stage === "code") return [entry("Recovery code", "Type the recovery code (it will not show as you type), or type q to quit.")];
-      return [entry("The owner's password", open.stage === "password" ? "Type a new password for the owner, at least 10 characters (it will not show as you type), or type q to quit." : "Type the same password again to confirm, or type q to quit.")];
+      return [entry("The owner's password", open.stage === "password" ? "Enter a new password for the owner, at least 8 characters (hidden as you type), or press Esc to cancel." : "Enter the same password again to confirm, or press Esc to cancel.")];
     }
     if (open.stage === "code") {
       recoveryCompletePending = { ...open, stage: "password", code: reply.trim(), askedAt: now };
-      return [entry("The owner's password", "Type a new password for the owner, at least 10 characters (it will not show as you type).")];
+      return [entry("The owner's password", "Enter a new password for the owner, at least 8 characters (hidden as you type).")];
     }
     if (open.stage === "password") {
       const problem = passwordProblem(reply);
-      if (problem) return [entry("The owner's password", `${problem} Type a password of at least 10 characters.`)];
+      if (problem) return [entry("The owner's password", `${problem} Enter a password of at least 8 characters.`)];
       recoveryCompletePending = { ...open, stage: "again", first: reply, askedAt: now };
       return [entry("The owner's password", "Type the same password again to confirm.")];
     }
@@ -312,7 +312,7 @@ let passwordPending: PasswordPending | undefined;
 
 const PASSWORD_LABEL = "Owner password";
 const QUIT_WORDS = ["q", "quit", "cancel"];
-const CHOOSE_LINE = "Choose a password of at least 10 characters (it won't show as you type):";
+const CHOOSE_LINE = "Choose a password of at least 8 characters (hidden as you type):";
 
 /** SIDE EFFECT: Reads the clock. */
 export function isOwnerPasswordOpen(now = Date.now()): boolean {

@@ -7,13 +7,17 @@
  * Resume is worked out from stored records by setupProgress.ts.
  */
 
+import { execFileSync } from "node:child_process";
+import os from "node:os";
 import type { WorkStreamEntry } from "../ui/uiState";
 import { resolveConfiguredProvider } from "../llm/llmClient";
 import { createAndSaveEnterprise, getEnterprise, getEnterpriseByName, updateEnterpriseMission } from "../enterprise/enterpriseStore";
 import { createEnterpriseFunction } from "../business/businessFunctionCreation";
 import { listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
 import { setFunctionMark, type FunctionMarkValue } from "../business/functionMark";
+import { refuseStaffNotReady } from "../business/staffCheck";
 import { createNextGuidanceResultForEnterprise } from "../repl/nextCommands";
+import { handleTaskCreateCommand } from "../repl/taskRoutingCommands";
 import type { BusinessFunctionRecommendation } from "../guidance/nextStepAdvisor";
 import { FIXED_LOCKED_WORK_TYPES } from "../work/workRecord";
 import { addWorker, createHumanWorker, getWorker, removeWorker } from "../control/workers";
@@ -21,7 +25,11 @@ import { isApprovalCapableMode } from "../control/humanWorkerMode";
 import { designateOwner, emailProblem, ownersOnRecord, passwordProblem, setOwnerPasswordAtTerminal, setSignOffRight } from "../identity/companySignIn";
 import { recordOwnerEmail, recoveryCodeShownOnce, issueOwnerRecoveryCodeIfNeeded } from "../identity/ownerRecoveryCode";
 import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
+import { resolveTaskOutputDirectory } from "../runtime/taskOutputExport";
 import { runtimeDb } from "../storage/runtimeDatabase";
+import { captureUiCommandOutput } from "../ui/uiConsoleCapture";
+import { handleUiModelCommand } from "../ui/uiModelEntries";
+import { handleUiSuggestCommand } from "../ui/uiSuggestEntries";
 import { firstIncompleteEnterprise, firstMissingSetupStep } from "./setupProgress";
 import { startStaffStep, replyToStaffStep, clearStaffStep, isStaffStepActive } from "./setupStaff";
 import { MAX_SETUP_MISSION, MAX_SETUP_NAME, SETUP_COLUMNS, SETUP_USAGE, saveBusinessFoundation, tidySetupText, wrapSetupText } from "./setupSaves";
@@ -35,7 +43,7 @@ type SetupState =
   | { readonly stage: "name" }
   | { readonly stage: "mission"; readonly name: string; readonly enterpriseId?: string }
   | { readonly stage: "who"; readonly enterpriseId: string; readonly name: string }
-  | { readonly stage: "owner-name"; readonly enterpriseId: string; readonly name: string }
+  | { readonly stage: "owner-name"; readonly enterpriseId: string; readonly name: string; readonly defaultOwner?: string }
   | { readonly stage: "owner-email"; readonly enterpriseId: string; readonly name: string; readonly owner: string }
   | { readonly stage: "owner-password"; readonly enterpriseId: string; readonly name: string; readonly owner: string; readonly email?: string }
   | { readonly stage: "owner-password-again"; readonly enterpriseId: string; readonly name: string; readonly owner: string; readonly password: string; readonly email?: string }
@@ -45,10 +53,42 @@ type SetupState =
   | { readonly stage: "own-name"; readonly enterpriseId: string; readonly as: string }
   | { readonly stage: "own-objective"; readonly enterpriseId: string; readonly as: string; readonly label: string }
   | { readonly stage: "own-mark"; readonly enterpriseId: string; readonly as: string; readonly label: string; readonly objective: string }
-  | { readonly stage: "staff-next"; readonly enterpriseId: string };
+  | { readonly stage: "staff-next"; readonly enterpriseId: string }
+  | { readonly stage: "first-task"; readonly enterpriseId: string; readonly as: string }
+  | { readonly stage: "first-task-write"; readonly enterpriseId: string; readonly as: string; readonly functionLabel: string };
 
 let pending: SetupState | undefined;
 let lastWarningProvider: string | undefined;
+let defaultOwnerOverride: string | null | undefined;
+
+/** Test hook to control OS user full-name detection deterministically. */
+export function setDefaultOwnerNameForTests(name: string | null | undefined): void {
+  defaultOwnerOverride = name;
+}
+
+/** Detects a sensible display name for the current operator ("me"). SIDE EFFECT: Reads OS user metadata. */
+export function detectDefaultOwnerName(): string | undefined {
+  if (defaultOwnerOverride !== undefined) {
+    return defaultOwnerOverride ?? undefined;
+  }
+  try {
+    const fullName = execFileSync("id", ["-F"], { encoding: "utf8", timeout: 500, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (fullName && !/^(?:root|nobody|system)$/i.test(fullName)) {
+      return fullName;
+    }
+  } catch {
+    // Fall back to os.userInfo below.
+  }
+  try {
+    const username = os.userInfo().username.trim();
+    if (username && !/^(?:root|nobody|system)$/i.test(username)) {
+      return username;
+    }
+  } catch {
+    // No OS user info available.
+  }
+  return undefined;
+}
 
 export function isSetupFlowActive(): boolean {
   return pending !== undefined || isStaffStepActive();
@@ -82,19 +122,37 @@ function modelProvider(): string | undefined {
   }
 }
 
-function entry(step: 1 | 2 | 3 | 4, label: string, body: string): WorkStreamEntry {
-  const footer = ["", "b  Back", "q  Quit"].join("\n");
+const SETUP_QUIT_HINT = "(Esc to leave setup)";
+const SETUP_NAV_HINT = '(Type "back" for previous step · Esc to leave setup)';
+
+function entry(
+  step: 1 | 2 | 3 | 4,
+  label: string,
+  body: string,
+  options: { readonly showBack?: boolean; readonly showFooter?: boolean } = {}
+): WorkStreamEntry {
+  const showFooter = options.showFooter ?? true;
+  const footer = showFooter
+    ? `\n\n${options.showBack === false ? SETUP_QUIT_HINT : SETUP_NAV_HINT}`
+    : "";
+  const heading = label ? `${label}\n\n` : "";
   return {
     actor: "Arturo",
     label: `Step ${step} of 4`,
-    body: wrapSetupText(`${label}\n\n${body}${footer}`),
+    body: wrapSetupText(`${heading}${body}${footer}`),
   };
 }
 
-function cancelled(): readonly WorkStreamEntry[] {
+function cancelled(alreadySaved = false): readonly WorkStreamEntry[] {
   pending = undefined;
   clearStaffStep();
-  return [{ actor: "Arturo", label: "Cancelled", body: "No problem — nothing was changed." }];
+  return [{
+    actor: "Arturo",
+    label: "Left setup",
+    body: alreadySaved
+      ? "Left setup. What you already saved is kept — type /setup anytime to continue."
+      : "Left setup. Nothing was changed.",
+  }];
 }
 
 function isQuit(reply: string): boolean {
@@ -104,50 +162,52 @@ function isQuit(reply: string): boolean {
 
 function isBack(reply: string): boolean {
   const value = reply.trim().toLowerCase();
-  return value === "b" || value === "back" || value === "esc";
+  return value === "b" || value === "back";
 }
 
-function askName(): readonly WorkStreamEntry[] {
+function askName(preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "name" };
-  return [entry(1, "Name the business.", "What is the business called?")];
+  const question = "What is the business called?";
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question, { showBack: false })];
 }
 
-function askMission(name: string, enterpriseId?: string): readonly WorkStreamEntry[] {
+function askMission(name: string, enterpriseId?: string, preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "mission", name, enterpriseId };
-  return [entry(1, "The mission.", `In one sentence, what does ${name} exist to do?`)];
+  const question = `In one sentence, what does ${name} exist to do?`;
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question)];
 }
 
 function askWho(enterpriseId: string, name: string): readonly WorkStreamEntry[] {
   pending = { stage: "who", enterpriseId, name };
-  return [entry(1, "Your name.", "What should Arturo call you? Marks on Functions are recorded in this name.")];
+  return [entry(1, "", "What should Arturo call you?")];
 }
 
 function askOwnerName(enterpriseId: string, name: string, preface?: string): readonly WorkStreamEntry[] {
-  pending = { stage: "owner-name", enterpriseId, name };
-  const question = "Who owns this business? They will set an email and a password next. Arturo will not guess from the first person who can sign off.";
-  return [entry(1, "Who is the owner?", preface ? `${preface}
-
-${question}` : question)];
+  const defaultOwner = detectDefaultOwnerName();
+  pending = { stage: "owner-name", enterpriseId, name, ...(defaultOwner ? { defaultOwner } : {}) };
+  const question = defaultOwner
+    ? `Who owns this business? Press Enter for ${defaultOwner}, or type another name.`
+    : "Who owns this business? Type your name.";
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question)];
 }
 
 function askOwnerEmail(enterpriseId: string, name: string, owner: string, preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "owner-email", enterpriseId, name, owner };
-  const question = `What is the owner's email for ${owner}? Recovery of a forgotten password is sent only to this address, and only once it has been on record for 12 hours. Without an email on record, a forgotten password cannot be recovered. Type the email, or skip.`;
-  return [entry(1, "The owner's email.", preface ? `${preface}
-
-${question}` : question)];
+  const possessive = owner.endsWith("s") || owner.endsWith("S") ? `${owner}'` : `${owner}'s`;
+  const question = `What is ${possessive} email? (Optional, for password recovery — press Enter or type skip.)`;
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question)];
 }
 
 function askOwnerPassword(enterpriseId: string, name: string, owner: string, email?: string, preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "owner-password", enterpriseId, name, owner, ...(email ? { email } : {}) };
-  const question = `Type a password for ${owner}, at least 10 characters (it will not show as you type).`;
-  return [entry(1, "The owner's password.", preface ? `${preface}\n\n${question}` : question)];
+  const question = "Enter a password (at least 8 characters, hidden as you type).";
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question)];
 }
 
 function askOwnerPasswordAgain(enterpriseId: string, name: string, owner: string, password: string, email?: string, preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "owner-password-again", enterpriseId, name, owner, password, ...(email ? { email } : {}) };
-  const question = "Type the same password again to confirm.";
-  return [entry(1, "The owner's password.", preface ? `${preface}\n\n${question}` : question)];
+  const question = "Enter the same password again to confirm.";
+  return [entry(1, "", preface ? `${preface}\n\n${question}` : question)];
 }
 
 function ownerAlreadySet(enterpriseId: string): string | undefined {
@@ -217,16 +277,18 @@ function afterOwnerSet(enterpriseId: string, name: string, owner: string, recove
 
 function warningBody(): string {
   const provider = modelProvider();
-  const lines = [AI_WARNING, "", "1  Carry on"];
-  if (provider) lines.push("", `Model: ${provider}`);
-  return lines.join("\n");
+  const isLocal = !provider || provider.toLowerCase() === "ollama";
+  const intro = isLocal
+    ? `Arturo will use your local model (${provider ?? "ollama"}) to suggest Business Functions. Nothing leaves this computer.`
+    : `Arturo will send your business name and mission to ${provider} to suggest Business Functions. Leave out private or client details.`;
+  return [intro, "", "1  Continue", "2  Switch model"].join("\n");
 }
 
 function askWarning(enterpriseId: string, as: string): readonly WorkStreamEntry[] {
   const provider = modelProvider();
   pending = { stage: "warning", enterpriseId, as, lastProvider: provider };
   lastWarningProvider = provider;
-  return [entry(2, "Before Arturo suggests anything.", warningBody())];
+  return [entry(2, "", warningBody())];
 }
 
 function needsWarningAgain(asOf?: string): boolean {
@@ -245,15 +307,23 @@ async function startSuggestions(enterpriseId: string, as: string): Promise<reado
     const recommendations = result.recommendations;
     if (recommendations.length === 0) return askOwnName(enterpriseId, as, "Arturo has no Functions to suggest. Name one to add.");
     pending = { stage: "suggest", enterpriseId, as, recommendations, index: 0 };
-    return [suggestEntry(recommendations, 0)];
+    return [suggestEntry(enterpriseId, recommendations, 0)];
   } catch {
     return askOwnName(enterpriseId, as, "Arturo could not suggest Functions just now. Name one to add.");
   }
 }
 
-function suggestEntry(recommendations: readonly BusinessFunctionRecommendation[], index: number): WorkStreamEntry {
+function suggestEntry(
+  enterpriseId: string,
+  recommendations: readonly BusinessFunctionRecommendation[],
+  index: number
+): WorkStreamEntry {
   const rec = recommendations[index]!;
+  const isFirst = index === 0 && listBusinessFunctionDefinitionsByEnterprise(enterpriseId).length === 0;
   const body = [
+    ...(isFirst
+      ? ["A Business Function is an ongoing area of work your business needs done, not a one-off task.", ""]
+      : []),
     `${rec.name}`,
     rec.objective,
     rec.reason ? rec.reason : "",
@@ -261,8 +331,8 @@ function suggestEntry(recommendations: readonly BusinessFunctionRecommendation[]
     "1  Keep it",
     "2  Leave it out",
     `Suggestion ${index + 1} of ${recommendations.length}.`,
-  ].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
-  return entry(2, "A business Function.", body);
+  ].filter((line, i, all) => line !== "" || (i > 0 && all[i - 1] !== "")).join("\n");
+  return entry(2, isFirst ? "Add your first Business Function." : "", body);
 }
 
 function offerFitsLocked(label: string, objective: string): boolean {
@@ -272,22 +342,20 @@ function offerFitsLocked(label: string, objective: string): boolean {
 
 function askMark(state: Extract<SetupState, { stage: "suggest" }>, chosen: BusinessFunctionRecommendation): readonly WorkStreamEntry[] {
   pending = { stage: "mark", enterpriseId: state.enterpriseId, as: state.as, recommendations: state.recommendations, index: state.index, chosen };
-  const offer = offerFitsLocked(chosen.name, chosen.objective)
-    ? "This may fit a locked work type. The choice is yours."
-    : "An unmarked Function means AI work is allowed.";
-  return [entry(2, `Mark for ${chosen.name}.`, [
-    offer,
-    "",
-    "1  No mark (AI allowed)",
-    "2  AI allowed",
-    "3  People only",
-    "4  Locked",
+  const note = offerFitsLocked(chosen.name, chosen.objective)
+    ? ["This may fit a locked work type. The choice is yours.", ""]
+    : [];
+  return [entry(2, `Permissions for ${chosen.name}.`, [
+    ...note,
+    "1  AI allowed",
+    "2  People only (no AI)",
+    "3  Locked (sensitive — never sent to AI)",
   ].join("\n"))];
 }
 
 function askOwnName(enterpriseId: string, as: string, preface?: string): readonly WorkStreamEntry[] {
   pending = { stage: "own-name", enterpriseId, as };
-  return [entry(2, "Add a Function.", preface ? `${preface}\n\nWhat should this Function be called?` : "What should this Function be called?")];
+  return [entry(2, "Add a Business Function.", preface ? `${preface}\n\nWhat should this Function be called?` : "What should this Function be called?")];
 }
 
 function askOwnObjective(enterpriseId: string, as: string, label: string): readonly WorkStreamEntry[] {
@@ -297,16 +365,14 @@ function askOwnObjective(enterpriseId: string, as: string, label: string): reado
 
 function askOwnMark(enterpriseId: string, as: string, label: string, objective: string): readonly WorkStreamEntry[] {
   pending = { stage: "own-mark", enterpriseId, as, label, objective };
-  const offer = offerFitsLocked(label, objective)
-    ? "This may fit a locked work type. The choice is yours."
-    : "An unmarked Function means AI work is allowed.";
-  return [entry(2, `Mark for ${label}.`, [
-    offer,
-    "",
-    "1  No mark (AI allowed)",
-    "2  AI allowed",
-    "3  People only",
-    "4  Locked",
+  const note = offerFitsLocked(label, objective)
+    ? ["This may fit a locked work type. The choice is yours.", ""]
+    : [];
+  return [entry(2, `Permissions for ${label}.`, [
+    ...note,
+    "1  AI allowed",
+    "2  People only (no AI)",
+    "3  Locked (sensitive — never sent to AI)",
   ].join("\n"))];
 }
 
@@ -330,11 +396,23 @@ function staffNext(enterpriseId: string, as?: string): readonly WorkStreamEntry[
 function continueAfterChoice(enterpriseId: string, as: string, recommendations?: readonly BusinessFunctionRecommendation[], index?: number): readonly WorkStreamEntry[] {
   if (recommendations && index !== undefined && index + 1 < recommendations.length) {
     pending = { stage: "suggest", enterpriseId, as, recommendations, index: index + 1 };
-    return [suggestEntry(recommendations, index + 1)];
+    return [suggestEntry(enterpriseId, recommendations, index + 1)];
   }
   const count = listBusinessFunctionDefinitionsByEnterprise(enterpriseId).length;
   if (count === 0) return askOwnName(enterpriseId, as, "The step needs at least one Function.");
   return staffNext(enterpriseId, as);
+}
+
+function askFirstTask(enterpriseId: string, as: string): readonly WorkStreamEntry[] {
+  pending = { stage: "first-task", enterpriseId, as };
+  const outputDir = resolveTaskOutputDirectory();
+  return [entry(4, "Put your team to work.", [
+    "1  Write your first Task now",
+    "2  Have Arturo suggest Tasks",
+    "3  Finish setup for now",
+    "",
+    `Completed AI outputs are saved to:\n${outputDir}`,
+  ].join("\n"), { showBack: false })];
 }
 
 /**
@@ -411,25 +489,16 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
   const trimmed = reply.trim();
   if (isQuit(trimmed)) {
     const alreadySaved = "enterpriseId" in pending && Boolean(pending.enterpriseId);
-    pending = undefined;
-    clearStaffStep();
-    if (alreadySaved) {
-      return [{
-        actor: "Arturo",
-        label: "Okay",
-        body: "You can type /setup to continue from where you left off.",
-      }];
-    }
-    return cancelled();
+    return cancelled(alreadySaved);
   }
   const state = pending;
 
   if (state.stage === "name") {
-    if (isBack(trimmed)) return cancelled();
+    if (isBack(trimmed)) return cancelled(false);
     const name = tidySetupText(trimmed);
-    if (!name) return [entry(1, "Name the business.", "What is the business called?")];
-    if (name.length > MAX_SETUP_NAME) return [entry(1, "Name the business.", `Keep the business name under ${MAX_SETUP_NAME} characters. What is the business called?`)];
-    if (getEnterpriseByName(name)) return [entry(1, "Name the business.", `A business called ${name} is already set up. Choose a different name.`)];
+    if (!name) return askName();
+    if (name.length > MAX_SETUP_NAME) return askName(`Keep the business name under ${MAX_SETUP_NAME} characters.`);
+    if (getEnterpriseByName(name)) return askName(`A business called ${name} is already set up. Choose a different name.`);
     return askMission(name);
   }
 
@@ -438,7 +507,7 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     const mission = tidySetupText(trimmed);
     if (!mission) return askMission(state.name, state.enterpriseId);
     if (mission.length > MAX_SETUP_MISSION) {
-      return [entry(1, "The mission.", `Keep the mission under ${MAX_SETUP_MISSION} characters. In one sentence, what does ${state.name} exist to do?`)];
+      return askMission(state.name, state.enterpriseId, `Keep the mission under ${MAX_SETUP_MISSION} characters.`);
     }
     if (state.enterpriseId) {
       updateEnterpriseMission(state.enterpriseId, mission);
@@ -447,7 +516,7 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     }
     // Save only once the name has passed the duplicate check again.
     if (getEnterpriseByName(state.name)) {
-      return [entry(1, "Name the business.", `A business called ${state.name} is already set up. Choose a different name.`)];
+      return askName(`A business called ${state.name} is already set up. Choose a different name.`);
     }
     const enterprise = createAndSaveEnterprise({ name: state.name, mission });
     return askOwnerName(enterprise.id, state.name);
@@ -455,15 +524,16 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
 
   if (state.stage === "owner-name") {
     if (isBack(trimmed)) return askMission(state.name, state.enterpriseId);
-    const owner = tidySetupText(trimmed);
-    if (!owner) return askOwnerName(state.enterpriseId, state.name);
+    const wantsSelf = !trimmed || /^(?:me|myself)$/i.test(trimmed);
+    const owner = wantsSelf ? (state.defaultOwner ?? "") : tidySetupText(trimmed);
+    if (!owner) return askOwnerName(state.enterpriseId, state.name, "What name should Arturo use for you?");
     if (owner.length > MAX_SETUP_NAME) return askOwnerName(state.enterpriseId, state.name, `Keep the name under ${MAX_SETUP_NAME} characters.`);
     return askOwnerEmail(state.enterpriseId, state.name, owner);
   }
 
   if (state.stage === "owner-email") {
     if (isBack(trimmed)) return askOwnerName(state.enterpriseId, state.name);
-    if (/^skip$/i.test(trimmed)) return askOwnerPassword(state.enterpriseId, state.name, state.owner);
+    if (!trimmed || /^skip$/i.test(trimmed)) return askOwnerPassword(state.enterpriseId, state.name, state.owner);
     const problem = emailProblem(trimmed);
     if (problem) return askOwnerEmail(state.enterpriseId, state.name, state.owner, problem);
     return askOwnerPassword(state.enterpriseId, state.name, state.owner, trimmed);
@@ -499,6 +569,14 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
   if (state.stage === "warning") {
     if (isBack(trimmed)) return askWho(state.enterpriseId, getEnterprise(state.enterpriseId)?.name ?? "");
     if (trimmed === "1") return startSuggestions(state.enterpriseId, state.as);
+    if (trimmed === "2") {
+      pending = undefined;
+      const modelEntries = await handleUiModelCommand();
+      return [
+        ...modelEntries,
+        { actor: "Arturo", label: "Setup paused", body: "Once you pick a model, type /setup to pick up right back at Step 2." },
+      ];
+    }
     return askWarning(state.enterpriseId, state.as);
   }
 
@@ -506,18 +584,18 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     if (isBack(trimmed)) return askWarning(state.enterpriseId, state.as);
     if (trimmed === "1") return askMark(state, state.recommendations[state.index]!);
     if (trimmed === "2") return continueAfterChoice(state.enterpriseId, state.as, state.recommendations, state.index);
-    return [suggestEntry(state.recommendations, state.index)];
+    return [suggestEntry(state.enterpriseId, state.recommendations, state.index)];
   }
 
   if (state.stage === "mark") {
     if (isBack(trimmed)) {
       pending = { stage: "suggest", enterpriseId: state.enterpriseId, as: state.as, recommendations: state.recommendations, index: state.index };
-      return [suggestEntry(state.recommendations, state.index)];
+      return [suggestEntry(state.enterpriseId, state.recommendations, state.index)];
     }
     const mark = parseMark(trimmed);
     if (mark === "invalid") return askMark({ ...state, stage: "suggest" }, state.chosen);
     const error = saveFunction(state.enterpriseId, state.as, state.chosen.name, state.chosen.objective, mark === "none" ? undefined : mark);
-    if (error) return [entry(2, "A business Function.", error)];
+    if (error) return [entry(2, "Business Function", error)];
     return continueAfterChoice(state.enterpriseId, state.as, state.recommendations, state.index);
   }
 
@@ -540,7 +618,7 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     const mark = parseMark(trimmed);
     if (mark === "invalid") return askOwnMark(state.enterpriseId, state.as, state.label, state.objective);
     const error = saveFunction(state.enterpriseId, state.as, state.label, state.objective, mark === "none" ? undefined : mark);
-    if (error) return [entry(2, "Add a Function.", error)];
+    if (error) return [entry(2, "Add a Business Function.", error)];
     const count = listBusinessFunctionDefinitionsByEnterprise(state.enterpriseId).length;
     if (count === 0) return askOwnName(state.enterpriseId, state.as, "The step needs at least one Function.");
     return staffNext(state.enterpriseId, state.as);
@@ -551,18 +629,90 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     if ("back" in result) {
       return askWho(state.enterpriseId, getEnterprise(state.enterpriseId)?.name ?? "");
     }
+    if (!isStaffStepActive()) {
+      if (!refuseStaffNotReady(state.enterpriseId)) {
+        const owner = ownerAlreadySet(state.enterpriseId) ?? "the owner";
+        return [...result, ...askFirstTask(state.enterpriseId, owner)];
+      }
+      pending = undefined;
+    }
     return result;
   }
 
-  return cancelled();
+  if (state.stage === "first-task") {
+    const enterprise = getEnterprise(state.enterpriseId);
+    const functions = listBusinessFunctionDefinitionsByEnterprise(state.enterpriseId);
+    const firstFunction = functions[0];
+    if (trimmed === "1") {
+      if (!firstFunction) {
+        pending = undefined;
+        return [{ actor: "Arturo", label: "Setup complete", body: "Run /task create \"<what to do>\" whenever you're ready." }];
+      }
+      pending = { stage: "first-task-write", enterpriseId: state.enterpriseId, as: state.as, functionLabel: firstFunction.label };
+      return [entry(4, "", `What would you like ${firstFunction.label} to work on first? (Describe it in plain English — no /task needed.)`)];
+    }
+    if (trimmed === "2") {
+      pending = undefined;
+      const suggested = await handleUiSuggestCommand(firstFunction?.label, enterprise?.name);
+      return [suggested];
+    }
+    if (trimmed === "3") {
+      pending = undefined;
+      const outputDir = resolveTaskOutputDirectory();
+      return [{
+        actor: "Arturo",
+        label: "Setup complete",
+        body: [
+          "You're ready to go. Useful next commands:",
+          '  /task "<what to do>"                  — Arturo picks the right Function & AI worker',
+          '  /task "<what to do>" --every hourly   — run automatically every hour (or daily)',
+          "  /tasks                                — check progress and read finished work",
+          "",
+          `Completed AI outputs are saved to: ${outputDir}`,
+        ].join("\n"),
+      }];
+    }
+    return askFirstTask(state.enterpriseId, state.as);
+  }
+
+  if (state.stage === "first-task-write") {
+    if (isBack(trimmed)) return askFirstTask(state.enterpriseId, state.as);
+    const taskText = tidySetupText(trimmed);
+    if (!taskText) return [entry(4, "", `What would you like ${state.functionLabel} to work on first?`)];
+    const enterprise = getEnterprise(state.enterpriseId);
+    pending = undefined;
+    const args = [
+      taskText,
+      "--function",
+      state.functionLabel,
+      "--type",
+      "general",
+      ...(enterprise ? ["--enterprise", enterprise.name] : []),
+    ];
+    const created = captureUiCommandOutput("Task created", () => handleTaskCreateCommand(args));
+    const outputDir = resolveTaskOutputDirectory();
+    return [
+      created,
+      {
+        actor: "Arturo",
+        label: "Next steps",
+        body: [
+          "Check /approvals if this first Task needs your one-time go-ahead, then /tasks to follow progress.",
+          `Finished AI outputs are saved to: ${outputDir}`,
+          "Want this to run automatically every day or week? Type /help schedule.",
+        ].join("\n"),
+      },
+    ];
+  }
+
+  return cancelled(false);
 }
 
 function parseMark(reply: string): FunctionMarkValue | "none" | "invalid" {
   const value = reply.trim();
-  if (value === "1") return "none";
-  if (value === "2") return "ai-allowed";
-  if (value === "3") return "people-only";
-  if (value === "4") return "locked";
+  if (value === "1") return "ai-allowed";
+  if (value === "2") return "people-only";
+  if (value === "3") return "locked";
   return "invalid";
 }
 

@@ -50,7 +50,7 @@ import {
 } from "./taskRoutingCommands";
 
 const TASK_SCHEDULE_USAGE =
-  'Use /schedule add "<one-clear-outcome>" --type <work type> [--job "<job>"] [--enterprise "<enterprise>"] [--every <daily|weekday>] --at "HH:MM" --timezone "<IANA-timezone>" [--search-query "<query>"]';
+  'Use /schedule add "<one-clear-outcome>" --type <work type> [--job "<job>"] [--enterprise "<enterprise>"] [--every <hourly|daily|weekday>] [--at "HH:MM"] [--timezone "<IANA-timezone>"] [--search-query "<query>"]';
 
 type TaskScheduleOptions = {
   readonly request: string;
@@ -190,7 +190,14 @@ function parseTaskScheduleOptions(
 
   const request =
     requestParts.join(" ").trim();
-  if (!request || !values.at || !values.timezone) {
+  const isHourly = /^(?:hourly|hour)$/i.test(values.every?.trim() ?? "");
+  const at = values.at ?? (isHourly ? "00:00" : undefined);
+  const timezone =
+    values.timezone ??
+    (isHourly
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || "Pacific/Auckland"
+      : undefined);
+  if (!request || !at || !timezone) {
     throw new Error(
       TASK_SCHEDULE_USAGE
     );
@@ -199,6 +206,8 @@ function parseTaskScheduleOptions(
   return {
     request,
     ...values,
+    at,
+    timezone,
   };
 }
 

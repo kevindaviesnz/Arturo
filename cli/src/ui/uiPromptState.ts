@@ -48,7 +48,7 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
     "email",
   ],
   "/function": ["create", "update", "inspect", "list", "start"],
-  "/task": ["create", "inspect"],
+  "/task": ["create", "inspect", "signoff", "setaside", "reply", "retry"],
   "/client": ["add", "inspect", "update", "list"],
   "/work": ["open", "list", "inspect", "no-ai", "allow-ai", "cancel"],
   "/artefact": ["record", "inspect", "review", "list"],

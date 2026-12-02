@@ -5073,6 +5073,7 @@ function askScheduleCadence(): WorkStreamEntry {
       "",
       "  1. Every day",
       "  2. Once a week, on a particular day",
+      "  3. Every hour",
       "",
       "Reply with a number, or ESC to go back.",
     ].join("\n"),
@@ -7137,8 +7138,36 @@ export async function handleCommandMenuReply(
         },
       ];
     }
+    if (choice === 3) {
+      const names = listBusinessFunctionDefinitions().map(
+        (definition) => definition.label
+      );
+      if (names.length === 0) {
+        clearCommandMenu();
+        return [
+          {
+            actor: "Arturo",
+            label: "No Functions yet",
+            body: "A scheduled task needs a Function to run it. Run /function to add one first, then /schedule.",
+          },
+        ];
+      }
+      if (names.length === 1) {
+        clearCommandMenu();
+        return createScheduleFromAnswers(state.request, "hourly", "00:00");
+      }
+      commandMenu = {
+        kind: "schedule",
+        stage: "add-fn-pick",
+        request: state.request,
+        cadence: "hourly",
+        at: "00:00",
+        names,
+      };
+      return pickList("Which Function should do this?", names);
+    }
     return [
-      { actor: "Arturo", label: "How often?", body: "Please reply 1 (every day) or 2 (once a week)." },
+      { actor: "Arturo", label: "How often?", body: "Please reply 1 (every day), 2 (once a week), or 3 (every hour)." },
     ];
   }
 
@@ -9644,6 +9673,58 @@ export async function handleUiCommand(
       return startTaskMenu();
     }
 
+    // Shorthand: /task "<outcome>" [--every <hourly|daily|weekday>] [...]
+    // Lets an operator describe work directly without typing "create" or
+    // naming a Function; Arturo routes it to the matching Function and AI
+    // worker automatically. Task IDs (e.g. task-1) still open inspection below.
+    const KNOWN_TASK_SUBCOMMANDS = new Set(["create", "inspect", "retry", "reply", "signoff", "setaside"]);
+    if (
+      subcommand &&
+      !KNOWN_TASK_SUBCOMMANDS.has(subcommand) &&
+      !subcommand.startsWith("--") &&
+      !getJob(subcommand) &&
+      !/^(?:task|job)-\d+$/i.test(subcommand)
+    ) {
+      const everyValue = getUiFlagValue(args, "--every");
+      if (everyValue !== undefined) {
+        const isHourly = /^(?:hourly|hour)$/i.test(stripSurroundingQuotes(everyValue));
+        const scheduleArgs = [...args];
+        if (!scheduleArgs.includes("--at")) {
+          scheduleArgs.push("--at", isHourly ? "00:00" : "09:00");
+        }
+        if (!scheduleArgs.includes("--timezone")) {
+          scheduleArgs.push(
+            "--timezone",
+            Intl.DateTimeFormat().resolvedOptions().timeZone || "Pacific/Auckland"
+          );
+        }
+        if (!scheduleArgs.includes("--type")) {
+          scheduleArgs.push("--type", "general");
+        }
+        return [handleUiScheduleCommand(["add", ...scheduleArgs])];
+      }
+      const hasType = args.some((token) => token === "--type" || token.startsWith("--type="));
+      if (!hasType && isInteractiveSession()) {
+        const functionFlag = getUiFlagValue(args, "--function") ?? getUiFlagValue(args, "--job");
+        const extraArgs: string[] = [];
+        for (let i = 1; i < args.length; i += 1) {
+          if (args[i] === "--function" || args[i] === "--job") {
+            i += 1;
+            continue;
+          }
+          extraArgs.push(args[i]);
+        }
+        return createTaskFromAnswers(stripSurroundingQuotes(subcommand), functionFlag, extraArgs);
+      }
+      const createArgs = hasType ? [...args] : [...args, "--type", "general"];
+      return [
+        captureUiCommandOutput(
+          "Task created",
+          () => handleTaskCreateCommand(createArgs)
+        ),
+      ];
+    }
+
     return [
       reference
         ? readJobDetailEntry(
@@ -9653,8 +9734,8 @@ export async function handleUiCommand(
             actor: "Arturo",
             label: "Usage",
             body: [
-              'Use /task inspect "<task-id>"',
-              'or /task create "<one-clear-outcome>" [--function "<function>"]',
+              'Use /task "<one-clear-outcome>" [--every <hourly|daily|weekday>]',
+              'or /task inspect "<task-id>"',
             ].join("\n"),
           },
     ];

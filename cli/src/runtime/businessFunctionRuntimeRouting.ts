@@ -62,7 +62,7 @@ const CAPABILITY_SIGNALS:
       capability: "review",
     },
     {
-      pattern: /\b(educat|content|communicat|guidance)\b/i,
+      pattern: /\b(educat|content|communicat|guidance|writing|story|stories|article|blog|newsletter)\b|\b(write|draft|compose)\b(?!\s+(?:a\s+)?file\b)/i,
       capability: "writing",
     },
     {
