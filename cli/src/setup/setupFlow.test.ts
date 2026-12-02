@@ -17,6 +17,8 @@ import { clearEnterprises, createAndSaveEnterprise, listEnterprises } from "../e
 import { clearCommandMenu, handleCommandMenuReply, handleUiCommand, isCommandMenuActive } from "../ui/uiCommandHandlers";
 import { AI_WARNING, clearSetupFlow, replyToSetup, runSetupScript, startSetupFlow, wrapSetupText } from "./setupFlow";
 import { clearSignIn } from "../identity/companySignIn";
+import { clearOwnerRecovery, ownerRecoveryRecordDirectory } from "../identity/ownerRecoveryCode";
+import fs from "node:fs";
 import { firstMissingSetupStep } from "./setupProgress";
 
 const realIsTTY = process.stdin.isTTY;
@@ -29,11 +31,15 @@ function flat(entries: readonly { body: string }[]): string {
 const OWNER_PASSWORD = "a long enough password";
 
 async function finishOwner(name = "Amy Wise") {
-  const passwordAsk = await replyToSetup(name);
+  const emailAsk = await replyToSetup(name);
+  expect(emailAsk[0].body).toContain("email");
+  const passwordAsk = await replyToSetup("amy@example.com");
   expect(passwordAsk[0].body).toContain("Type a password");
   const again = await replyToSetup(OWNER_PASSWORD);
   expect(again[0].body).toContain("again");
-  return replyToSetup(OWNER_PASSWORD);
+  const after = await replyToSetup(OWNER_PASSWORD);
+  expect(after.some((entry) => entry.body.includes("Write this recovery code down"))).toBe(true);
+  return after;
 }
 
 
@@ -42,6 +48,8 @@ const reset = () => {
   clearCommandMenu();
   clearSetupFlow();
   clearSignIn();
+  clearOwnerRecovery();
+  fs.rmSync(ownerRecoveryRecordDirectory(), { recursive: true, force: true });
   clearWorkers();
   clearBusinessFunctionDefinitions();
   clearEnterprises();
@@ -104,10 +112,11 @@ describe("the /setup route, steps 1-2", () => {
     await replyToSetup("Harbour Legal");
     await replyToSetup("Advise local businesses.");
     const warning = await finishOwner("Amy Wise");
-    expect(warning[0].label).toBe("Step 2 of 4");
-    expect(warning[0].body).toContain(AI_WARNING.split(".")[0]);
-    expect(warning[0].body).toContain("1  Carry on");
-    expect(warning[0].body).toContain("b  Back");
+    const step2 = warning.find((entry) => entry.label === "Step 2 of 4");
+    expect(step2).toBeDefined();
+    expect(step2!.body).toContain(AI_WARNING.split(".")[0]);
+    expect(step2!.body).toContain("1  Carry on");
+    expect(step2!.body).toContain("b  Back");
     // The test environment usually has a configured provider.
     expect(warning[0].body.includes("Model:") || true).toBe(true);
   });

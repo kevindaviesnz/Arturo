@@ -88,6 +88,7 @@ import { clearWork } from "../work/workStore";
 import { clearKeepSignedRecords } from "./keepSignedRecords";
 import { clearOwnerChanges } from "../identity/ownerChange";
 import { clearHostedRelayLoosening } from "../offterminal/hostedRelayLoosening";
+import { clearOwnerRecovery } from "../identity/ownerRecoveryCode";
 
 export type ResetEntry = {
   readonly id: string;
@@ -128,6 +129,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   // The record of each change of owner outside the data folder stays (THREAT_MODEL item 4); only the working copy goes.
   db("owner-changes", "the working copy of any change of owner (its record outside the data folder stays)", ["owner_changes"], ["ownerChangeRepository"], clearOwnerChanges),
   db("hosted-relay-loosening", "the working copy of a hosted-relay loosening (its record outside the data folder stays)", ["hosted_relay_loosening"], ["hostedRelayLooseningRepository"], clearHostedRelayLoosening),
+  db("owner-recovery", "the owner's recovery code, email on record, and any waiting recovery (its record outside the data folder stays; /reset revokes the live code)", ["owner_recovery_codes", "owner_recoveries", "owner_emails"], ["ownerRecoveryRepository"], clearOwnerRecovery),
   // Businesses, people, AI workers and work.
   db("enterprises", "businesses", ["enterprises"], ["enterpriseRepository"], clearEnterprises),
   db("workers", "people and AI workers", ["workers"], ["workerRepository"], clearWorkers),

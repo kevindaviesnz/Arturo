@@ -855,6 +855,21 @@ deployment, and the product should not be represented as such.
     constants). No setting, flag or environment variable shortens those waits or turns a
     loosening on by itself.
 
+36. **The owner can reset their own password with a one-time recovery code instead of signing in.**
+    This is the one place where a secret stands in for the owner's sign-in (a deliberate
+    trade-off against item 4: an owner locked out of their own business would otherwise
+    turn to the fenced identity tool or delete the data folder). The code resets the same
+    owner's password only, and can never name a new owner. A recovery takes every
+    owner-change safeguard: a typed reason, a notice to the owner's email on record
+    (never a typed address) that must be accepted, the 12-hour wait, cancel by any
+    person, and a record kept outside the data folder. Recovery is refused if no owner
+    email is on record. If the owner then loses the code too, the business stays locked:
+    Arturo fails closed rather than open. After 5 wrong codes, recovery is locked for
+    24 hours (fixed constants), with a log entry and a notice. Only a hash of the code
+    is stored. Like every signed record, it falls to anyone who can write the data folder
+    (item 1). Bot mode can't start or complete a recovery. The remaining risk is an
+    owner who misses the notice for 12 hours.
+
 ## Direction of travel
 
 Closing items 1 and 3 now means moving from file/env HMAC secrets to external

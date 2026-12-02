@@ -86,7 +86,7 @@ export function createApprovalWorkStreamEntry(
             ? `A Governance rule that is no longer stored (${chain.governancePolicyId}).`
             : "This Task asks for human review.")
       }`,
-      `Signed off so far: ${decisionsSoFar} of ${chain.requiredApprovals}`,
+      `Go-ahead approvals: ${decisionsSoFar} of ${chain.requiredApprovals}`,
       ...chain.decisions.map(
         (decision) =>
           `${decision.decision === "approved" ? "Approved" : "Turned down"} by ${decision.worker}${

@@ -918,6 +918,21 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS owner_recovery_codes (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_recoveries (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_emails (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");

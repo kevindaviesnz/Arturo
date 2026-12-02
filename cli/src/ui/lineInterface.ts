@@ -14,7 +14,11 @@ import { clearBackgroundOutputRepl, registerBackgroundOutputRepl } from "../repl
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { SUPPLIED_ARTEFACTS_END } from "../artefacts/artefactStore";
 import { describeActivity, startActivityIndicator } from "./uiActivityIndicator";
-import { isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { activeOwnerPromptKind, isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { UI_PRIMARY_COMMANDS } from "./uiCommandHelp";
+import { createSlashCommandCompleter, resolvePromptBadge } from "./uiPromptState";
+import { isSetupFlowActive } from "../setup/setupFlow";
+import { getActiveWorkerChat } from "../chat/workerChat";
 import { dropFromReadlineHistory, maskEcho, treatSubmittedLine } from "./uiSecretLine";
 import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
@@ -249,7 +253,7 @@ export function formatEmptyEnterpriseHint(
     return undefined;
   }
 
-  return 'Tip: to get started, enter /enterprise';
+  return "Tip: to get started, enter /setup (or /enterprise)";
 }
 
 function normalizeHeadingText(
@@ -842,6 +846,7 @@ export function startLineInterface(
     prompt: "arturo › ",
     historySize: 500,
     removeHistoryDuplicates: true,
+    completer: createSlashCommandCompleter(UI_PRIMARY_COMMANDS),
   });
   (rl as readline.Interface & { history: string[] }).history = [
     ...loadCommandHistory(),
@@ -854,13 +859,18 @@ export function startLineInterface(
   if (writeToOutput) {
     writable._writeToOutput = (text: string) => writeToOutput(maskEcho(text, isOwnerSignInSecret() && !text.includes("arturo")));
   }
-  // The prompt carried a counter line — Functions, Workers, Tasks, Workflow
-  // runs, Humans, Human tasks, Approvals, model, session tokens — above every
-  // single turn. It repeated whether or not anything had changed, and none of
-  // it answers a question the operator asked; /overview does, on request.
+  // Show a short context badge when a secret prompt, setup wizard, active chat,
+  // or guided menu is open, keeping the default idle prompt uncluttered.
   const refreshPrompt = (): void => {
+    const badge = resolvePromptBadge({
+      ownerPromptKind: activeOwnerPromptKind(),
+      setupActive: isSetupFlowActive(),
+      guidedFlowOpen: isGuidedFlowOpen(),
+      activeChatWorker: getActiveWorkerChat(),
+    });
+    const badgePart = badge ? ` ${promptColour(`[${badge}]`, ansi.muted)}` : "";
     rl.setPrompt(
-      `\n${promptColour("arturo", ansi.bold, ansi.mint)} ${promptColour("›", ansi.bold, ansi.mint)} ${promptInputColour(ansi.text)}`
+      `\n${promptColour("arturo", ansi.bold, ansi.mint)}${badgePart} ${promptColour("›", ansi.bold, ansi.mint)} ${promptInputColour(ansi.text)}`
     );
   };
   refreshPrompt();
@@ -1007,12 +1017,9 @@ export function startLineInterface(
         rl.prompt();
         return;
       }
-      // Otherwise, with a question open, Enter is an answer — an empty one.
-      // Swallowing it here is why "Description:" could not be left blank: the
-      // prompts stopped saying "or type skip", the handler was taught to take
-      // a blank reply, and the line never reached it. The operator pressed
-      // Enter, saw a fresh prompt, and pressed it again.
-      if (!isGuidedFlowOpen()) {
+      // Otherwise, with a question or masked prompt open, Enter is an answer —
+      // an empty one — so the active handler can reprompt or accept blank.
+      if (!isGuidedFlowOpen() && !secret && !isSetupFlowActive()) {
         refreshPrompt();
         rl.prompt();
         return;

@@ -69,10 +69,10 @@ const COMMAND_EXPLANATIONS: Readonly<
   "/suggest": "The /suggest command asks Arturo to propose bounded Tasks that a staffed ongoing Function could usefully perform now. It exists for the moment just after staffing, when an Enterprise has Workers but no work and the operator has no obvious way to learn what to ask for. Arturo reads the Enterprise mission, the Function's objective, and the capabilities its staffed Workers actually hold, then proposes work those Workers could genuinely do. Suggestions are unverified model output offered for judgement, not checked business advice; nothing is created until you accept, and anything accepted becomes an ordinary Task subject to the same routing, capability checks, and Governance as one you typed yourself.",
   "/start": "The /start command turns a drafted workflow plan into real Tasks. When /ask interprets a plain-English objective it deliberately stops at a plan: the steps are written down, a Worker is chosen for each, and nothing executes. That pause exists so an operator can read what Arturo intends to do before any model runs or any record is created, which matters most when the objective was ambiguous or the plan is longer than expected. Starting the run creates the Tasks and hands each one to the normal routing, capability, and Governance path, so a step whose Worker lacks the required capability still fails closed and a step a policy governs still waits for a human decision. Starting a plan authorises execution only; it is not approval of whatever the Workers subsequently produce.",
   "/clear": "The /clear command removes visible Arturo output from the current terminal display so the operator can continue with a less cluttered screen. It affects presentation only: Enterprises, ongoing Functions, Workers, Tasks, Events, Memory, approvals, Human Tasks, chat history, and other stored records remain intact and can be displayed again. The surrounding terminal application may still retain its own scrollback outside Arturo's control.",
-  "/reset": "/reset: owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. The owner signs in at this computer with their company-page name and password; if sign-in is off, or a legal hold is recorded, it is refused. The warning lists what will be lost, with real counts, and names the folder and database. Saving a copy of signed records is the first choice; to skip it, type \"no copy\" (refused while signed records are set to be kept). Confirm by typing each business name, or \"wipe everything\" when there is no business. A reset record is written outside the data folder before anything is deleted. It does not undo anything already sent outside Arturo, it is not a privacy tool, and tax records kept overseas need IRD agreement.",
+  "/reset": "/reset: owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. The owner signs in at this computer with their owner name and password (set with /owner-password); if sign-in is off, or a legal hold is recorded, it is refused. The warning lists what will be lost, with real counts, and names the folder and database. Saving a copy of signed records is the first choice; to skip it, type \"no copy\" (refused while signed records are set to be kept). Confirm by typing each business name, or \"wipe everything\" when there is no business. A reset record is written outside the data folder before anything is deleted. It does not undo anything already sent outside Arturo, it is not a privacy tool, and tax records kept overseas need IRD agreement.",
   "/sign-off-rule": "Who may sign off a business function's work. Until it is answered, only a person can. Making a person sign off takes effect at once. Letting AI workers accept, and each AI worker's grant, are owner-only loosenings: a typed reason, an email notice, and a 12-hour wait; anyone who can sign off may cancel. Removing a grant is at once. A locked or people-only function always needs a person. terminal-only marks a business function or work type 'sign off at the terminal only', at once: no sign-off link is sent for it and no AI worker can accept it. Removing the mark needs the owner signed in and a typed reason.",
-  "/owner-password": "The owner's password is what they sign in with at this terminal for owner-only steps: /reset, /keep-signed-records, letting an AI worker accept work, removing a terminal-only mark, and turning \"no AI\" off. The first time, it turns sign-in on for the business, with the person named as owner; everyone who can sign off keeps that right. Changing it needs the current password. A forgotten owner password can't be reset, by the identity tool or anything else (THREAT_MODEL item 4); --code is for a code from when sign-in was turned on. Every password line is hidden and never kept in the command history.",
-  "/owner-change": "Handing the business to a new owner is a loosening: the current owner signs in and gives a typed reason and an email for the notice, then there is a 12-hour wait, during which anyone who can sign off may cancel. After the wait the new owner completes it. Every step is also recorded outside the data folder, so the record outlives /reset. Nothing else, and no flag or setting, can make someone the owner.",
+  "/owner-password": "The owner's password is what they sign in with at this terminal for owner-only steps: /reset, /keep-signed-records, letting an AI worker accept work, removing a terminal-only mark, and turning \"no AI\" off. The first time, it turns sign-in on for the business, with the person named as owner; everyone who can sign off keeps that right. Changing it needs the current password. The identity tool still cannot reset a forgotten owner password (THREAT_MODEL item 4); that is /owner-change recover, with the recovery code issued when the owner was set up (item 36). --code is for a code from when sign-in was turned on. Every password line is hidden and never kept in the command history.",
+  "/owner-change": "Handing the business to a new owner is a loosening: the current owner signs in and gives a typed reason and an email for the notice, then there is a 12-hour wait, during which anyone who can sign off may cancel. After the wait the new owner completes it. A forgotten owner password is recover, with the recovery code issued when the owner was set up: a typed reason, a notice to the owner email on record, the same 12-hour wait, and cancel by anyone who can sign off. The owner can rotate the code, and a change of owner revokes it. Every step is also recorded outside the data folder, so the record outlives /reset. Nothing else, and no flag or setting, can make someone the owner.",
   "/keep-signed-records": "Keep signed records makes /reset refuse to run without a checked copy, and a legal hold makes it refuse altogether. Switching either on takes effect at once, after the owner signs in. Switching off, or lifting a hold, is owner-only loosening: a typed reason, an email notice, and a 12-hour wait; anyone who can sign off may cancel during the wait.",
   "/help": "Help is Arturo's built-in guide to the supported terminal surface. The overview groups primary commands by purpose, while /help followed by a command explains the concept, prerequisites, syntax, switches, examples, internal workflow, side effects, verification, recovery, and safety boundaries; /help all exposes lower-level developer commands separately. Help is read-only and reflects the maintained command catalog, but it cannot prove that an external provider, credential, connector, or Human participant is currently available.",
   "/exit": "Exit closes the current native Arturo terminal process cleanly and returns control to the surrounding shell. It does not reset the installation or delete persistent records, so the next Arturo session can reload the saved Enterprises, Functions, Workers, Tasks, Events, and other state. Work already sent to an external system is not undone merely because the local terminal closes.",
@@ -373,12 +373,17 @@ export const UI_COMMAND_HELP: readonly UiCommandHelp[] = [
     '/owner-password [--enterprise "<business>"]',
     "/owner-password --code",
   ], ["/owner-password", '/owner-password --enterprise "Kowhai Books"'], ["The password is hidden as you type and is never kept in the command history. The first time, it turns sign-in on for the business."]),
-  help("/owner-change", "Hand the business to a new owner: the current owner asks, with a reason and a notice, and the new owner completes it after 12 hours.", [
+  help("/owner-change", "Hand the business to a new owner, or recover a forgotten owner password with your recovery code (both use a notice and a 12-hour wait).", [
     '/owner-change status [--enterprise "<business>"]',
     '/owner-change request --to "<new owner>" --reason "<why>" --notify-to "<email>" [--enterprise "<business>"]',
     '/owner-change cancel --as "<name>" [--enterprise "<business>"]',
     '/owner-change complete --as "<new owner>" [--enterprise "<business>"]',
-  ], ["/owner-change status"], ["The current owner signs in first. Anyone who can sign off may cancel during the 12-hour wait. The record of each step outlives /reset."]),
+    '/owner-change recover --reason "<why>" [--enterprise "<business>"]',
+    '/owner-change recover-cancel --as "<name>" [--enterprise "<business>"]',
+    '/owner-change recover-complete [--enterprise "<business>"]',
+    '/owner-change rotate-recovery [--enterprise "<business>"]',
+    '/owner-change email --address "<email>" [--enterprise "<business>"]',
+  ], ["/owner-change status"], ["The current owner signs in first for a change of owner, a rotation, or an email change. A recovery uses the code issued when the owner was set up, and the notice goes only to the email on record. Anyone who can sign off may cancel during the 12-hour wait. The record of each step outlives /reset."]),
   help("/keep-signed-records", "Keep signed records, or record a legal hold, so /reset cannot destroy them.", [
     '/keep-signed-records status [--enterprise "<business>"]',
     '/keep-signed-records on [--enterprise "<business>"]',
@@ -397,7 +402,7 @@ export const UI_COMMAND_HELP: readonly UiCommandHelp[] = [
     '/sign-off-rule terminal-only (--function "<business function>" | --work-type "<work type>")',
     '/sign-off-rule remove-terminal-only (--function "<business function>" | --work-type "<work type>") --reason "<why>"',
   ], ["/sign-off-rule status", '/sign-off-rule person --function "Wills" --as "Amy Wise"'], ["An AI worker's acceptance records that a named AI worker accepted the result. It does not prove it is correct, it is not professional review, and only a person's sign-off releases work outside Arturo."]),
-  help("/help", "Show the command overview or detailed help for one command.", ["/help", "/help <command>"], ["/help", "/help delegation"]),
+  help("/help", "Show the everyday command quickstart, full primary guide, or detailed help for one command.", ["/help", "/help <command>", "/help full", "/help all"], ["/help", "/help task", "/help full"]),
   help("/exit", "Stop the native terminal interface.", ["/exit"], ["/exit"]),
 ];
 
@@ -569,7 +574,7 @@ const EFFECTS: Readonly<Record<string, string>> = {
   "/reset": "Destructive, owner only. Writes a reset record and an optional copy outside the data folder, then deletes Arturo's records; Arturo cannot undo it. A refusal writes and deletes nothing.",
   "/sign-off-rule": "Conditional. person writes the signed rule at once; allow-ai and grant write only after the owner signs in and the email notice is accepted, and take effect after 12 hours; remove-grant deletes the grant at once; terminal-only writes the signed mark at once; remove-terminal-only writes only after the owner signs in, with a typed reason. A refused command writes nothing. Status is read-only.",
   "/owner-password": "Conditional. Writes the owner's password (hashed) and an authority-log entry only after it has been typed twice and matches; the first time it also turns sign-in on for the business. A refused or abandoned attempt writes nothing.",
-  "/owner-change": "Conditional. request writes a record outside the data folder and a signed working copy only after the owner signs in and the email notice is accepted; complete changes the owner only after the 12-hour wait. A refused command writes nothing. Status is read-only.",
+  "/owner-change": "Conditional. request writes a record outside the data folder and a signed working copy only after the owner signs in and the email notice is accepted; complete changes the owner only after the 12-hour wait. recover does the same for a password reset, with the notice going only to the owner email on record; rotate-recovery and email write only after the owner signs in. A refused command writes nothing. Status is read-only.",
   "/keep-signed-records": "Conditional. On and hold write the signed setting at once after the owner signs in; off and lift-hold write only after the email notice is accepted, and take effect after 12 hours. A refused command writes nothing. Status is read-only.",
   "/help": "Read-only.",
   "/exit": "Stops the current terminal process without deleting persistent state.",
@@ -644,6 +649,33 @@ export function getUiCommandGuidance(command: string): UiCommandGuidance {
     effect: EFFECTS[command] ?? "See the command output for state changes.",
     related: RELATED[command] ?? [],
   };
+}
+
+export const UI_CORE_HELP_GROUPS: readonly UiCommandHelpGroup[] = [
+  { title: "Start and design", commands: ["/overview", "/setup", "/functions", "/staff"] },
+  { title: "Work and people", commands: ["/suggest", "/tasks", "/task", "/approvals", "/approve", "/human-tasks"] },
+  { title: "Oversight and terminal", commands: ["/timeline", "/model", "/owner-change", "/help"] },
+];
+
+/** Formats the concise everyday quickstart shown by bare /help. */
+export function formatCoreHelpText(): string {
+  return [
+    "Arturo quickstart",
+    "",
+    "Everyday commands to set up a business, run Tasks, and review approvals:",
+    "",
+    ...UI_CORE_HELP_GROUPS.flatMap((group) => [
+      group.title,
+      ...group.commands.map((command) => {
+        const detail = findUiCommandHelp(command);
+        return `  ${command.padEnd(20)} ${detail?.summary ?? ""}`;
+      }),
+      "",
+    ]),
+    "Use /help <command> for syntax, examples, prerequisites, and safety notes (e.g. /help task).",
+    "Use /help full for the complete primary command guide, or /help all for developer and kernel commands.",
+    "Tip: press Tab after / to complete command names.",
+  ].join("\n").trim();
 }
 
 /** Formats the primary command overview from the same catalog as the palette. */

@@ -43,7 +43,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
           "Each step below is a command you type. Start at the top:",
           "",
           "1  Set up your business",
-          "   /enterprise    Arturo asks about your business and sets it up",
+          "   /setup         Arturo asks about your business and sets it up (or /enterprise)",
           "",
           "2  Add the ongoing areas of work (Arturo calls these Functions)",
           "   /next          Arturo recommends the Functions to create",

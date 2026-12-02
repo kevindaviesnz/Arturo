@@ -23,23 +23,35 @@
  * SIDE EFFECT: Reads and writes the runtime database and files outside the data folder; may send a notice.
  */
 
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 
 import { formatNzTime, formatNzTimeThenDay } from "../core/nzTime";
 import { getWorker } from "../control/workers";
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import { sendClaimOnceMail } from "../offterminal/claimOnceEmail";
-import { resetStamp, resolveResetPaths, refuseOutsideDirectory } from "../reset/resetPaths";
-import { OWNER_CHANGE_LOOSENING_HOURS, WEB_SEARCH_REASON_MAX_CHARS } from "../runtime/chainLimits";
+import { resolveResetPaths } from "../reset/resetPaths";
+import { OWNER_CHANGE_LOOSENING_HOURS } from "../runtime/chainLimits";
 import { broadcastEvent } from "../runtime/runtimeEventPublisher";
-import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
-import { writePrivateFileAtomic } from "../storage/atomicFile";
 import { clearPersistedOwnerChanges, loadOwnerChangeRow, saveOwnerChangeRow } from "../storage/ownerChangeRepository";
+import { runtimeDb } from "../storage/runtimeDatabase";
 import { isBotOperator } from "./botOperatorIdentity";
 import { applyOwnerChange, emailProblem, findPersonAt, maySignOff, ownerOnSignInRecord, passwordProblem, refuseUnlessOwner, setPasswordAtOwnerHandover, type Account } from "./companySignIn";
+import {
+  OWNER_NOTHING_CHANGED,
+  refuseOutsideRecordFolder,
+  signIdentityPayload,
+  validateOwnWordsReason,
+  verifyIdentitySignature,
+  writeOutsideIdentityRecord,
+} from "./ownerAuditRecord";
+import { getOwnerRecovery, issueOwnerRecoveryCode, recoveryCodeShownOnce } from "./ownerRecoveryCode";
 import { isApprovalCapableMode } from "../control/humanWorkerMode";
+
+class RefusalRollback extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal.refused);
+  }
+}
 
 export type OwnerChangeState = "waiting" | "cancelled" | "done";
 
@@ -67,8 +79,7 @@ export type OwnerChangeStanding =
 type Refusal = { readonly refused: string };
 type Outcome = { readonly message: string };
 
-const YES_ONLY = new Set(["y", "yes", "ok", "okay"]);
-const NOTHING = "Nothing was changed.";
+const NOTHING = OWNER_NOTHING_CHANGED;
 
 /** The wait in milliseconds. PURE. */
 export function ownerChangeWaitMs(): number {
@@ -77,13 +88,11 @@ export function ownerChangeWaitMs(): number {
 
 /** PURE apart from reading the signing secret. */
 function sign(fields: Omit<OwnerChange, "signature">): string {
-  const payload = JSON.stringify({
-    purpose: "owner-change",
+  return signIdentityPayload("owner-change", {
     enterpriseId: fields.enterpriseId, from: fields.from, fromUserId: fields.fromUserId, to: fields.to,
     reason: fields.reason, notifyTo: fields.notifyTo, requestedAt: fields.requestedAt, effectiveAt: fields.effectiveAt,
     state: fields.state, closedBy: fields.closedBy ?? null, closedAt: fields.closedAt ?? null, version: fields.version,
   });
-  return crypto.createHmac("sha256", getLocalApprovalSigningSecret()).update(payload).digest("hex");
 }
 
 /** The business's latest change of owner, verified. SIDE EFFECT: Reads the database and the signing secret. */
@@ -93,9 +102,7 @@ export function getOwnerChange(enterpriseId: string): OwnerChangeStanding {
   try {
     const change = JSON.parse(text) as OwnerChange;
     const { signature, ...rest } = change;
-    const expected = Buffer.from(sign(rest));
-    const actual = Buffer.from(String(signature ?? ""));
-    if (change.enterpriseId === enterpriseId && expected.length === actual.length && crypto.timingSafeEqual(expected, actual)) return { state: "verified", change };
+    if (change.enterpriseId === enterpriseId && verifyIdentitySignature(sign(rest), signature)) return { state: "verified", change };
   } catch {
     // Unreadable: fails closed below.
   }
@@ -109,9 +116,7 @@ export function ownerChangeRecordDirectory(): string {
 
 /** Why the record folder can't be used, or undefined. SIDE EFFECT: Reads the environment and the file system. */
 function refuseRecordFolder(): string | undefined {
-  const paths = resolveResetPaths();
-  const outside = refuseOutsideDirectory(ownerChangeRecordDirectory(), paths.dataDirectory, paths.databaseFile);
-  return outside ? `${outside} The record of a change of owner must outlive /reset. ${NOTHING}` : undefined;
+  return refuseOutsideRecordFolder(ownerChangeRecordDirectory(), "a change of owner");
 }
 
 /**
@@ -121,8 +126,6 @@ function refuseRecordFolder(): string | undefined {
  * SIDE EFFECT: Writes one file.
  */
 function writeOwnerChangeRecord(step: "requested" | "cancelled" | "done", change: Omit<OwnerChange, "signature">, at: number): Refusal | undefined {
-  const folderProblem = refuseRecordFolder();
-  if (folderProblem) return { refused: folderProblem };
   const record = {
     kind: "arturo-owner-change-record", version: 1, step,
     business: getEnterprise(change.enterpriseId)?.name ?? change.enterpriseId, enterpriseId: change.enterpriseId,
@@ -130,15 +133,14 @@ function writeOwnerChangeRecord(step: "requested" | "cancelled" | "done", change
     requestedAtNz: formatNzTime(change.requestedAt), effectiveAtNz: formatNzTime(change.effectiveAt),
     ...(change.closedBy ? { by: change.closedBy } : {}), atNz: formatNzTime(at), at,
   };
-  const filePath = path.join(ownerChangeRecordDirectory(), `${resetStamp(at)} ${step} ${change.enterpriseId} ${crypto.randomBytes(3).toString("hex")}.json`);
-  const text = `${JSON.stringify(record, null, 2)}\n`;
-  try {
-    writePrivateFileAtomic(filePath, text);
-    if (fs.readFileSync(filePath, "utf8") !== text) return { refused: `The record of the change of owner did not read back as written. ${NOTHING}` };
-  } catch (error) {
-    return { refused: `The record of the change of owner could not be written (${error instanceof Error ? error.message : String(error)}). ${NOTHING}` };
-  }
-  return undefined;
+  return writeOutsideIdentityRecord({
+    directory: ownerChangeRecordDirectory(),
+    subject: "a change of owner",
+    step,
+    enterpriseId: change.enterpriseId,
+    record,
+    at,
+  });
 }
 
 /** SIDE EFFECT: Writes the signed working copy and an Event. */
@@ -151,10 +153,7 @@ function saveChange(fields: Omit<OwnerChange, "signature">, eventText: string): 
 
 /** PURE. */
 function reasonProblem(reason: string): string | undefined {
-  const trimmed = reason.trim();
-  if (!trimmed || YES_ONLY.has(trimmed.toLowerCase())) return "Say why, in your own words, not only yes.";
-  if (trimmed.length > WEB_SEARCH_REASON_MAX_CHARS) return `Keep the reason under ${WEB_SEARCH_REASON_MAX_CHARS} characters.`;
-  return undefined;
+  return validateOwnWordsReason(reason);
 }
 
 /** Whether a person can be an owner. SIDE EFFECT: Reads Worker state. */
@@ -195,6 +194,9 @@ export async function requestOwnerChange(input: {
   const standing = getOwnerChange(enterprise.id);
   if (standing.state === "unverified") return { refused: `The last change of owner could not be checked, so no new one can start. ${NOTHING}` };
   if (standing.state === "verified" && standing.change.state === "waiting") return { refused: `A change of owner is already waiting (to ${standing.change.to}). Cancel it first. ${NOTHING}` };
+  const recovery = getOwnerRecovery(enterprise.id);
+  if (recovery.state === "unverified") return { refused: `The last password recovery could not be checked, so a change of owner cannot start. ${NOTHING}` };
+  if (recovery.state === "verified" && recovery.recovery.state === "waiting") return { refused: `A password recovery is already waiting. Cancel it first. ${NOTHING}` };
   const folderProblem = refuseRecordFolder();
   if (folderProblem) return { refused: folderProblem };
   const effectiveAt = now + ownerChangeWaitMs();
@@ -260,12 +262,37 @@ export function completeOwnerChange(input: { readonly enterpriseId: string; read
   const fields = { ...rest, state: "done" as const, closedBy: as, closedAt: now, version: rest.version + 1 };
   const written = writeOwnerChangeRecord("done", fields, now);
   if (written) return written;
-  const applied = applyOwnerChange({ enterpriseId: enterprise.id, from: change.from, to: change.to, reason: change.reason, at: now });
-  if ("refused" in applied) return applied;
-  const passwordSet = setPasswordAtOwnerHandover({ enterpriseId: enterprise.id, person: change.to, password: input.password, ...(input.now !== undefined ? { now } : {}) });
-  if ("refused" in passwordSet) return passwordSet;
-  saveChange(fields, `${applied.owner} is now the owner of ${enterprise.name}, in place of ${getWorker(change.from)?.displayName ?? change.from}. Reason: ${change.reason}`);
-  return { message: `${applied.owner} is now the owner of ${enterprise.name} and has set their password. ${getWorker(change.from)?.displayName ?? change.from} stays on as a member and keeps any right to sign off.` };
+  let appliedOwner = "";
+  try {
+    runtimeDb.transaction(() => {
+      const applied = applyOwnerChange({ enterpriseId: enterprise.id, from: change.from, to: change.to, reason: change.reason, at: now });
+      if ("refused" in applied) throw new RefusalRollback(applied);
+      const passwordSet = setPasswordAtOwnerHandover({ enterpriseId: enterprise.id, person: change.to, password: input.password, ...(input.now !== undefined ? { now } : {}) });
+      if ("refused" in passwordSet) throw new RefusalRollback(passwordSet);
+      const signed = { ...fields, signature: sign(fields) };
+      saveOwnerChangeRow(fields.enterpriseId, JSON.stringify(signed));
+      appliedOwner = applied.owner;
+    })();
+  } catch (error) {
+    if (error instanceof RefusalRollback) return error.refusal;
+    throw error;
+  }
+  broadcastEvent("identity.owner-change", "warn", `${appliedOwner} is now the owner of ${enterprise.name}, in place of ${getWorker(change.from)?.displayName ?? change.from}. Reason: ${change.reason}`);
+  const newOwner = ownerOnSignInRecord(enterprise.id);
+  const issued = newOwner
+    ? issueOwnerRecoveryCode({
+        enterpriseId: enterprise.id,
+        ownerWorker: newOwner.worker,
+        ownerUserId: newOwner.userId,
+        reason: "handover",
+        by: newOwner.worker,
+        now,
+      })
+    : undefined;
+  const codeLine = issued && !("refused" in issued) ? `
+
+${recoveryCodeShownOnce(issued.code)}` : "";
+  return { message: `${appliedOwner} is now the owner of ${enterprise.name} and has set their password. ${getWorker(change.from)?.displayName ?? change.from} stays on as a member and keeps any right to sign off.${codeLine}` };
 }
 
 /** One line for /owner-change status. SIDE EFFECT: Reads the record. */

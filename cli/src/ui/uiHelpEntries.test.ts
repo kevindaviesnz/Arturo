@@ -288,8 +288,20 @@ describe("terminal help", () => {
     );
   });
 
-  it("creates overview, detailed, and unknown help entries", () => {
-    expect(createUiHelpEntry().label).toBe("Help");
+  it("creates quickstart, full primary, detailed, all, and unknown help entries", () => {
+    const core = createUiHelpEntry();
+    expect(core.label).toBe("Help");
+    expect(core.body).toContain("Arturo quickstart");
+    expect(core.body).toContain("/setup");
+    expect(core.body).toContain("/help full");
+    expect(core.body).toContain("/help all");
+    expect(core.body).not.toContain("/kernel-");
+
+    const full = createUiHelpEntry(["full"]);
+    expect(full.label).toBe("Help · all primary commands");
+    expect(full.body).toContain("/delegation");
+    expect(full.body).toContain("Governance and people");
+
     expect(createUiHelpEntry(["memory"])).toMatchObject({
       label: "Help · /memory",
     });
@@ -299,6 +311,13 @@ describe("terminal help", () => {
     const all = createUiHelpEntry(["all"]);
     expect(all.label).toBe("Help · all commands");
     expect(all.body).toContain("Kernel and process tools");
+  });
+
+  it("never references the removed company page in user-facing help", () => {
+    for (const command of UI_PRIMARY_COMMANDS) {
+      const text = formatUiCommandHelp(findUiCommandHelp(command)!);
+      expect(text, command).not.toMatch(/company[- ]page/i);
+    }
   });
   it("points primary commands only at other primary commands", () => {
     // A deprecated alias in "Related commands" teaches a newcomer the wrong

@@ -80,7 +80,7 @@ describe("owner fence (THREAT_MODEL item 4)", () => {
     expect(signInOn(enterpriseId)).toBe(false);
     expect(JSON.stringify(listEnterpriseMemberships(enterpriseId))).toBe(memberships);
     // The owner's own sign-in still works as it does today.
-    expect(setOwnerPasswordAtTerminal({ enterpriseId, owner: "Mere Tane", password: PASSWORD })).toEqual({ owner: "Mere Tane", turnedOn: true });
+    expect(setOwnerPasswordAtTerminal({ enterpriseId, owner: "Mere Tane", password: PASSWORD })).toMatchObject({ owner: "Mere Tane", turnedOn: true });
     expect(signIn({ name: "Mere Tane", password: PASSWORD, from: "test" })).toHaveProperty("token");
   });
 

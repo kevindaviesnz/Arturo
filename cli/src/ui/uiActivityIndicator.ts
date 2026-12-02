@@ -113,22 +113,54 @@ const NOOP_INDICATOR: ActivityIndicator = {
 };
 
 /**
+ * Whether the terminal requests static status output rather than a 90ms
+ * animated spinner (WCAG 2.2.2 Pause, Stop, Hide & 4.1.3 Status Messages).
+ *
+ * Honors `NO_COLOR`, `ARTURO_REDUCED_MOTION=1|true`, and `TERM=dumb`.
+ *
+ * PURE: No side effects.
+ */
+export function shouldUseStaticActivityMode(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  if (environment.NO_COLOR && environment.NO_COLOR.trim() !== "") {
+    return true;
+  }
+  const reducedMotion = (environment.ARTURO_REDUCED_MOTION ?? "").trim().toLowerCase();
+  if (reducedMotion === "1" || reducedMotion === "true") {
+    return true;
+  }
+  if ((environment.TERM ?? "").trim().toLowerCase() === "dumb") {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Starts an in-place activity indicator on the supplied stream.
  *
  * Returns a handle whose `stop` clears the line, so the caller can print real
  * output into a clean terminal. On a non-TTY stream this returns a no-op handle
- * and writes nothing at all.
+ * and writes nothing at all. When reduced motion, `NO_COLOR`, or `TERM=dumb`
+ * is active, prints a single static status line with no animation or cursor
+ * rewrite sequences.
  *
  * SIDE EFFECT:
- * - Writes and rewrites one terminal line until stopped.
- * - Holds an unref'd interval timer while running.
+ * - Writes one static status line or rewrites one terminal line until stopped.
+ * - Holds an unref'd interval timer while animated.
  */
 export function startActivityIndicator(
   label: string,
   output: ActivityIndicatorStream = process.stdout,
-  colourCodes = ""
+  colourCodes = "",
+  environment: Readonly<Record<string, string | undefined>> = process.env
 ): ActivityIndicator {
   if (output.isTTY !== true) {
+    return NOOP_INDICATOR;
+  }
+
+  if (shouldUseStaticActivityMode(environment)) {
+    output.write(`${label}… (Ctrl+C to interrupt)\n`);
     return NOOP_INDICATOR;
   }
 

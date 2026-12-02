@@ -395,7 +395,7 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
   "/reset": {
     whenToUse: ["Only when the owner means to delete everything Arturo keeps, including sign-offs and history.", "For disposable demonstrations, after saving anything needed."],
     workflow: [
-      "The owner signs in at this computer with their company-page name and password. If sign-in is off, the person is not the owner of every business, or a legal hold is recorded, it is refused and nothing is shown or deleted.",
+      "The owner signs in at this computer with their owner name and password (set with /owner-password). If sign-in is off, the person is not the owner of every business, or a legal hold is recorded, it is refused and nothing is shown or deleted.",
       "The warning lists what will be lost, with real counts, signed records first, and names the folder and database file and what remains.",
       "1 saves a copy of signed records, written and read back against a manifest before the wipe; type \"no copy\" to skip it (refused while signed records are set to be kept). The signing key is left out unless you type \"export key\".",
       "Confirm by typing each business name, or \"wipe everything\" when there is no business. A bare yes deletes nothing.",
@@ -434,19 +434,22 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     ],
     verification: ["Run /reset or /sign-off-rule allow-ai: the owner sign-in now accepts the name and password."],
     failures: ["A password under 10 characters is refused.", "Two passwords that don't match change nothing.", "A wrong current password counts toward the wrong-guess limit."],
-    boundaries: ["Anyone at this computer can read the signing key (THREAT_MODEL.md item 1), so this is a check against mistakes and casual use, not against the computer's own administrator.", "Arturo can't recover a forgotten password.", "With sign-in off, only the owner on record (if setup recorded one) can be named owner. After that, only /owner-change changes the owner."],
+    boundaries: ["Anyone at this computer can read the signing key (THREAT_MODEL.md item 1), so this is a check against mistakes and casual use, not against the computer's own administrator.", "A forgotten owner password is /owner-change recover, with the recovery code issued when the owner was set up.", "With sign-in off, only the owner on record (if setup recorded one) can be named owner. After that, only /owner-change changes the owner."],
   },
   "/owner-change": {
-    whenToUse: ["To hand the business to a new owner."],
+    whenToUse: ["To hand the business to a new owner.", "To recover a forgotten owner password with the recovery code issued at setup.", "To rotate that code, or to set or change the owner's email on record."],
     workflow: [
-      "status shows the owner and any waiting change.",
+      "status shows the owner, the email on record, and any waiting change or recovery.",
       "request: the current owner signs in, names the new owner (someone at the business who can sign off), gives a typed reason and an email address for the notice. The notice must be accepted before anything is written.",
       "During the 12-hour wait the owner stays the owner, and anyone who can sign off may cancel with --as.",
-      "complete: after the wait, the new owner takes over with --as and their own name. The old owner stays on as a member.",
+      "complete: after the wait, the new owner takes over with --as and their own name, and sets their own password and recovery code. The old owner stays on as a member, and their recovery code is revoked.",
+      "recover: type a reason and the recovery code. The notice goes only to the owner's email on record (never a typed address), must be accepted, and starts the same 12-hour wait. Recovery is refused if no email is on record, or if it has not been on record for 12 hours. After the wait, recover-complete asks for the code again and a new password, uses the code up, and shows a new one once.",
+      "rotate-recovery: the signed-in owner gets a new code at once; the old one is revoked.",
+      "email: the signed-in owner sets or changes the address used for recovery notices. A change sends a notice to the old address first. The new address cannot be used for recovery until it has been on record for 12 hours.",
     ],
     verification: ["Run /owner-change status after any step."],
-    failures: ["A bare yes is not a reason.", "If the notice cannot be sent, or the record outside the data folder cannot be written, nothing is changed.", "A record that does not verify blocks every step."],
-    boundaries: ["Whoever can write the data folder and read the signing key can still forge the owner (THREAT_MODEL item 1). This closes the tool path, not the file path.", "No flag, setting or environment variable shortens the wait or turns this off."],
+    failures: ["A bare yes is not a reason.", "If the notice cannot be sent, or the record outside the data folder cannot be written, nothing is changed.", "A record that does not verify blocks every step.", "Five wrong recovery codes lock recovery for 24 hours."],
+    boundaries: ["Whoever can write the data folder and read the signing key can still forge the owner (THREAT_MODEL item 1). This closes the tool path, not the file path.", "No flag, setting or environment variable shortens the wait or the lockout, or turns this off.", "If the owner loses the recovery code too, the business stays locked.", "Bot mode cannot start or complete a recovery."],
   },
   "/keep-signed-records": {
     whenToUse: ["To stop /reset from destroying signed records without a checked copy.", "To record a legal hold, so /reset refuses altogether."],
