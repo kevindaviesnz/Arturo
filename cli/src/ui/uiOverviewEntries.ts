@@ -12,6 +12,7 @@ import { listAllOperationalMemory } from "../memory/operationalMemoryStore";
 import type { WorkStreamEntry } from "./uiState";
 import { formatHandBackCount, formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffHomeLines } from "../business/signOffHomeLines";
+import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
 
 function percentage(part: number, total: number): string {
   return total === 0 ? "—" : `${Math.round((part / total) * 100)}%`;
@@ -92,10 +93,9 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
       actor: "Governance",
       label: "Trust layer",
       body: [
-        `${events.length} durable operational events`,
-        `${memory.length} retained operational lessons`,
-        `${approvals.length} governed decision chain${approvals.length === 1 ? "" : "s"}`,
+        ...formatLiveGovernancePostureLines(),
         "",
+        `${events.length} durable operational events · ${memory.length} retained operational lessons · ${approvals.length} governed decision chain${approvals.length === 1 ? "" : "s"}`,
         "Every action remains inspectable through /events, /timeline, /tasks, /memory, and /governance.",
       ].join("\n"),
     },

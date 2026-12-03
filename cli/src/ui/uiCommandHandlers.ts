@@ -13,6 +13,7 @@ import {
   handleSignOutCommand,
   handleWhoAmICommand,
 } from "./uiUserSession";
+import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
 import { runWorkCommand } from "../work/workCommands";
 import { isWorkNoAiOff, runWorkNoAiOff } from "../work/workNoAiOffCommand";
 import { refuseTypedWorkSettingCommand, resolveEnterpriseIdForTypedWorkCheck } from "../work/workLocks";
@@ -5236,6 +5237,8 @@ export function startGovernanceMenu(): readonly WorkStreamEntry[] {
       label: "Governance",
       body: [
         "Governance rules decide what work needs a person's say-so before it runs.",
+        "",
+        ...formatLiveGovernancePostureLines(),
         "",
         "  1. Add a rule",
         "  2. See the rules in place",

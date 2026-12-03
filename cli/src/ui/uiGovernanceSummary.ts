@@ -1,0 +1,225 @@
+/**
+ * Plain-English Governance visibility helpers for the Arturo terminal.
+ *
+ * Brings all active deterministic trust boundaries into one honest view so an
+ * operator does not have to hit a refusal to see what guardrails are active:
+ *   - Model & data boundary (local Ollama vs cloud provider, paid escalation)
+ *   - External access (web search, outbound HTTP allowlist)
+ *   - People & authority (sign-in status, owner, limited workers)
+ *   - Business Function permissions (AI allowed / People only / Locked)
+ *   - Signed pass-on / route rules and custom policies
+ */
+
+import {
+  getBusinessFunctionDefinition,
+  listBusinessFunctionDefinitions,
+} from "../business/businessFunctionDefinitionStore";
+import { effectiveFunctionMark } from "../business/functionMark";
+import { listEnterprises } from "../enterprise/enterpriseStore";
+import {
+  isOwner,
+  listPeople,
+  ownerOnSignInRecord,
+  signInOn,
+} from "../identity/companySignIn";
+import { getWebSearchConfiguration } from "../integrations/webSearchConfig";
+import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
+import { getModelRoutingStatus } from "../llm/modelRouting";
+import { listApprovalChains } from "../runtime/approvalChainStore";
+import type { Job } from "../runtime/jobQueue";
+import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
+import { readResultSignOffStanding } from "../runtime/resultSignOff";
+import { loadPolicyRules } from "../storage/policyRepository";
+
+function describeModelBoundary(): { readonly short: string; readonly detail: string } {
+  const { provider } = resolveConfiguredProvider();
+  const routing = getModelRoutingStatus();
+  const model = resolveConfiguredModel("") || routing.localModel;
+  if (provider === "ollama") {
+    return {
+      short: `Local only (${model})`,
+      detail: `Local only (${model} on this computer — nothing leaves this computer)`,
+    };
+  }
+  return {
+    short: `Cloud (${provider}: ${model})`,
+    detail: `Cloud provider (${provider}: ${model} — prompts leave this computer)`,
+  };
+}
+
+function describeExternalAccess(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): { readonly short: string; readonly detail: string } {
+  const webSearch = getWebSearchConfiguration(env);
+  const routing = getModelRoutingStatus();
+  const allowedHosts = (env.ARTURO_HTTP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+
+  const webEnabled = webSearch.provider !== "disabled";
+  const webPart = webEnabled
+    ? webSearch.ready
+      ? "Web search on"
+      : "Web search enabled (not ready)"
+    : "Web search off";
+  const escalationOn = routing.paidEscalationEnabled && routing.configured;
+  const escalationPart = escalationOn
+    ? "Paid escalation on"
+    : "Paid escalation off";
+  const httpPart = allowedHosts.length
+    ? `HTTP allowlist: ${allowedHosts.join(", ")}`
+    : "Outbound HTTP blocked";
+
+  const allClosed = !webEnabled && !escalationOn && allowedHosts.length === 0;
+  return {
+    short: allClosed ? "External access blocked" : `${webPart} · ${escalationPart}`,
+    detail: `${webPart} · ${escalationPart} · ${httpPart}`,
+  };
+}
+
+function describeAuthoritySummary(): { readonly short: string; readonly detail: string } {
+  const enterprises = listEnterprises();
+  if (enterprises.length === 0) {
+    return { short: "No business set up yet", detail: "No business set up yet" };
+  }
+  const primary = enterprises[0]!;
+  const enabled = signInOn(primary.id);
+  const owner = ownerOnSignInRecord(primary.id);
+  const people = listPeople(primary.id);
+  const limitedWorkers = people.filter((person) => !isOwner(primary.id, person.name));
+
+  if (!enabled) {
+    return {
+      short: "Sign-in off",
+      detail: "Sign-in off (run /owner-password to protect owner actions)",
+    };
+  }
+  const ownerLabel = owner?.name ? `Owner: ${owner.name}` : "Owner set";
+  const workerPart =
+    limitedWorkers.length > 0
+      ? ` · ${limitedWorkers.length} limited worker${limitedWorkers.length === 1 ? "" : "s"} (${limitedWorkers.map((p) => p.name).join(", ")})`
+      : "";
+  return {
+    short: `Sign-in on (${ownerLabel})`,
+    detail: `Sign-in on · ${ownerLabel}${workerPart}`,
+  };
+}
+
+function describeFunctionsAndRules(): { readonly functionsLine: string; readonly rulesLines: readonly string[] } {
+  const definitions = listBusinessFunctionDefinitions();
+  let aiAllowed = 0;
+  let peopleOnly = 0;
+  let locked = 0;
+  const rulesLines: string[] = [];
+
+  for (const fn of definitions) {
+    const mark = effectiveFunctionMark(fn.id);
+    if (mark === "locked") locked += 1;
+    else if (mark === "people-only") peopleOnly += 1;
+    else aiAllowed += 1;
+
+    const rule = getPassOnRule(fn.id);
+    if (!rule || rule.mode === "me") continue;
+    if (rule.mode === "never") {
+      rulesLines.push(`${fn.label}: never passed on (always comes to a person)`);
+    } else if (rule.mode === "send" && rule.toFunctionId) {
+      const target = getBusinessFunctionDefinition(rule.toFunctionId)?.label ?? rule.toFunctionId;
+      rulesLines.push(`${fn.label} -> ${target}${rule.gate ? " (AI pass/reject gate)" : " (AI check before sign-off)"}`);
+    } else if (rule.mode === "route" && rule.steps?.length) {
+      const targets = rule.steps
+        .map((step) => getBusinessFunctionDefinition(step.functionId)?.label ?? step.functionId)
+        .join(" -> ");
+      rulesLines.push(`${fn.label} -> ${targets} (signed route)`);
+    }
+  }
+
+  return {
+    functionsLine: `${aiAllowed} AI allowed · ${peopleOnly} people-only · ${locked} locked`,
+    rulesLines,
+  };
+}
+
+/**
+ * Formats a compact one-line Governance banner for terminal startup so active
+ * guardrails are visible from the first second of a session.
+ *
+ * SIDE EFFECT: Reads Enterprise, model, web search, and identity state.
+ */
+export function formatStartupGovernanceLine(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  if (listEnterprises().length === 0) return undefined;
+  const model = describeModelBoundary();
+  const external = describeExternalAccess(env);
+  const authority = describeAuthoritySummary();
+  return `Governance: ${model.short} · ${external.short} · ${authority.short} · /governance`;
+}
+
+/**
+ * Formats the unified plain-English Governance posture shown in `/governance`
+ * and `/overview`.
+ *
+ * SIDE EFFECT: Reads policies, approvals, model/web-search config, Functions,
+ * pass-on rules, and identity records.
+ */
+export function formatLiveGovernancePostureLines(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): readonly string[] {
+  const model = describeModelBoundary();
+  const external = describeExternalAccess(env);
+  const authority = describeAuthoritySummary();
+  const { functionsLine, rulesLines } = describeFunctionsAndRules();
+  const policies = loadPolicyRules();
+  const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
+
+  return [
+    `Model boundary:    ${model.detail}`,
+    `External access:   ${external.detail}`,
+    `Sign-in & roles:   ${authority.detail}`,
+    `Functions:         ${functionsLine}`,
+    `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,
+    ...(rulesLines.length ? [`Signed handoffs:   ${rulesLines.join("; ")}`] : []),
+  ];
+}
+
+/**
+ * Formats a single-line deterministic Governance receipt for `/task inspect`
+ * so operators see what Arturo checked even when a Task was allowed to run.
+ * Returns undefined for minimal synthetic jobs without Enterprise/Function
+ * metadata so existing low-level formatter snapshots stay untouched.
+ *
+ * SIDE EFFECT: Reads model config, pass-on deliveries, and sign-off standing.
+ */
+export function formatTaskGovernanceReceipt(job: Job): string | undefined {
+  if (!job.enterpriseId && !job.businessFunctionId && !job.workType) {
+    return undefined;
+  }
+
+  const { provider } = resolveConfiguredProvider();
+  const modelPart = provider === "ollama" ? "Local model" : `Cloud model (${provider})`;
+  const toolsPart = job.webSearchQuery?.trim()
+    ? `Web search: "${job.webSearchQuery.trim()}"`
+    : "No external tools";
+  const workPart = job.workType
+    ? `${job.workType.charAt(0).toUpperCase()}${job.workType.slice(1)} work`
+    : undefined;
+
+  const standing = readResultSignOffStanding(job);
+  const delivery = passOnOf(job.id);
+  let gatePart = "Human sign-off required";
+  if (standing.state === "signed") {
+    gatePart = `Signed off by ${standing.signOff.worker}`;
+  } else if (delivery?.gate) {
+    gatePart =
+      delivery.verdict === "pass"
+        ? "Passed AI gate (still not human sign-off)"
+        : delivery.verdict === "reject"
+          ? "Rejected by AI gate (not exported)"
+          : "Awaiting AI gate review";
+  } else if (job.status === "awaiting_approval") {
+    gatePart = "Waiting for human go-ahead";
+  }
+
+  return [modelPart, toolsPart, ...(workPart ? [workPart] : []), gatePart].join(" · ");
+}

@@ -1,4 +1,5 @@
 import { governanceCommandOutput } from "../repl/governanceCommands";
+import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
 import type { WorkStreamEntry } from "./uiState";
 
 function toEntry(result: { label: string; body: string }): WorkStreamEntry {
@@ -6,7 +7,12 @@ function toEntry(result: { label: string; body: string }): WorkStreamEntry {
 }
 
 export function readGovernanceEntry(): WorkStreamEntry {
-  return toEntry(governanceCommandOutput());
+  const base = governanceCommandOutput();
+  const posture = formatLiveGovernancePostureLines();
+  return toEntry({
+    label: base.label,
+    body: [base.body, "", "Active boundaries", ...posture].join("\n"),
+  });
 }
 
 export function createGovernanceUsageEntry(): WorkStreamEntry {

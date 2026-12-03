@@ -48,6 +48,7 @@ import {
   passOnChecking,
   passOnOf,
 } from "../runtime/passOnRules";
+import { formatTaskGovernanceReceipt } from "./uiGovernanceSummary";
 import {
   getEnterpriseByIdOrName,
 } from "../enterprise/enterpriseStore";
@@ -439,6 +440,9 @@ export function formatCurrentJobSection(
     ...describeRecordedDecisions(
       getApprovalChain(job.id) ?? { decisions: [] }
     ).map((line) => `Decision: ${line}`),
+    ...[formatTaskGovernanceReceipt(job)].flatMap((line) =>
+      line ? [`Governance: ${line}`] : []
+    ),
     ...formatPassOnInspectLines(job),
     ...formatSignOffOrCheckLines(job),
     "",

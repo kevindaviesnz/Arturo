@@ -25,6 +25,7 @@ import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
 import { formatHandBackSessionLine, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffSessionStart } from "../business/signOffHomeLines";
+import { formatStartupGovernanceLine } from "./uiGovernanceSummary";
 import { formatSandboxStartupWarning, liveTrustedHostDevFacts } from "../runtime/workerSandboxPolicy";
 
 // Only the markup the shared formatters actually emit. Matching anything in
@@ -906,6 +907,14 @@ export function startLineInterface(
   // The sign-off Home lines: a quiet line, never red or flashing (worker
   // sign-off final, stories 7 and 9). A failure to read them never stops
   // the terminal from starting.
+  try {
+    const governanceLine = formatStartupGovernanceLine(process.env);
+    if (governanceLine) {
+      process.stdout.write(`\n${colour(governanceLine, ansi.muted)}\n`);
+    }
+  } catch {
+    // Never blocks startup.
+  }
   try {
     const signOffLines = formatSignOffSessionStart();
     if (signOffLines.length) {
