@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { clearBusinessFunctionDefinitions, createAndSaveBusinessFunctionDefinition } from "../business/businessFunctionDefinitionStore";
 import { clearFunctionMarks, setFunctionMark } from "../business/functionMark";
@@ -6,6 +9,7 @@ import { addWorker, clearWorkers, createHumanWorker, registerAiWorker } from "..
 import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
 import { clearSignIn, setSignOffRight, turnOnSignIn } from "../identity/companySignIn";
 import { assignWorkerOwnership, clearIdentityRecords } from "../identity/organisationIdentity";
+import { addWatchedFolder, clearWatchedFolders } from "../intake/watchedFolderRuntime";
 import { clearApprovalChains } from "../runtime/approvalChainStore";
 import { clearJobs, enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { clearPassOns, setPassOn } from "../runtime/passOnRules";
@@ -21,6 +25,7 @@ import {
 import { formatCurrentJobSection } from "./uiJobDetailEntries";
 
 function reset(): void {
+  clearWatchedFolders();
   clearPolicyRules();
   clearPassOns();
   clearFunctionMarks();
@@ -105,6 +110,28 @@ describe("governance visibility surfaces", () => {
     const govMenu = startGovernanceMenu();
     expect(govMenu[0]!.body).toContain("Model boundary:");
     expect(govMenu[0]!.body).toContain("1. Add a rule");
+  });
+
+  it("surfaces active watched folders in startup banner, /overview, and /governance", () => {
+    const { enterprise } = seedPublishingHouse();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-gov-watch-"));
+    try {
+      addWatchedFolder({
+        folder: tmpDir,
+        enterpriseId: enterprise.id,
+        enterpriseName: enterprise.name,
+        functionLabel: "Story Writing",
+        instruction: "Polish submitted story.",
+        setUpBy: "Kevin Davies",
+      });
+
+      expect(formatStartupGovernanceLine({})).toContain("1 watched folder");
+      const posture = formatLiveGovernancePostureLines({}).join("\n");
+      expect(posture).toContain(`Watched folders:   1 active (${tmpDir} -> Story Writing)`);
+      expect(startGovernanceMenu()[0]!.body).toContain("Watched folders:");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it("renders an inline Governance receipt on /task inspect for real Enterprise tasks", () => {

@@ -26,6 +26,7 @@ import { getWebSearchConfiguration } from "../integrations/webSearchConfig";
 import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { getModelRoutingStatus } from "../llm/modelRouting";
 import { listApprovalChains } from "../runtime/approvalChainStore";
+import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import type { Job } from "../runtime/jobQueue";
 import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
@@ -140,6 +141,18 @@ function describeFunctionsAndRules(): { readonly functionsLine: string; readonly
   };
 }
 
+function describeWatchedFolders(): { readonly short?: string; readonly detail?: string } {
+  const watched = listWatchedFolders();
+  if (watched.length === 0) return {};
+  const summary = watched
+    .map((item) => `${item.folder} -> ${item.functionLabel}`)
+    .join("; ");
+  return {
+    short: `${watched.length} watched folder${watched.length === 1 ? "" : "s"}`,
+    detail: `${watched.length} active (${summary})`,
+  };
+}
+
 /**
  * Formats a compact one-line Governance banner for terminal startup so active
  * guardrails are visible from the first second of a session.
@@ -153,7 +166,14 @@ export function formatStartupGovernanceLine(
   const model = describeModelBoundary();
   const external = describeExternalAccess(env);
   const authority = describeAuthoritySummary();
-  return `Governance: ${model.short} · ${external.short} · ${authority.short} · /governance`;
+  const watched = describeWatchedFolders();
+  return [
+    `Governance: ${model.short}`,
+    external.short,
+    ...(watched.short ? [watched.short] : []),
+    authority.short,
+    "/governance",
+  ].join(" · ");
 }
 
 /**
@@ -169,6 +189,7 @@ export function formatLiveGovernancePostureLines(
   const model = describeModelBoundary();
   const external = describeExternalAccess(env);
   const authority = describeAuthoritySummary();
+  const watched = describeWatchedFolders();
   const { functionsLine, rulesLines } = describeFunctionsAndRules();
   const policies = loadPolicyRules();
   const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
@@ -176,6 +197,7 @@ export function formatLiveGovernancePostureLines(
   return [
     `Model boundary:    ${model.detail}`,
     `External access:   ${external.detail}`,
+    ...(watched.detail ? [`Watched folders:   ${watched.detail}`] : []),
     `Sign-in & roles:   ${authority.detail}`,
     `Functions:         ${functionsLine}`,
     `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,
