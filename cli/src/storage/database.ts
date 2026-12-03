@@ -643,6 +643,11 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS saved_workflows (
+      name TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS company_sign_in (
       enterprise_id TEXT PRIMARY KEY,
       record_json TEXT NOT NULL

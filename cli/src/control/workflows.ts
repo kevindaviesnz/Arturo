@@ -1,6 +1,12 @@
 import type {
   WorkflowPlan,
 } from "../agents/workflowPlan";
+import {
+  clearPersistedWorkflows,
+  loadSavedWorkflow,
+  loadSavedWorkflows,
+  savePersistedWorkflow,
+} from "../storage/workflowRepository";
 
 export type WorkflowMode =
   | "worker"
@@ -32,11 +38,6 @@ export type Workflow =
   | CapabilityWorkflow
   | PlannedWorkflow;
 
-const workflows: Record<
-  string,
-  Workflow
-> = {};
-
 /**
  * Creates or replaces a worker-based workflow definition.
  *
@@ -45,19 +46,19 @@ const workflows: Record<
  * @returns void
  *
  * SIDE EFFECT:
- * - Mutates the in-memory workflow registry.
+ * - Persists the workflow definition to SQLite.
  */
 export function createWorkflow(
   name: string,
   steps: readonly string[]
 ): void {
-  workflows[name] = {
+  savePersistedWorkflow({
     name,
     steps: [
       ...steps,
     ],
     mode: "worker",
-  };
+  });
 }
 
 /**
@@ -68,19 +69,19 @@ export function createWorkflow(
  * @returns void
  *
  * SIDE EFFECT:
- * - Mutates the in-memory workflow registry.
+ * - Persists the workflow definition to SQLite.
  */
 export function createCapabilityWorkflow(
   name: string,
   capabilities: readonly string[]
 ): void {
-  workflows[name] = {
+  savePersistedWorkflow({
     name,
     steps: [
       ...capabilities,
     ],
     mode: "capability",
-  };
+  });
 }
 
 /**
@@ -91,13 +92,13 @@ export function createCapabilityWorkflow(
  * @returns void
  *
  * SIDE EFFECT:
- * - Mutates the in-memory workflow registry.
+ * - Persists the workflow definition to SQLite.
  */
 export function createPlannedWorkflow(
   name: string,
   plan: WorkflowPlan
 ): void {
-  workflows[name] = {
+  savePersistedWorkflow({
     name,
     mode: "planned",
     objective: plan.objective,
@@ -105,7 +106,7 @@ export function createPlannedWorkflow(
     steps: [
       ...plan.steps,
     ],
-  };
+  });
 }
 
 /**
@@ -115,12 +116,12 @@ export function createPlannedWorkflow(
  * @returns Workflow definition or undefined.
  *
  * SIDE EFFECT:
- * - Reads from the in-memory workflow registry.
+ * - Reads from SQLite.
  */
 export function getWorkflow(
   name: string
 ): Workflow | undefined {
-  return workflows[name];
+  return loadSavedWorkflow(name);
 }
 
 /**
@@ -129,13 +130,11 @@ export function getWorkflow(
  * @returns Array of workflow definitions.
  *
  * SIDE EFFECT:
- * - Reads from the in-memory workflow registry.
+ * - Reads from SQLite.
  */
 export function listWorkflows():
   Workflow[] {
-  return Object.values(
-    workflows
-  );
+  return loadSavedWorkflows();
 }
 
 /**
@@ -144,13 +143,9 @@ export function listWorkflows():
  * @returns void
  *
  * SIDE EFFECT:
- * - Mutates the in-memory workflow registry.
+ * - Clears persisted workflow definitions from SQLite.
  */
 export function clearWorkflows():
   void {
-  for (const key of Object.keys(
-    workflows
-  )) {
-    delete workflows[key];
-  }
+  clearPersistedWorkflows();
 }

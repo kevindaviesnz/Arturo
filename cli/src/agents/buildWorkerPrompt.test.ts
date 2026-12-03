@@ -278,5 +278,17 @@ describe("data provenance boundary", () => {
 
     expect(prompt).toContain("You have no access to the Enterprise's records");
   });
+
+  it("does not double-wrap a rendered Workflow Step Execution prompt", async () => {
+    const { buildWorkflowStepPrompt } = await import("./buildWorkflowStepPrompt");
+    const stepPrompt = buildWorkflowStepPrompt(
+      "Assigned Worker: Dialogue Polisher\nRewrite the dialogue.",
+      "Once upon a time, Kiki the kea met Tane the tuatara."
+    );
+    const combined = buildWorkerPrompt(worker, stepPrompt);
+    expect(combined.match(/# ROLE/g)).toHaveLength(1);
+    expect(combined.match(/# VALIDATION/g)).toHaveLength(1);
+    expect(combined).toContain("Kiki the kea met Tane the tuatara");
+  });
 });
 

@@ -178,7 +178,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   file("kernel-snapshot", "the kernel snapshot", [], () => deleteFileIfPresent(getKernelSnapshotFile())),
   // Only in this process.
   memory("kernel-events", "process events", clearEvents),
-  memory("workflows", "workflows and runs", () => { clearWorkflows(); clearRuns(); clearWorkflowRuns(); }),
+  db("workflows", "workflows and runs", ["saved_workflows"], ["workflowRepository"], () => { clearWorkflows(); clearRuns(); clearWorkflowRuns(); }),
   { ...memory("policy-audit", "the Governance decision log", clearPolicyAuditLog), repositories: ["policyAuditLogRepository"] },
   memory("sign-off-sessions", "open phone sign-off pages", clearSignOffSessions),
   memory("usage", "model and web search usage counters", () => { endWorkerChat(); resetModelRoutingUsage(); resetWebSearchSessionUsage(); }),

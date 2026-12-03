@@ -21,6 +21,7 @@ import { captureUiCommandOutput } from "./uiConsoleCapture";
 import { handleTaskCreateCommand } from "../repl/taskRoutingCommands";
 import { parseUiInput, type ParsedUiInput, type WorkStreamEntry } from "./uiState";
 import { createUnhandledInputEntry } from "./uiUnhandledInput";
+import { routePlainEnglishRequest } from "./uiPlainRequestRouting";
 import { handleUiWorkerChatContinuation } from "./uiWorkerChatEntries";
 import { handleUiAdviseContinuation } from "./uiAdviseEntries";
 
@@ -39,6 +40,7 @@ export type UiLineRoute =
   | "advise-continuation"
   | "worker-chat"
   | "command"
+  | "plain-request"
   | "unhandled";
 
 export type UiLineRouteResult = {
@@ -298,6 +300,12 @@ export async function routeUiLine(
   }
   if (chatContinuation) {
     return { entries: [chatContinuation], route: "worker-chat" };
+  }
+  if (parsed.kind === "ask") {
+    const routed = await routePlainEnglishRequest(parsed.request);
+    if (routed) {
+      return { entries: routed, route: "plain-request" };
+    }
   }
   return {
     entries: [
