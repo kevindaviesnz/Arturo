@@ -5,6 +5,14 @@ import { addClient, CLIENT_ADD_USAGE, describeClients, flagValue, resolveEnterpr
 import { startSetupFlow, replyToSetup, isSetupFlowActive, clearSetupFlow, runSetupScript, setupFlowHasSavedEnterprise, commandContinuesSetup } from "../setup/setupFlow";
 import { startTaskWorkType, replyToTaskWorkType, isTaskWorkTypeActive, clearTaskWorkType } from "./uiTaskWorkType";
 import { startLaterStaffMenu, replyToLaterStaff, isLaterStaffActive, clearLaterStaff } from "./uiStaffLater";
+import {
+  enforceTerminalSessionAccess,
+  filterHumanTasksForActiveSession,
+  handleInviteCommand,
+  handleSignInCommand,
+  handleSignOutCommand,
+  handleWhoAmICommand,
+} from "./uiUserSession";
 import { runWorkCommand } from "../work/workCommands";
 import { isWorkNoAiOff, runWorkNoAiOff } from "../work/workNoAiOffCommand";
 import { refuseTypedWorkSettingCommand, resolveEnterpriseIdForTypedWorkCheck } from "../work/workLocks";
@@ -6153,7 +6161,7 @@ export function startHumanTaskAction(
     ];
   }
 
-  const eligible = listHumanTasks().filter((task) =>
+  const eligible = filterHumanTasksForActiveSession(listHumanTasks()).filter((task) =>
     action === "revise"
       ? task.status !== "completed"
       : task.status === "open" || task.status === "needs_revision"
@@ -9521,10 +9529,32 @@ export function handleUiFunctionLifecycleCommand(
  */
 export async function handleUiCommand(
   command: string,
-  args: readonly string[]
+  rawArgs: readonly string[]
 ): Promise<readonly WorkStreamEntry[]> {
-  if (!commandContinuesSetup(command, args) && isSetupFlowActive()) {
+  if (!commandContinuesSetup(command, rawArgs) && isSetupFlowActive()) {
     clearSetupFlow();
+  }
+
+  const access = enforceTerminalSessionAccess(command, rawArgs);
+  if (!access.allowed) {
+    return access.entries;
+  }
+  const args = access.args;
+
+  if (command === "/invite") {
+    return handleInviteCommand(args);
+  }
+
+  if (command === "/sign-in") {
+    return handleSignInCommand(args);
+  }
+
+  if (command === "/sign-out") {
+    return handleSignOutCommand();
+  }
+
+  if (command === "/whoami") {
+    return handleWhoAmICommand();
   }
 
   if (command === "/chat") {
@@ -9783,7 +9813,12 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startCreateHumanTaskMenu();
     }
-    return [captureUiCommandOutput("Human task created", () => handleCreateTaskCommand(args))];
+    const captured = captureUiCommandOutput("Human task created", () => handleCreateTaskCommand(args));
+    return [
+      /human task created:/i.test(captured.body)
+        ? captured
+        : { ...captured, label: "Human task not created" },
+    ];
   }
 
   if (command === "/artefact") {

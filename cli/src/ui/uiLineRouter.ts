@@ -22,6 +22,12 @@ import { handleTaskCreateCommand } from "../repl/taskRoutingCommands";
 import { parseUiInput, type ParsedUiInput, type WorkStreamEntry } from "./uiState";
 import { createUnhandledInputEntry } from "./uiUnhandledInput";
 import { routePlainEnglishRequest } from "./uiPlainRequestRouting";
+import {
+  answerUserSignIn,
+  clearUserSignInPrompt,
+  isLimitedWorkerSession,
+  isUserSignInOpen,
+} from "./uiUserSession";
 import { handleUiWorkerChatContinuation } from "./uiWorkerChatEntries";
 import { handleUiAdviseContinuation } from "./uiAdviseEntries";
 
@@ -99,6 +105,7 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
   clearStaffReview();
   clearNextReview();
   clearPendingModelState();
+  clearUserSignInPrompt();
   // A pending /reset is single-use too: once the person has moved on, a later
   // "yes" must never be read as the go-ahead to wipe (reset brief final, story 1).
   clearPendingResetConfirmation();
@@ -118,6 +125,7 @@ const SLASH_PREFIXED_REPLY =
 /** Whether some flow is waiting on the operator's next plain reply. */
 export function isGuidedFlowOpen(): boolean {
   return (
+    isUserSignInOpen() ||
     isAddHumanWorkerFlowActive() ||
     isCommandMenuActive() ||
     isModelMenuActive() ||
@@ -196,9 +204,13 @@ function readSubmittedLine(
 export async function routeUiLine(
   submitted: string
 ): Promise<UiLineRouteResult> {
-  // A password asked for by the owner sign-in is always the answer, even if
-  // it starts with "/": it is never run as a command or shown back.
+  // A password asked for by the owner sign-in or /sign-in is always the answer,
+  // even if it starts with "/": it is never run as a command or shown back.
   if (isOwnerSignInSecret()) {
+    if (isUserSignInOpen()) {
+      const answeredUser = answerUserSignIn(submitted);
+      if (answeredUser) return { entries: answeredUser, route: "confirmation" };
+    }
     if (isSetupOwnerPasswordSecret()) {
       return { entries: await replyToSetup(submitted), route: "guided-flow" };
     }
@@ -212,7 +224,9 @@ export async function routeUiLine(
   }
   const parsed = readSubmittedLine(submitted);
 
-  const guidedFlow = parsed.kind === "ask" && isAddHumanWorkerFlowActive()
+  const guidedFlow = parsed.kind === "ask" && isUserSignInOpen()
+    ? answerUserSignIn(parsed.request)
+    : parsed.kind === "ask" && isAddHumanWorkerFlowActive()
     ? handleAddHumanWorkerReply(parsed.request)
     : parsed.kind === "ask" && isCommandMenuActive()
       ? await handleCommandMenuReply(parsed.request)
@@ -302,9 +316,11 @@ export async function routeUiLine(
     return { entries: [chatContinuation], route: "worker-chat" };
   }
   if (parsed.kind === "ask") {
-    const routed = await routePlainEnglishRequest(parsed.request);
-    if (routed) {
-      return { entries: routed, route: "plain-request" };
+    if (!isLimitedWorkerSession()) {
+      const routed = await routePlainEnglishRequest(parsed.request);
+      if (routed) {
+        return { entries: routed, route: "plain-request" };
+      }
     }
   }
   return {

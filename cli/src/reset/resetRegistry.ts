@@ -48,6 +48,7 @@ import { clearOffTerminalPath } from "../offterminal/offTerminalPathState";
 import { clearPasskeys } from "../offterminal/passkeys";
 import { clearRealPersonTest } from "../offterminal/realPersonTest";
 import { clearSignOffSessions } from "../offterminal/signOffPages";
+import { clearTerminalUserSession } from "../ui/uiUserSession";
 import { clearVerifiedEmails } from "../offterminal/verifiedEmail";
 import { clearApprovalChains } from "../runtime/approvalChainStore";
 import { clearHandOffs } from "../runtime/handOff";
@@ -180,7 +181,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   memory("kernel-events", "process events", clearEvents),
   db("workflows", "workflows and runs", ["saved_workflows"], ["workflowRepository"], () => { clearWorkflows(); clearRuns(); clearWorkflowRuns(); }),
   { ...memory("policy-audit", "the Governance decision log", clearPolicyAuditLog), repositories: ["policyAuditLogRepository"] },
-  memory("sign-off-sessions", "open phone sign-off pages", clearSignOffSessions),
+  memory("sign-off-sessions", "open phone sign-off pages", () => { clearSignOffSessions(); clearTerminalUserSession(); }),
   memory("usage", "model and web search usage counters", () => { endWorkerChat(); resetModelRoutingUsage(); resetWebSearchSessionUsage(); }),
   {
     id: "api-secrets",

@@ -6,13 +6,14 @@
  * PURE: No side effects.
  */
 
-export type OwnerPromptKind = "password" | "recovery-code" | "owner-name";
+export type OwnerPromptKind = "password" | "recovery-code" | "invite-code" | "owner-name";
 
 export type PromptContext = {
   readonly ownerPromptKind?: OwnerPromptKind;
   readonly setupActive?: boolean;
   readonly guidedFlowOpen?: boolean;
   readonly activeChatWorker?: string;
+  readonly signedInUser?: string;
 };
 
 /**
@@ -26,11 +27,13 @@ export type PromptContext = {
  */
 export function resolvePromptBadge(context: PromptContext): string | undefined {
   if (context.ownerPromptKind === "recovery-code") return "recovery code (hidden)";
+  if (context.ownerPromptKind === "invite-code") return "invite code (hidden)";
   if (context.ownerPromptKind === "password") return "password (hidden)";
   if (context.ownerPromptKind === "owner-name") return "sign-in";
   if (context.setupActive) return "setup";
   if (context.activeChatWorker?.trim()) return `chat:${context.activeChatWorker.trim()}`;
   if (context.guidedFlowOpen) return "guided";
+  if (context.signedInUser?.trim()) return context.signedInUser.trim();
   return undefined;
 }
 

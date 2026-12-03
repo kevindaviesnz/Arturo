@@ -433,8 +433,50 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
       "Forgotten: there is no reset. Neither Arturo nor the identity tool resets the owner's password (THREAT_MODEL item 4).",
     ],
     verification: ["Run /reset or /sign-off-rule allow-ai: the owner sign-in now accepts the name and password."],
-    failures: ["A password under 10 characters is refused.", "Two passwords that don't match change nothing.", "A wrong current password counts toward the wrong-guess limit."],
+    failures: ["A password under 8 characters is refused.", "Two passwords that don't match change nothing.", "A wrong current password counts toward the wrong-guess limit."],
     boundaries: ["Anyone at this computer can read the signing key (THREAT_MODEL.md item 1), so this is a check against mistakes and casual use, not against the computer's own administrator.", "A forgotten owner password is /owner-change recover, with the recovery code issued when the owner was set up.", "With sign-in off, only the owner on record (if setup recorded one) can be named owner. After that, only /owner-change changes the owner."],
+  },
+  "/invite": {
+    whenToUse: ["When the business owner wants to give a registered Human Worker their own password and role-scoped login.", "To replace an expired or unused invite code for a worker."],
+    workflow: [
+      "Add the person first with /staff (option 2: Add a person).",
+      "Run /invite \"<person>\" as the owner (Arturo asks for owner sign-in if you are not already signed in as the owner).",
+      "Arturo generates a single-use invite code, records the issuance in the authority log, and prints instructions for the worker to run /sign-in --code.",
+    ],
+    verification: ["Hand the code to the worker and have them run /sign-in --code, then /whoami."],
+    failures: ["Refused if the person is not registered as a Human Worker at the business.", "Refused if the caller is not the business owner.", "An owner who already has a password cannot be issued an invite code; use /owner-change recover instead."],
+    boundaries: ["Invite codes are single-use and expire automatically.", "Issuing an invite grants login access only; it does not grant owner authority, sign-off rights, or go-ahead rights."],
+  },
+  "/sign-in": {
+    whenToUse: ["When a Human Worker or owner wants to start an authenticated terminal session.", "With --code when a newly invited Human Worker is setting their password for the first time."],
+    workflow: [
+      "Run /sign-in (or /sign-in \"<your name>\") and enter your password (hidden from echo and history).",
+      "Or run /sign-in --code, enter your one-time invite code (hidden), and enter a new password of at least 8 characters twice.",
+      "Arturo verifies the credentials, activates a session, shows your name in the terminal prompt badge, and prints the commands available to your role.",
+    ],
+    verification: ["Run /whoami to confirm your signed-in identity, role, and assigned Human Tasks."],
+    failures: ["Requires an interactive terminal because passwords and invite codes are hidden.", "Repeated wrong passwords trigger a 15-minute lockout.", "Expired or already-used invite codes are refused."],
+    boundaries: ["Non-owner workers are restricted at the terminal to their own assigned Human Tasks, artefact attachments, and any sign-off/go-ahead rights explicitly granted by the owner.", "In a local single-machine CLI, this enforces application-level role boundaries rather than OS-level filesystem isolation."],
+  },
+  "/sign-out": {
+    whenToUse: ["When finishing work at a shared terminal or switching from a worker session back to another person."],
+    workflow: [
+      "Revokes the active session token in the identity store.",
+      "Clears the signed-in user badge from the prompt.",
+    ],
+    verification: ["Run /whoami and confirm no user session is active."],
+    failures: ["If nobody is signed in, Arturo reports that cleanly without changing anything."],
+    boundaries: ["Signing out does not delete any Human Tasks, artefacts, approvals, or audit history."],
+  },
+  "/whoami": {
+    whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],
+    workflow: [
+      "Verifies the active terminal session token live against the identity store.",
+      "Prints the signed-in person's name, business, role, sign-off/go-ahead rights, and assigned open Human Task count.",
+    ],
+    verification: ["Confirm the reported user matches the prompt badge."],
+    failures: ["If a session has expired or been revoked, Arturo drops it and reports no active session."],
+    boundaries: ["Read-only inspection; changes no state and makes no model calls."],
   },
   "/owner-change": {
     whenToUse: ["To hand the business to a new owner.", "To recover a forgotten owner password with the recovery code issued at setup.", "To rotate that code, or to set or change the owner's email on record."],

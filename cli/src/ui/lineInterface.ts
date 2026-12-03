@@ -15,6 +15,7 @@ import { listEnterprises } from "../enterprise/enterpriseStore";
 import { SUPPLIED_ARTEFACTS_END } from "../artefacts/artefactStore";
 import { describeActivity, startActivityIndicator } from "./uiActivityIndicator";
 import { activeOwnerPromptKind, isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { getActiveTerminalUserName } from "./uiUserSession";
 import { UI_PRIMARY_COMMANDS } from "./uiCommandHelp";
 import { createSlashCommandCompleter, resolvePromptBadge } from "./uiPromptState";
 import { isSetupFlowActive } from "../setup/setupFlow";
@@ -867,6 +868,7 @@ export function startLineInterface(
       setupActive: isSetupFlowActive(),
       guidedFlowOpen: isGuidedFlowOpen(),
       activeChatWorker: getActiveWorkerChat(),
+      signedInUser: getActiveTerminalUserName(),
     });
     const badgePart = badge ? ` ${promptColour(`[${badge}]`, ansi.muted)}` : "";
     rl.setPrompt(
