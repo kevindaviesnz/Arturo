@@ -82,4 +82,17 @@ describe("Start a task: work type then go-ahead", () => {
     expect(flat(menu)).toContain('Locked because it mentions "will"');
     expect(listJobs()).toHaveLength(0);
   });
+
+  it("creates an unlocked non-law-practice task with --type (no synthetic workId) so --pass-on-to can fire", async () => {
+    await handleUiCommand("/task", []);
+    await handleCommandMenuReply("1");
+    await handleCommandMenuReply("Write a short story about a curious kiwi.");
+    await handleCommandMenuReply("1"); // no extra evidence
+    await handleCommandMenuReply("1"); // General work (unlocked, non-law-practice)
+    await handleCommandMenuReply("1"); // confirm go-ahead
+
+    expect(listJobs()).toHaveLength(1);
+    expect(listJobs()[0]!.workId).toBeUndefined();
+    expect(listJobs()[0]!.workType).toBe("general");
+  });
 });

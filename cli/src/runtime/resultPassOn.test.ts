@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { clearBusinessFunctionDefinitions, listBusinessFunctionDefinitions } from "../business/businessFunctionDefinitionStore";
+import { clearFunctionMarks, setFunctionMark } from "../business/functionMark";
 import { clearBusinessFunctions } from "../business/businessFunctionRuntimeStore";
 import { createEnterpriseFunction } from "../business/businessFunctionCreation";
 import { clearFunctionOrigins } from "../business/functionOrigin";
@@ -18,7 +22,10 @@ import { handleUiFunctionUpdateSubcommand } from "../ui/uiCommandHandlers";
 import { clearHandOffs } from "./handOff";
 import { clearJobs, getJob, listJobs, replaceJob } from "./jobQueue";
 import { clearPassOns, describePassOn, getPassOnChoice, getPassOnRule, passOnChecking, passOnOf, readPassOnView, setPassOn } from "./passOnRules";
-import { WEB_STEP_STOPS, checkInstruction, deliverPassOn, otherClientsNamed, stopRoute } from "./resultPassOn";
+import { WEB_STEP_STOPS, checkInstruction, deliverPassOn, gateCheckInstruction, otherClientsNamed, parsePassOnVerdict, recordPassOnGateVerdict, stopRoute } from "./resultPassOn";
+import { exportCompletedTaskOutput } from "./taskOutputExport";
+import { formatCurrentJobSection } from "../ui/uiJobDetailEntries";
+import { clearPracticeSettings, saveSignedPracticeSetting } from "../work/practiceSetting";
 import { clearResultSignOffs, readResultSignOffStanding } from "./resultSignOff";
 import { loadPassOnRule, savePassOnRule } from "../storage/passOnRepository";
 import { loadResultSignOff, saveResultSignOff } from "../storage/resultSignOffRepository";
@@ -347,6 +354,96 @@ describe("passing a result on to be checked before a person signs it off", () =>
       expect(readPassOnView(fn("Drafting"))).toEqual({ mode: "me", unverified: true });
       expect(deliverPassOn(finish(ask("Draft an NDA.")))).toBeUndefined();
       expect(listJobs()).toHaveLength(1);
+    });
+  });
+
+  describe("low-risk AI pass/reject gate (--gate)", () => {
+    afterEach(() => {
+      clearFunctionMarks();
+      clearPracticeSettings();
+    });
+
+    it("refuses --gate on a law practice or on locked/people-only Functions", () => {
+      saveSignedPracticeSetting({ enterpriseId, lawPractice: true, customMatterTypes: [], version: 1, changedBy: "Amy Wise", at: 1 });
+      expect(
+        setPassOn({ enterpriseId, functionId: fn("Drafting"), mode: "send", to: "Contract review", gate: true, as: "Amy Wise" })
+      ).toEqual({
+        refused: expect.stringContaining("not available on a law practice"),
+      });
+
+      saveSignedPracticeSetting({ enterpriseId, lawPractice: false, customMatterTypes: [], version: 2, changedBy: "Amy Wise", at: 2 });
+      setFunctionMark({ functionId: fn("Drafting"), mark: "locked", actor: undefined, as: "Amy Wise" });
+      expect(
+        setPassOn({ enterpriseId, functionId: fn("Drafting"), mode: "send", to: "Contract review", gate: true, as: "Amy Wise" })
+      ).toEqual({
+        refused: expect.stringContaining("locked or people-only"),
+      });
+    });
+
+    it("parses PASS/REJECT verdicts fail-closed and gates local output export cleanly", () => {
+      expect(parsePassOnVerdict("Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nVERDICT: PASS\nGentle and age-appropriate.")).toEqual({
+        verdict: "pass",
+        reason: "Gentle and age-appropriate.",
+      });
+      expect(parsePassOnVerdict("VERDICT: REJECT\nContains coarse language on line 4.")).toEqual({
+        verdict: "reject",
+        reason: "Contains coarse language on line 4.",
+      });
+      expect(parsePassOnVerdict("Looks pretty good overall.")).toEqual({
+        verdict: "reject",
+        reason: "Reviewer did not return a clear VERDICT: PASS or VERDICT: REJECT.",
+      });
+
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-gate-export-"));
+      try {
+        const env = { ARTURO_OUTPUT_DIRECTORY: tmpDir };
+        const set = handleUiFunctionUpdateSubcommand([
+          "Drafting",
+          "--pass-on-to",
+          "Contract review",
+          "--gate",
+          "--as",
+          "Amy Wise",
+          "--enterprise",
+          "Harbour Legal",
+        ]);
+        expect(set[0].body).toContain("AI gate");
+        expect(getPassOnRule(fn("Drafting"))?.gate).toBe(true);
+
+        // Story 1: REJECTED — never exported, never sent back, shown on /task inspect.
+        const rejectedDraft = finish(ask("Write a story with coarse language."));
+        const rejectCheckId = (deliverPassOn(rejectedDraft) as { sent: string }).sent;
+        expect(getJob(rejectCheckId)?.task).toBe(gateCheckInstruction(rejectedDraft.id));
+        expect(exportCompletedTaskOutput(rejectedDraft, env)).toEqual({ exported: false, reason: "awaiting-gate" });
+
+        const rejectCheck = finish(rejectCheckId, "VERDICT: REJECT\nCoarse language in paragraph 2.");
+        expect(exportCompletedTaskOutput(rejectCheck, env)).toEqual({ exported: false, reason: "gate-check" });
+        const rejectVerdict = recordPassOnGateVerdict(rejectCheck);
+        expect(rejectVerdict).toMatchObject({ sourceTaskId: rejectedDraft.id, verdict: "reject", reason: "Coarse language in paragraph 2." });
+        expect(exportCompletedTaskOutput(rejectedDraft, env)).toEqual({ exported: false, reason: "gate-rejected" });
+        expect(formatCurrentJobSection(rejectedDraft, listJobs())).toContain("AI review: REJECTED");
+        expect(formatCurrentJobSection(rejectCheck, listJobs())).toContain("Review verdict: REJECT");
+        expect(formatCurrentJobSection(rejectCheck, listJobs())).not.toContain(`/task signoff ${rejectCheck.id}`);
+
+        // Story 2: PASSED — exported with AI-review provenance note.
+        const passingDraft = finish(ask("Write a gentle kiwi story."));
+        const passCheckId = (deliverPassOn(passingDraft) as { sent: string }).sent;
+        const passCheck = finish(passCheckId, "VERDICT: PASS\nAge-appropriate and clear.");
+        const passVerdict = recordPassOnGateVerdict(passCheck);
+        expect(passVerdict).toMatchObject({ sourceTaskId: passingDraft.id, verdict: "pass" });
+        const exported = exportCompletedTaskOutput(passingDraft, env, {
+          aiReviewNote: `Passed by ${passVerdict!.checkerWorker} (${passCheck.id}) — unverified AI check, not human sign-off`,
+        });
+        expect(exported.exported).toBe(true);
+        if (exported.exported) {
+          const text = fs.readFileSync(exported.filePath, "utf8");
+          expect(text).toContain("Passed by");
+          expect(text).toContain("not human sign-off");
+        }
+        expect(formatCurrentJobSection(passingDraft, listJobs())).toContain("AI review: PASSED");
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
     });
   });
 

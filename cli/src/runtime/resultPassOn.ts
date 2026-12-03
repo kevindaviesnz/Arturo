@@ -36,6 +36,7 @@ import { getPassOnChoice, getPassOnRule, mayChangeWhereResultsGo, passOnChecking
 import { standingRefusal } from "./standingPermission";
 import { hashResult } from "./resultSignOff";
 import { appendRuntimeEventToStore } from "./runtimeEventStore";
+import { withoutEvidenceBanner } from "./taskExecutor";
 
 /** What the checking AI worker is told, whatever the result says. */
 export function checkInstruction(who: string, sourceTaskId: string): string {
@@ -48,8 +49,58 @@ export function checkInstruction(who: string, sourceTaskId: string): string {
   ].join(" ");
 }
 
+/** What the checking AI worker is told when acting as a low-risk PASS/REJECT gate. PURE. */
+export function gateCheckInstruction(sourceTaskId: string): string {
+  return [
+    `Review the result of ${sourceTaskId} against your role and refinement instructions.`,
+    "Do not rewrite the result.",
+    "Start your response on the very first line with exactly one of: VERDICT: PASS or VERDICT: REJECT",
+    "On the next line, give a brief reason citing any specific line or issue.",
+  ].join(" ");
+}
+
+/**
+ * Parses a low-risk AI gate reviewer's response into PASS or REJECT.
+ * Fail-closed: any missing or ambiguous verdict counts as REJECT so an
+ * unparsed response is never silently treated as passing. PURE.
+ */
+export function parsePassOnVerdict(
+  output: string | undefined
+): { readonly verdict: "pass" | "reject"; readonly reason: string } {
+  const clean = (withoutEvidenceBanner(output) ?? output ?? "").trim();
+  const lines = clean
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (!lines.length) {
+    return { verdict: "reject", reason: "Reviewer returned no verdict." };
+  }
+  const firstRaw = lines[0]!;
+  const first = firstRaw.replace(/^[#>*`\-\s]+/, "").replace(/[*`]+$/g, "").trim();
+  const extractReason = (matchLength: number): string => {
+    const restOfFirst = first.slice(matchLength).replace(/^[\s:—–-]+/, "").trim();
+    const raw = restOfFirst || lines.slice(1).join(" ").trim();
+    return raw.replace(/\s+/g, " ").slice(0, 240);
+  };
+
+  const passMatch = first.match(/^(?:verdict\s*:\s*)?pass(?:ed)?\b/i);
+  if (passMatch) {
+    return { verdict: "pass", reason: extractReason(passMatch[0].length) || "Passed review." };
+  }
+  const rejectMatch = first.match(/^(?:verdict\s*:\s*)?(?:reject(?:ed)?|decline(?:d)?|fail(?:ed)?)\b/i);
+  if (rejectMatch) {
+    return { verdict: "reject", reason: extractReason(rejectMatch[0].length) || "Rejected by reviewer." };
+  }
+  return {
+    verdict: "reject",
+    reason: "Reviewer did not return a clear VERDICT: PASS or VERDICT: REJECT.",
+  };
+}
+
 /** The business function a finished result goes to first, and why, if any. SIDE EFFECT: Reads rules and choices. */
-export function passOnTargetFor(job: Job): { readonly to: string; readonly via: "rule" | "task"; readonly setBy: string } | undefined {
+export function passOnTargetFor(
+  job: Job
+): { readonly to: string; readonly via: "rule" | "task"; readonly setBy: string; readonly gate?: boolean } | undefined {
   if (job.status !== "completed" || !job.businessFunctionId) return undefined;
   // Work on a named piece of work comes straight back: passing on is off for drafts.
   if (job.workId) return undefined;
@@ -62,7 +113,9 @@ export function passOnTargetFor(job: Job): { readonly to: string; readonly via: 
   const choice = getPassOnChoice(job.id);
   if (choice?.choice === "off") return undefined;
   if (choice) return { to: choice.choice, via: "task", setBy: choice.by ?? job.requestedBy ?? "" };
-  if (rule?.mode === "send" && rule.toFunctionId) return { to: rule.toFunctionId, via: "rule", setBy: rule.setBy };
+  if (rule?.mode === "send" && rule.toFunctionId) {
+    return { to: rule.toFunctionId, via: "rule", setBy: rule.setBy, ...(rule.gate ? { gate: true } : {}) };
+  }
   return undefined;
 }
 
@@ -91,7 +144,14 @@ export function deliverPassOn(job: Job, now = Date.now()): RouteOutcome {
   if (!target) return undefined;
   const enterpriseId = job.enterpriseId ?? getBusinessFunctionDefinition(job.businessFunctionId!)?.enterpriseId;
   if (!enterpriseId) return undefined;
-  const base: PassOnDelivery = { sourceTaskId: job.id, toFunctionId: target.to, via: target.via, setBy: target.setBy, at: now };
+  const base: PassOnDelivery = {
+    sourceTaskId: job.id,
+    toFunctionId: target.to,
+    via: target.via,
+    setBy: target.setBy,
+    at: now,
+    ...(target.gate ? { gate: true } : {}),
+  };
   if (!claimPassOnDelivery(base)) return undefined;
   const to = getBusinessFunctionDefinition(target.to);
 
@@ -127,9 +187,12 @@ export function deliverPassOn(job: Job, now = Date.now()): RouteOutcome {
   const refusal = refusePassOnTarget({ enterpriseId, fromFunctionId: job.businessFunctionId!, toFunctionId: target.to });
   if (refusal) return stop(refusal);
 
+  const instruction = target.gate
+    ? gateCheckInstruction(job.id)
+    : checkInstruction(job.requestedBy ?? "the person who signs it off", job.id);
   const outcome = createTask(
     [
-      checkInstruction(job.requestedBy ?? "the person who signs it off", job.id),
+      instruction,
       "--function", target.to,
       "--enterprise", enterpriseId,
       ...carriedTaskArgs(job),
@@ -384,4 +447,63 @@ export function recordCheckSeenAtSignOff(job: Job, by: string, now = Date.now())
       ...(check?.status === "completed" && check.output ? { checkSha256: crypto.createHash("sha256").update(check.output).digest("hex") } : {}),
     },
   });
+}
+
+export type PassOnGateVerdictOutcome = {
+  readonly sourceTaskId: string;
+  readonly checkTaskId: string;
+  readonly verdict: "pass" | "reject";
+  readonly reason: string;
+  readonly checkerWorker: string;
+};
+
+/**
+ * Records an AI reviewer's PASS/REJECT verdict when a gated pass-on check
+ * completes. Idempotent: once recorded for a delivery, repeated calls return
+ * undefined so nothing is logged or exported twice.
+ *
+ * SIDE EFFECT: Updates one pass-on delivery and appends a runtime event.
+ */
+export function recordPassOnGateVerdict(
+  checkJob: Job,
+  now = Date.now()
+): PassOnGateVerdictOutcome | undefined {
+  if (checkJob.status !== "completed") return undefined;
+  const delivery = passOnChecking(checkJob.id);
+  if (!delivery || !delivery.gate || delivery.verdict) return undefined;
+
+  const parsed = parsePassOnVerdict(checkJob.rawOutput ?? checkJob.output);
+  const checkerWorker = checkJob.worker ?? checkJob.selectedWorker ?? "AI reviewer";
+  updatePassOnDelivery({
+    ...delivery,
+    verdict: parsed.verdict,
+    verdictReason: parsed.reason,
+    verdictAt: now,
+  });
+
+  appendRuntimeEventToStore({
+    id: crypto.randomUUID(),
+    type: parsed.verdict === "pass" ? "runtime.pass_on.passed" : "runtime.pass_on.rejected",
+    level: parsed.verdict === "pass" ? "info" : "warn",
+    message:
+      parsed.verdict === "pass"
+        ? `${checkerWorker} (${checkJob.id}) passed Task ${delivery.sourceTaskId}: ${parsed.reason} (AI check — not human sign-off.)`
+        : `${checkerWorker} (${checkJob.id}) rejected Task ${delivery.sourceTaskId}: ${parsed.reason} Not exported and not sent back.`,
+    timestamp: now,
+    payload: {
+      sourceTaskId: delivery.sourceTaskId,
+      checkTaskId: checkJob.id,
+      verdict: parsed.verdict,
+      reason: parsed.reason,
+      checkerWorker,
+    },
+  });
+
+  return {
+    sourceTaskId: delivery.sourceTaskId,
+    checkTaskId: checkJob.id,
+    verdict: parsed.verdict,
+    reason: parsed.reason,
+    checkerWorker,
+  };
 }

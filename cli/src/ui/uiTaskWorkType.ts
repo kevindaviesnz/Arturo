@@ -186,8 +186,33 @@ function askGoAhead(state: Pending & { person: string; typeId: string }): readon
 }
 
 function createFromPick(state: Pending & { person: string; typeId: string }): readonly WorkStreamEntry[] {
-  const custom = getPracticeSetting(state.enterpriseId).customMatterTypes;
+  const practice = getPracticeSetting(state.enterpriseId);
+  const custom = practice.customMatterTypes;
   const locked = isPickedTypeLocked(state.typeId, custom, state.request);
+  const needsNamedWork =
+    locked ||
+    practice.lawPractice ||
+    practice.typedWorkRequired ||
+    state.typeId === SOMETHING_ELSE_TYPE;
+
+  if (!needsNamedWork) {
+    pending = undefined;
+    if (state.functionId) rememberWorkTypePick(state.functionId, state.person, state.typeId);
+    return [
+      captureUiCommandOutput("Task created", () =>
+        handleTaskCreateCommand([
+          state.request,
+          ...(state.functionName ? ["--function", state.functionName] : []),
+          ...state.extraArgs,
+          "--type",
+          state.typeId,
+          "--asked-by",
+          state.person,
+        ])
+      ),
+    ];
+  }
+
   const name = state.request.length > 80 ? `${state.request.slice(0, 77)}...` : state.request;
   const opened = createWork({
     enterpriseId: state.enterpriseId,

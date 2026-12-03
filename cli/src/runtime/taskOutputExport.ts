@@ -21,6 +21,7 @@ import { getEnterprise } from "../enterprise/enterpriseStore";
 import { sanitizedRecordSegment } from "../identity/ownerAuditRecord";
 import { writePrivateFileAtomic } from "../storage/atomicFile";
 import type { Job } from "./jobQueue";
+import { passOnChecking, passOnOf } from "./passOnRules";
 import { readResultSetAsideStanding } from "./resultSetAside";
 
 /** Resolves the root folder where completed Task outputs are saved. PURE apart from env/homedir. */
@@ -55,6 +56,7 @@ export function formatTaskOutputMarkdown(input: {
   readonly businessName: string;
   readonly functionLabel: string;
   readonly completedAt: number;
+  readonly aiReviewNote?: string;
 }): string {
   const title = input.job.task.replace(/\s+/g, " ").trim().slice(0, 120) || input.job.id;
   const worker = input.job.worker ?? input.job.selectedWorker ?? "Unassigned";
@@ -69,6 +71,7 @@ export function formatTaskOutputMarkdown(input: {
     `- **Task ID:** ${input.job.id}`,
     `- **Completed:** ${formatNzTime(input.completedAt)}`,
     "- **Evidence status:** Unverified AI output — review before external use",
+    ...(input.aiReviewNote ? [`- **AI review:** ${input.aiReviewNote}`] : []),
     "",
     "---",
     "",
@@ -90,7 +93,8 @@ export type TaskOutputExportResult =
  */
 export function exportCompletedTaskOutput(
   job: Job,
-  environment: Readonly<Record<string, string | undefined>> = process.env
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  options: { readonly aiReviewNote?: string } = {}
 ): TaskOutputExportResult {
   if (!isTaskOutputExportEnabled(environment)) {
     return { exported: false, reason: "disabled" };
@@ -101,6 +105,19 @@ export function exportCompletedTaskOutput(
   }
   if (readResultSetAsideStanding(job).state === "set_aside") {
     return { exported: false, reason: "set-aside" };
+  }
+  // Gate checks record verdicts in Arturo rather than cluttering the outputs folder.
+  if (passOnChecking(job.id)?.gate) {
+    return { exported: false, reason: "gate-check" };
+  }
+  // A result awaiting or rejected by a low-risk AI gate is never exported; only
+  // results the reviewer passed (or whose pass-on was stopped) are written.
+  const delivery = passOnOf(job.id);
+  if (delivery?.gate && !delivery.stopped && delivery.verdict !== "pass") {
+    return {
+      exported: false,
+      reason: delivery.verdict === "reject" ? "gate-rejected" : "awaiting-gate",
+    };
   }
 
   const rootDir = resolveTaskOutputDirectory(environment);
@@ -126,6 +143,7 @@ export function exportCompletedTaskOutput(
     businessName,
     functionLabel,
     completedAt,
+    aiReviewNote: options.aiReviewNote,
   });
 
   try {

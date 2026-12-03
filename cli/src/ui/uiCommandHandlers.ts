@@ -3432,6 +3432,7 @@ export function handleUiFunctionUpdateSubcommand(
       args,
       "--pass-on-to"
     )?.trim();
+  const passOnGate = args.includes("--gate");
   const passOnSwitch =
     getUiFlagValue(
       args,
@@ -3463,6 +3464,7 @@ export function handleUiFunctionUpdateSubcommand(
     (routeStopFirst !== undefined && (!routeSteps.length || (routeStopFirst !== "on" && routeStopFirst !== "off"))) ||
     (passOnSwitch !== undefined && passOnSwitch !== "off" && passOnSwitch !== "never") ||
     (passOnSwitch !== undefined && Boolean(passOnTo)) ||
+    (passOnGate && !passOnTo) ||
     (needsDocumentSwitch !== undefined && needsDocumentSwitch !== "on" && needsDocumentSwitch !== "off") ||
     (followOn !== undefined && followOn !== "on" && followOn !== "off") ||
     (handOffSwitch !== undefined && handOffSwitch !== "off") ||
@@ -3474,7 +3476,10 @@ export function handleUiFunctionUpdateSubcommand(
         actor: "Arturo",
         label: "Usage",
         body: [
-          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
+          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" [--gate] | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
+          ...(passOnGate && !passOnTo
+            ? ["", "--gate must be used with --pass-on-to \"<business function>\"."]
+            : []),
           ...(passOnSwitch !== undefined && (passOnSwitch !== "off" && passOnSwitch !== "never" || Boolean(passOnTo))
             ? ["", "--pass-on takes off (results come to a person to sign off) or never (and no task can send them on). To send them to another business function first, use --pass-on-to on its own."]
             : []),
@@ -3549,7 +3554,7 @@ export function handleUiFunctionUpdateSubcommand(
   }
   const passOnSetting =
     passOnMode && handOffTarget
-      ? { enterpriseId: handOffTarget.enterpriseId, functionId: handOffTarget.id, mode: passOnMode, ...(passOnTo ? { to: passOnTo } : {}), ...(routeSteps.length ? { steps: routeSteps, pauseFirst: routeStopFirst !== "off" } : {}), as: getUiFlagValue(args, "--as")?.trim() ?? "" }
+      ? { enterpriseId: handOffTarget.enterpriseId, functionId: handOffTarget.id, mode: passOnMode, ...(passOnTo ? { to: passOnTo } : {}), ...(passOnGate ? { gate: true } : {}), ...(routeSteps.length ? { steps: routeSteps, pauseFirst: routeStopFirst !== "off" } : {}), as: getUiFlagValue(args, "--as")?.trim() ?? "" }
       : undefined;
   if (passOnSetting) {
     const checked = checkPassOn(passOnSetting);
@@ -3657,8 +3662,10 @@ function passOnLines(label: string, setting: PassOnSetting | undefined): string[
   const rule = outcome.rule;
   return [
     "",
-    rule.mode === "send"
-      ? `${describePassOn(rule)} Nobody signs a result off before it is checked; the check comes to the person with it, and the check is never signed off on its own. A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
+    rule.mode === "send" && rule.gate
+      ? `${describePassOn(rule)} A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
+      : rule.mode === "send"
+        ? `${describePassOn(rule)} Nobody signs a result off before it is checked; the check comes to the person with it, and the check is never signed off on its own. A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
       : rule.mode === "never"
         ? `${describePassOn(rule)} Set by ${rule.setBy}.`
         : rule.mode === "route"
@@ -10794,7 +10801,12 @@ if (command === "/next") {
 }
 
 if (command === "/staff") {
-  if (args[0] === "later" || args[0] === "menu" || args[0] === "change") {
+  if (
+    args[0] === "later" ||
+    args[0] === "menu" ||
+    args[0] === "change" ||
+    (args.length === 0 && isInteractiveSession() && listEnterprises().length > 0)
+  ) {
     return startLaterStaffMenu({ as: undefined });
   }
   return await handleUiStaffCommand(args);

@@ -10,6 +10,7 @@ import { clearStaffingAssignments } from "../staffing/staffingStore";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { addEnterprisePerson as addPersonFromPage, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
 import { clearLaterStaff, formatSignerPick, isLaterStaffActive, replyToLaterStaff, startLaterStaffMenu } from "./uiStaffLater";
+import { handleUiCommand } from "./uiCommandHandlers";
 
 const flat = (entries: readonly { body?: string }[]) =>
   entries.map((entry) => entry.body ?? "").join("\n").replace(/\s+/g, " ");
@@ -97,5 +98,12 @@ describe("later staff menu", () => {
     expect(body.indexOf("1  Alex Chen")).toBeGreaterThan(-1);
     expect(body).toContain("Priya Nair");
     expect(body).not.toMatch(/Priya Nair.*preselected|preselected.*Priya Nair/);
+  });
+
+  it("opens the staff menu on bare /staff in an interactive session", async () => {
+    const entries = await handleUiCommand("/staff", []);
+    expect(isLaterStaffActive()).toBe(true);
+    expect(flat(entries)).toContain("Add an AI worker");
+    expect(flat(entries)).toContain("Have AI workers suggested");
   });
 });
