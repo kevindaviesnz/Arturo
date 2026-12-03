@@ -154,9 +154,13 @@ describe("multi-user terminal login, invites, and role-scoped worker sessions", 
       expect(denied.entries[0]!.label, `${cmd} should be restricted`).toBe("Access restricted");
     }
 
-    // Plain-English requests do NOT trigger AI routing during a limited worker session.
+    // Plain-English requests do NOT trigger AI routing during a limited worker session,
+    // and the fallback lists only commands the worker is actually allowed to run.
     const plain = await routeUiLine("Write a story about a taniwha");
     expect(plain.route).toBe("unhandled");
+    expect(plain.entries[0]!.body).toContain("/human-tasks");
+    expect(plain.entries[0]!.body).not.toContain("/overview");
+    expect(plain.entries[0]!.body).not.toContain("/tasks");
     expect(listJobs()).toHaveLength(0);
 
     // 5. Sam Editor cannot complete their task pretending to be Kevin, but CAN complete it as themselves (auto-attributed).

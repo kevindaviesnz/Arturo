@@ -25,6 +25,7 @@ import { routePlainEnglishRequest } from "./uiPlainRequestRouting";
 import {
   answerUserSignIn,
   clearUserSignInPrompt,
+  formatLimitedWorkerUnhandledEntry,
   isLimitedWorkerSession,
   isUserSignInOpen,
 } from "./uiUserSession";
@@ -288,7 +289,7 @@ export async function routeUiLine(
     const stopped = abandoned
       ? abandoned.unsaved
         ? `You were ${abandoned.subject}. That is not saved — nothing was created.`
-        : `You were ${abandoned.subject}. What was already saved is still there. Type /setup to continue.`
+        : `You were ${abandoned.subject}. What was already saved is still there. Type ${abandoned.subject.includes("staff") ? "/staff" : "/setup"} to continue.`
       : undefined;
     return {
       entries: stopped
@@ -323,11 +324,13 @@ export async function routeUiLine(
       }
     }
   }
+  const workerFallback = formatLimitedWorkerUnhandledEntry();
   return {
     entries: [
-      createUnhandledInputEntry(
-        parsed.kind === "ask" ? parsed.request : ""
-      ),
+      workerFallback ??
+        createUnhandledInputEntry(
+          parsed.kind === "ask" ? parsed.request : ""
+        ),
     ],
     route: "unhandled",
   };

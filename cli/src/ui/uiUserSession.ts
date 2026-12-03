@@ -376,6 +376,25 @@ export function handleWhoAmICommand(): readonly WorkStreamEntry[] {
   return [entry("Current user", formatWorkerPermissionsSummary(account))];
 }
 
+/**
+ * Tailored fallback for unclaimed plain text while a limited Human Worker is
+ * signed in, listing only commands they are authorised to run instead of
+ * owner/admin commands like /overview or /tasks.
+ */
+export function formatLimitedWorkerUnhandledEntry(): WorkStreamEntry | undefined {
+  if (!isLimitedWorkerSession()) return undefined;
+  const account = getActiveTerminalAccount();
+  if (!account) return undefined;
+  return entry(
+    "Not a command",
+    [
+      "Arturo didn't recognise that. Commands start with a slash (/).",
+      "",
+      formatWorkerPermissionsSummary(account),
+    ].join("\n")
+  );
+}
+
 function formatIssuedInvite(outcome: { readonly code: string; readonly person: string; readonly expiresAt: number }): readonly WorkStreamEntry[] {
   return [
     entry(
