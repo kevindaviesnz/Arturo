@@ -1,4 +1,13 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
+import {
+  describeFunctionOversight,
+  getFunctionOversightRule,
+  parseAuditSamplePercent,
+  parseCircuitBreakerSpec,
+  removeFunctionOversightRule,
+  resetOversightCircuitBreaker,
+  setFunctionOversightRule,
+} from "../runtime/oversightGovernance";
 import { stopRoute } from "../runtime/resultPassOn";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
 import { readResultSetAsideStanding } from "../runtime/resultSetAside";
@@ -3461,6 +3470,15 @@ export function handleUiFunctionUpdateSubcommand(
       args,
       "--route-stop-first"
     )?.trim().toLowerCase();
+  const circuitBreakerRaw = getUiFlagValue(args, "--circuit-breaker")?.trim();
+  const auditSampleRaw = getUiFlagValue(args, "--audit-sample")?.trim();
+  const auditAssignee = getUiFlagValue(args, "--audit-assignee")?.trim();
+  const resetCircuitBreaker = args.includes("--reset-circuit-breaker");
+  const hasOversightFlags =
+    circuitBreakerRaw !== undefined ||
+    auditSampleRaw !== undefined ||
+    auditAssignee !== undefined ||
+    resetCircuitBreaker;
   const passOnMode =
     routeSteps.length ? "route" : passOnTo ? "send" : passOnSwitch === "never" ? "never" : passOnSwitch === "off" ? "me" : undefined;
 
@@ -3471,7 +3489,7 @@ export function handleUiFunctionUpdateSubcommand(
 
   if (
     !idOrLabel ||
-    (!description && !objective && !followOn && !handOffTo && !handOffTask && !handOffSwitch && !needsDocumentSwitch && maxWordsText === undefined && !passOnTo && !passOnSwitch && !routeSteps.length) ||
+    (!description && !objective && !followOn && !handOffTo && !handOffTask && !handOffSwitch && !needsDocumentSwitch && maxWordsText === undefined && !passOnTo && !passOnSwitch && !routeSteps.length && !hasOversightFlags) ||
     (routeSteps.length > 0 && (passOnSwitch !== undefined || Boolean(passOnTo))) ||
     (routeStopFirst !== undefined && (!routeSteps.length || (routeStopFirst !== "on" && routeStopFirst !== "off"))) ||
     (passOnSwitch !== undefined && passOnSwitch !== "off" && passOnSwitch !== "never") ||
@@ -3488,7 +3506,7 @@ export function handleUiFunctionUpdateSubcommand(
         actor: "Arturo",
         label: "Usage",
         body: [
-          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" [--gate] | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
+          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" [--gate] | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--circuit-breaker <consecutive/window-rejects/window-size|off>] [--audit-sample <percent|off>] [--audit-assignee "<person>"] [--reset-circuit-breaker] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
           ...(passOnGate && !passOnTo
             ? ["", "--gate must be used with --pass-on-to \"<business function>\"."]
             : []),
@@ -3637,6 +3655,75 @@ export function handleUiFunctionUpdateSubcommand(
     ];
   }
 
+  let oversightLines: string[] = [];
+  if (hasOversightFlags) {
+    const actor = getUiFlagValue(args, "--as")?.trim() ?? "";
+    if (resetCircuitBreaker) {
+      const resetOutcome = resetOversightCircuitBreaker({
+        functionId: definition.id,
+        enterpriseId: definition.enterpriseId,
+        resetBy: actor,
+      });
+      if (!resetOutcome.ok) {
+        return [{ actor: "Arturo", label: "Oversight not changed", body: resetOutcome.reason }];
+      }
+      oversightLines = [
+        "",
+        `Circuit breaker reset by ${actor}. "${definition.label}" has been resumed.`,
+      ];
+    }
+    if (circuitBreakerRaw !== undefined || auditSampleRaw !== undefined || auditAssignee !== undefined) {
+      const existing = getFunctionOversightRule(definition.id).rule;
+      const parsedBreaker = circuitBreakerRaw !== undefined
+        ? parseCircuitBreakerSpec(circuitBreakerRaw)
+        : {
+            ok: true as const,
+            maxConsecutiveRejections: existing?.maxConsecutiveRejections ?? 0,
+            maxRejectionsInWindow: existing?.maxRejectionsInWindow ?? 0,
+            windowSize: existing?.windowSize ?? 0,
+          };
+      if (!parsedBreaker.ok) {
+        return [{ actor: "Arturo", label: "Invalid circuit breaker", body: parsedBreaker.reason }];
+      }
+      const parsedAudit = auditSampleRaw !== undefined
+        ? parseAuditSamplePercent(auditSampleRaw)
+        : { ok: true as const, rate: existing?.auditSampleRate ?? 0 };
+      if (!parsedAudit.ok) {
+        return [{ actor: "Arturo", label: "Invalid audit sample", body: parsedAudit.reason }];
+      }
+      if (parsedBreaker.maxConsecutiveRejections === 0 && parsedAudit.rate === 0) {
+        const removed = removeFunctionOversightRule({
+          functionId: definition.id,
+          enterpriseId: definition.enterpriseId,
+          removedBy: actor,
+        });
+        if (!removed.ok) {
+          return [{ actor: "Arturo", label: "Oversight not changed", body: removed.reason }];
+        }
+        oversightLines = [...oversightLines, "", `Fleet oversight turned off for "${definition.label}".`];
+      } else {
+        const saved = setFunctionOversightRule({
+          functionId: definition.id,
+          enterpriseId: definition.enterpriseId,
+          maxConsecutiveRejections: parsedBreaker.maxConsecutiveRejections,
+          maxRejectionsInWindow: parsedBreaker.maxRejectionsInWindow,
+          windowSize: parsedBreaker.windowSize,
+          auditSampleRate: parsedAudit.rate,
+          auditAssignee: auditAssignee ?? existing?.auditAssignee ?? actor,
+          setBy: actor,
+        });
+        if (!saved.ok) {
+          return [{ actor: "Arturo", label: "Oversight not changed", body: saved.reason }];
+        }
+        oversightLines = [
+          ...oversightLines,
+          "",
+          `Fleet oversight updated: ${describeFunctionOversight(definition.id) ?? "configured"}.`,
+        ];
+      }
+    }
+  }
+
   return [
     {
       actor: "Arturo",
@@ -3656,6 +3743,7 @@ export function handleUiFunctionUpdateSubcommand(
         ...handOffLines,
         ...checkLines,
         ...passOnLines(definition.label, passOnSetting),
+        ...oversightLines,
       ].join("\n"),
     },
   ];
@@ -3793,6 +3881,9 @@ export function handleUiFunctionInspectSubcommand(
           : []),
         "",
         `  Before sign-off: ${describePassOn(getPassOnRule(definition.id))}`,
+        ...(describeFunctionOversight(definition.id)
+          ? [`  Fleet oversight: ${describeFunctionOversight(definition.id)}`]
+          : []),
       ].join("\n"),
     },
   ];

@@ -117,6 +117,7 @@ auto-captured transcript.
 | 049 | [Integrated health system](<./Scenario 049 — Integrated Health System.md>) | Capstone: four Functions, Artefact, Delegation, clinical sign-off |
 | 050 | [National emergency management](<./Scenario 050 — National Emergency Management.md>) | Finale: five Functions, deny, Artefact, Delegation, controller decision |
 | 051 | [Architecture practice artefact round trip](<./Scenario 051 — Architecture Practice Artefact Round Trip.md>) | Three Humans, exact-version review, a document out and back, versioned approval |
+| 052 | [Governing 100 agents at 99% accuracy](<./Scenario 052 — Governing 100 Agents at 99 Percent Accuracy.md>) | Fleet oversight: `guardian` gate, HMAC circuit breaker, and 5% cryptographic human audit sampling (`npm run scenario:100-agents`) |
 
 ## What is checked automatically
 

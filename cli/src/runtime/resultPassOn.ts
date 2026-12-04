@@ -32,6 +32,11 @@ import { createTask } from "../repl/taskRoutingCommands";
 import { carriedTaskArgs } from "../task/carriedTaskArgs";
 import { claimPassOnDelivery, claimRouteChain, loadPassOnDelivery, loadRouteChain, updatePassOnDelivery, updateRouteChain } from "../storage/passOnRepository";
 import { getJob, type Job } from "./jobQueue";
+import {
+  evaluateFunctionOversightAfterVerdict,
+  isOversightCircuitBreakerTripped,
+  type OversightEvaluationResult,
+} from "./oversightGovernance";
 import { getPassOnChoice, getPassOnRule, mayChangeWhereResultsGo, passOnChecking, refusePassOnRuleStanding, refusePassOnTarget, refuseRouteRun, routeStepOf, ruleSha256, type PassOnDelivery, type PassOnRule, type RouteChain } from "./passOnRules";
 import { standingRefusal } from "./standingPermission";
 import { hashResult } from "./resultSignOff";
@@ -171,6 +176,12 @@ export function deliverPassOn(job: Job, now = Date.now()): RouteOutcome {
   // A web step counts as leaving the business, so it always stops after it
   // runs and waits for a person (Story G).
   if (usedWebSearch(job)) return stop(WEB_STEP_STOPS);
+
+  // If this Function's deterministic oversight circuit breaker has tripped,
+  // hold new pass-on deliveries until a person inspects and resets it.
+  if (job.businessFunctionId && isOversightCircuitBreakerTripped(job.businessFunctionId)) {
+    return stop("This Function's oversight circuit breaker is tripped; a person must review and reset it.");
+  }
 
   // A business function's rule is a standing permission, checked live (B9,
   // C3): its setter must still be able to sign off, for this business, under
@@ -455,6 +466,7 @@ export type PassOnGateVerdictOutcome = {
   readonly verdict: "pass" | "reject";
   readonly reason: string;
   readonly checkerWorker: string;
+  readonly oversight?: OversightEvaluationResult;
 };
 
 /**
@@ -462,11 +474,14 @@ export type PassOnGateVerdictOutcome = {
  * completes. Idempotent: once recorded for a delivery, repeated calls return
  * undefined so nothing is logged or exported twice.
  *
- * SIDE EFFECT: Updates one pass-on delivery and appends a runtime event.
+ * SIDE EFFECT: Updates one pass-on delivery, evaluates deterministic fleet
+ * oversight (circuit breaker + cryptographic random audit sample), and appends
+ * runtime events.
  */
 export function recordPassOnGateVerdict(
   checkJob: Job,
-  now = Date.now()
+  now = Date.now(),
+  options: { readonly sampleRoll?: (functionId: string, sourceTaskId: string) => number } = {}
 ): PassOnGateVerdictOutcome | undefined {
   if (checkJob.status !== "completed") return undefined;
   const delivery = passOnChecking(checkJob.id);
@@ -499,11 +514,29 @@ export function recordPassOnGateVerdict(
     },
   });
 
+  const sourceJob = getJob(delivery.sourceTaskId);
+  const functionId = sourceJob?.businessFunctionId;
+  const oversight = functionId
+    ? evaluateFunctionOversightAfterVerdict(
+        {
+          functionId,
+          sourceTaskId: delivery.sourceTaskId,
+          checkTaskId: checkJob.id,
+          verdict: parsed.verdict,
+          reason: parsed.reason,
+          checkerWorker,
+          now,
+        },
+        options
+      )
+    : undefined;
+
   return {
     sourceTaskId: delivery.sourceTaskId,
     checkTaskId: checkJob.id,
     verdict: parsed.verdict,
     reason: parsed.reason,
     checkerWorker,
+    ...(oversight?.evaluated ? { oversight } : {}),
   };
 }

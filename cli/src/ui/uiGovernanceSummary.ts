@@ -27,6 +27,7 @@ import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmCli
 import { getModelRoutingStatus } from "../llm/modelRouting";
 import { listApprovalChains } from "../runtime/approvalChainStore";
 import { listWatchedFolders } from "../intake/watchedFolderRuntime";
+import { describeFunctionOversight, listFunctionOversightStatuses } from "../runtime/oversightGovernance";
 import type { Job } from "../runtime/jobQueue";
 import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
@@ -153,6 +154,22 @@ function describeWatchedFolders(): { readonly short?: string; readonly detail?: 
   };
 }
 
+function describeFleetOversight(): { readonly short?: string; readonly detail?: string } {
+  const statuses = listFunctionOversightStatuses();
+  if (statuses.length === 0) return {};
+  const tripped = statuses.filter((item) => item.state.tripped || !item.verified);
+  const lines = statuses.map((item) => {
+    const label = getBusinessFunctionDefinition(item.rule.functionId)?.label ?? item.rule.functionId;
+    return `${label}: ${describeFunctionOversight(item.rule.functionId) ?? "armed"}`;
+  });
+  return {
+    short: tripped.length > 0
+      ? `${tripped.length} circuit breaker${tripped.length === 1 ? "" : "s"} TRIPPED`
+      : `${statuses.length} oversight rule${statuses.length === 1 ? "" : "s"} armed`,
+    detail: lines.join("; "),
+  };
+}
+
 /**
  * Formats a compact one-line Governance banner for terminal startup so active
  * guardrails are visible from the first second of a session.
@@ -167,10 +184,12 @@ export function formatStartupGovernanceLine(
   const external = describeExternalAccess(env);
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
+  const oversight = describeFleetOversight();
   return [
     `Governance: ${model.short}`,
     external.short,
     ...(watched.short ? [watched.short] : []),
+    ...(oversight.short ? [oversight.short] : []),
     authority.short,
     "/governance",
   ].join(" · ");
@@ -190,6 +209,7 @@ export function formatLiveGovernancePostureLines(
   const external = describeExternalAccess(env);
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
+  const oversight = describeFleetOversight();
   const { functionsLine, rulesLines } = describeFunctionsAndRules();
   const policies = loadPolicyRules();
   const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
@@ -198,6 +218,7 @@ export function formatLiveGovernancePostureLines(
     `Model boundary:    ${model.detail}`,
     `External access:   ${external.detail}`,
     ...(watched.detail ? [`Watched folders:   ${watched.detail}`] : []),
+    ...(oversight.detail ? [`Fleet oversight:   ${oversight.detail}`] : []),
     `Sign-in & roles:   ${authority.detail}`,
     `Functions:         ${functionsLine}`,
     `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,

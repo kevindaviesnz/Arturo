@@ -24,6 +24,7 @@
     "demo": "npx tsx src/demo/seedDemo.ts",
     "try": "ts-node src/demo/tryArturo.ts",
     "eval:clauses": "ts-node src/evaluation/runClauseBenchmark.ts",
+    "scenario:100-agents": "ts-node src/scenarios/hundredAgentGovernance.ts",
     "identity": "ts-node src/identity/identityAdmin.ts"
   },
   "dependencies": {
