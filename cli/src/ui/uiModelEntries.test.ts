@@ -199,4 +199,39 @@ describe("/model", () => {
   it("passes replies through untouched when /model is not waiting on anything", async () => {
     expect(await handleUiModelReply("yes")).toBeUndefined();
   });
+
+  it("warns when switching models pauses a standing --pass-on-to rule", async () => {
+    const { clearEnterprises, listEnterprises } = await import("../enterprise/enterpriseStore");
+    const { clearBusinessFunctionDefinitions, listBusinessFunctionDefinitions } = await import("../business/businessFunctionDefinitionStore");
+    const { clearWorkers } = await import("../control/workers");
+    const { clearStaffingAssignments } = await import("../staffing/staffingStore");
+    const { setUpBusiness } = await import("../clients/clientCommands");
+    const { setUpEnterpriseArea } = await import("../testing/cliTestSetup");
+    const { clearPassOns, setPassOn } = await import("../runtime/passOnRules");
+    const { setSelectedModel } = await import("../llm/modelSelection");
+
+    try {
+      setSelectedModel({ provider: "ollama", model: "llama3.2:latest" });
+      setUpBusiness(["Kid's stories", "--owner", "Kevin Davies", "--about", "Writes stories"]);
+      const enterpriseId = listEnterprises()[0]!.id;
+      setUpEnterpriseArea({ enterpriseId, name: "Story Writer", purpose: "Write", helperName: "Writer AI", helperKind: "auto", archetype: "creator", approver: "Kevin Davies", as: "Kevin Davies" });
+      setUpEnterpriseArea({ enterpriseId, name: "Editor", purpose: "Check", helperName: "Editor AI", helperKind: "auto", archetype: "reviewer", approver: "Kevin Davies", as: "Kevin Davies" });
+      const writerId = listBusinessFunctionDefinitions().find((f) => f.label === "Story Writer")!.id;
+      setPassOn({ enterpriseId, functionId: writerId, mode: "send", to: "Editor", gate: true, as: "Kevin Davies" });
+
+      availability.mockResolvedValue({ reachable: true, models: ["llama3.2:latest", "qwen2.5:latest"] });
+      const [menu] = await handleUiModelCommand();
+      const qwenChoice = choiceNumber(menu.body, "qwen2.5:latest");
+      const switched = await handleUiModelReply(qwenChoice);
+      expect(switched?.[0].label).toBe("Model changed");
+      expect(switched?.[0].body).toContain("paused automatic pass-on / route rules");
+      expect(switched?.[0].body).toContain('/function update "Story Writer" --pass-on-to "Editor" --gate --as "<your name>"');
+    } finally {
+      clearPassOns();
+      clearStaffingAssignments();
+      clearWorkers();
+      clearBusinessFunctionDefinitions();
+      clearEnterprises();
+    }
+  });
 });

@@ -1,5 +1,6 @@
 import {
   findUiCommandHelp,
+  formatCoreHelpText,
   formatPrimaryHelpText,
   getUiCommandGuidance,
   getUiCommandExplanation,
@@ -12,7 +13,12 @@ import { listModelProfiles } from "../llm/modelProfiles";
 import { UI_COMMAND_LONG_HELP } from "./uiCommandLongHelp";
 import type { WorkStreamEntry } from "./uiState";
 
-/** Formats the curated primary-command overview. */
+/** Formats the concise everyday quickstart shown by bare /help. */
+export function formatUiCoreHelpText(): string {
+  return formatCoreHelpText();
+}
+
+/** Formats the curated full primary-command overview. */
 export function formatUiHelpText(): string {
   return formatPrimaryHelpText();
 }
@@ -173,6 +179,14 @@ export function createUiHelpEntry(args: readonly string[] = []): WorkStreamEntry
     return {
       actor: "Arturo",
       label: "Help",
+      body: formatUiCoreHelpText(),
+    };
+  }
+
+  if (requested.toLowerCase() === "full") {
+    return {
+      actor: "Arturo",
+      label: "Help · all primary commands",
       body: formatUiHelpText(),
     };
   }

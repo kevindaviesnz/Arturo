@@ -45,6 +45,7 @@ export type CreateEventScheduleInput = {
 };
 
 export type EventScheduleFrequency =
+  | "hourly"
   | "daily"
   | "weekly";
 
@@ -87,7 +88,7 @@ const DAY_ALIASES: Readonly<Record<string, EventScheduleDayOfWeek>> = {
   sat: 6,
 };
 
-/** Parses a daily or weekly recurrence value. */
+/** Parses an hourly, daily, or weekly recurrence value. */
 export function parseEventScheduleRecurrence(
   value?: string
 ): {
@@ -97,6 +98,11 @@ export function parseEventScheduleRecurrence(
   const normalized =
     value?.trim().toLowerCase() ||
     "daily";
+  if (normalized === "hourly" || normalized === "hour") {
+    return {
+      frequency: "hourly",
+    };
+  }
   if (normalized === "daily") {
     return {
       frequency: "daily",
@@ -113,7 +119,7 @@ export function parseEventScheduleRecurrence(
   }
 
   throw new Error(
-    `Arturo cannot repeat something "${value}". Use daily, or a day of the week such as friday.`
+    `Arturo cannot repeat something "${value}". Use hourly, daily, or a day of the week such as friday.`
   );
 }
 
@@ -121,6 +127,9 @@ export function parseEventScheduleRecurrence(
 export function formatEventScheduleRecurrence(
   schedule: Pick<EventSchedule, "frequency" | "dayOfWeek">
 ): string {
+  if (schedule.frequency === "hourly") {
+    return "hourly";
+  }
   if (schedule.frequency === "weekly") {
     return schedule.dayOfWeek === undefined
       ? "weekly"
@@ -561,6 +570,19 @@ export function computeNextWeeklyEventScheduleRun(
   );
 }
 
+/** Computes the first hourly run strictly after the supplied instant. */
+export function computeNextHourlyEventScheduleRun(
+  input: {
+    readonly minute: number;
+    readonly after: number;
+  }
+): number {
+  const HOUR_MS = 60 * 60 * 1000;
+  const hourStart = Math.floor(input.after / HOUR_MS) * HOUR_MS;
+  const candidate = hourStart + input.minute * 60 * 1000;
+  return candidate > input.after ? candidate : candidate + HOUR_MS;
+}
+
 /** Computes the next run for any supported Event schedule recurrence. */
 export function computeNextEventScheduleRun(
   input: {
@@ -572,6 +594,12 @@ export function computeNextEventScheduleRun(
     readonly after: number;
   }
 ): number {
+  if (input.frequency === "hourly") {
+    return computeNextHourlyEventScheduleRun({
+      minute: input.minute,
+      after: input.after,
+    });
+  }
   if (input.frequency === "weekly") {
     if (input.dayOfWeek === undefined) {
       throw new Error(

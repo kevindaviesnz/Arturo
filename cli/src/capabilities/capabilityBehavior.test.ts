@@ -13,13 +13,13 @@ const workerIds = [
   "llm", "writing", "research", "review", "human-review", "human-contact",
   "analysis", "conversion", "advice", "planning", "coordination", "monitoring",
   "simulation", "optimization", "negotiation", "safety", "coaching", "execution",
-  "backup", "email-draft", "email-send", "file-read", "file-write", "shell-read",
+  "backup", "email-draft", "email-read", "email-send", "file-read", "file-write", "shell-read",
   "shell-execute", "web", "web-research", "summarisation", "office-read", "office-write",
 ];
 const exactAuthority = [
   "office-read", "office-write", "human-review", "human-contact", "safety",
   "execution", "backup", "email-send", "file-read", "file-write", "shell-read",
-  "shell-execute", "web", "web-research",
+  "shell-execute", "web", "web-research", "email-read",
 ];
 const defaultApproval = ["office-write", "shell-execute", "file-write", "email-send", "human-contact"];
 const job = (id: string): Job => ({ id: "capability-contract", task: "test", status: "queued", createdAt: 1, requiredCapabilities: [id as any] });

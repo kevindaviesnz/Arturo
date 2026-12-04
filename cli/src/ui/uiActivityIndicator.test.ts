@@ -3,6 +3,7 @@ import {
   ACTIVITY_HINT_AFTER_SECONDS,
   describeActivity,
   formatActivityLine,
+  shouldUseStaticActivityMode,
   startActivityIndicator,
 } from "./uiActivityIndicator";
 
@@ -65,10 +66,15 @@ describe("startActivityIndicator", () => {
   it("draws immediately and clears the line on stop", () => {
     const writes: string[] = [];
 
-    const indicator = startActivityIndicator("Working", {
-      isTTY: true,
-      write: (chunk) => writes.push(chunk),
-    });
+    const indicator = startActivityIndicator(
+      "Working",
+      {
+        isTTY: true,
+        write: (chunk) => writes.push(chunk),
+      },
+      "",
+      {}
+    );
 
     expect(writes.some((chunk) => chunk.includes("Working"))).toBe(true);
 
@@ -78,13 +84,43 @@ describe("startActivityIndicator", () => {
   });
 
   it("stops cleanly when called more than once", () => {
-    const indicator = startActivityIndicator("Working", {
-      isTTY: true,
-      write: () => undefined,
-    });
+    const indicator = startActivityIndicator(
+      "Working",
+      {
+        isTTY: true,
+        write: () => undefined,
+      },
+      "",
+      {}
+    );
 
     indicator.stop();
 
     expect(() => indicator.stop()).not.toThrow();
+  });
+
+  it("writes a single static line without ANSI cursor rewrites when NO_COLOR, ARTURO_REDUCED_MOTION, or TERM=dumb is set", () => {
+    for (const environment of [
+      { NO_COLOR: "1" },
+      { ARTURO_REDUCED_MOTION: "1" },
+      { ARTURO_REDUCED_MOTION: "true" },
+      { TERM: "dumb" },
+    ]) {
+      expect(shouldUseStaticActivityMode(environment)).toBe(true);
+      const writes: string[] = [];
+      const indicator = startActivityIndicator(
+        "Preparing a staffing proposal",
+        {
+          isTTY: true,
+          write: (chunk) => writes.push(chunk),
+        },
+        "\u001b[32m",
+        environment
+      );
+      indicator.stop();
+
+      expect(writes).toEqual(["Preparing a staffing proposal… (Ctrl+C to interrupt)\n"]);
+    }
+    expect(shouldUseStaticActivityMode({})).toBe(false);
   });
 });

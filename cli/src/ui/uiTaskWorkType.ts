@@ -97,9 +97,10 @@ function entry(label: string, body: string): WorkStreamEntry {
 }
 
 function showPick(state: Extract<Pending, { stage: "pick" | "more" }>): readonly WorkStreamEntry[] {
-  const custom = getPracticeSetting(state.enterpriseId).customMatterTypes;
+  const practice = getPracticeSetting(state.enterpriseId);
   const menu = formatWorkTypeMenu({
-    custom,
+    custom: practice.customMatterTypes,
+    lawPractice: practice.lawPractice,
     functionId: state.functionId,
     person: state.person,
     description: state.request,
@@ -121,7 +122,12 @@ export function startTaskWorkType(input: {
 }): readonly WorkStreamEntry[] {
   const enterpriseId = enterpriseOf(input.functionName);
   if (!enterpriseId) {
-    return [entry("Business needed", "Choose a business first. Nothing was created and no AI was asked.")];
+    const enterprises = listEnterprises();
+    if (enterprises.length === 0) {
+      return [entry("No business yet", "No business is set up yet. Type /setup to create one. Nothing was created and no AI was asked.")];
+    }
+    const names = enterprises.map((one) => one.name).join(", ");
+    return [entry("Business needed", `More than one business is set up (${names}). Add --enterprise "<business>" to choose one. Nothing was created and no AI was asked.`)];
   }
   const definition = input.functionName ? getBusinessFunctionDefinitionByIdOrLabel(input.functionName) : undefined;
   const blocked = refuseStartIfNotReady({ enterpriseId, functionId: definition?.id });
@@ -180,8 +186,33 @@ function askGoAhead(state: Pending & { person: string; typeId: string }): readon
 }
 
 function createFromPick(state: Pending & { person: string; typeId: string }): readonly WorkStreamEntry[] {
-  const custom = getPracticeSetting(state.enterpriseId).customMatterTypes;
+  const practice = getPracticeSetting(state.enterpriseId);
+  const custom = practice.customMatterTypes;
   const locked = isPickedTypeLocked(state.typeId, custom, state.request);
+  const needsNamedWork =
+    locked ||
+    practice.lawPractice ||
+    practice.typedWorkRequired ||
+    state.typeId === SOMETHING_ELSE_TYPE;
+
+  if (!needsNamedWork) {
+    pending = undefined;
+    if (state.functionId) rememberWorkTypePick(state.functionId, state.person, state.typeId);
+    return [
+      captureUiCommandOutput("Task created", () =>
+        handleTaskCreateCommand([
+          state.request,
+          ...(state.functionName ? ["--function", state.functionName] : []),
+          ...state.extraArgs,
+          "--type",
+          state.typeId,
+          "--asked-by",
+          state.person,
+        ])
+      ),
+    ];
+  }
+
   const name = state.request.length > 80 ? `${state.request.slice(0, 77)}...` : state.request;
   const opened = createWork({
     enterpriseId: state.enterpriseId,
@@ -241,9 +272,11 @@ export function replyToTaskWorkType(reply: string): readonly WorkStreamEntry[] {
   }
 
   if (pending.stage === "pick" || pending.stage === "more") {
-    const custom = getPracticeSetting(pending.enterpriseId).customMatterTypes;
+    const practice = getPracticeSetting(pending.enterpriseId);
+    const custom = practice.customMatterTypes;
     const menu = formatWorkTypeMenu({
       custom,
+      lawPractice: practice.lawPractice,
       functionId: pending.functionId,
       person: pending.person,
       description: pending.request,

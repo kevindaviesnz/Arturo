@@ -1,6 +1,7 @@
 import {
   listHumanTasks,
 } from "../runtime/humanTaskStore";
+import { filterHumanTasksForActiveSession } from "./uiUserSession";
 
 import {
   WorkStreamEntry,
@@ -121,6 +122,6 @@ export function createHumanTaskEntries(
  */
 export function readHumanTaskEntries(): readonly WorkStreamEntry[] {
   return createHumanTaskEntries(
-    listHumanTasks()
+    filterHumanTasksForActiveSession(listHumanTasks())
   );
 }

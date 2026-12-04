@@ -78,7 +78,7 @@ describe(
             // No rule is recorded, so the requirement came from the Task
             // asking for human review. Claiming a rule would be false.
             "Why it needs you: This Task asks for human review.",
-            "Signed off so far: 0 of 2",
+            "Go-ahead approvals: 0 of 2",
             "Who can give a go-ahead: anyone on your team who can sign off work and give go-aheads (that can be you)",
             "",
             "To approve:   /approve job-1",

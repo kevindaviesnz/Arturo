@@ -8,6 +8,7 @@ import {
   findPersonAt, isOwnerUser, issueInvite, listAuthorityChanges, listPeople, OWNER_RESET_REFUSAL, ownersOnRecord, turnOnSignIn, verifyAuthorityLog,
 } from "./companySignIn";
 import { listEnterprises } from "../enterprise/enterpriseStore";
+import "./ownerRecoveryCode"; // registers the recovery-code hooks
 
 /**
  * The owner fence for this tool (THREAT_MODEL item 4): it never resets the
@@ -46,7 +47,7 @@ authority-log <enterprise-id>                who changed who may sign in, sign o
 
 This tool never resets the owner's password or makes anyone the owner
 (THREAT_MODEL item 4). A change of owner is /owner-change in Arturo, started
-by the current owner. A forgotten owner password has no reset here.
+by the current owner. A forgotten owner password is not reset here: that is /owner-change recover.
 
 Provision accounts only after independently verifying the person's identity.
 A Worker name or email is not authentication. Sessions are secrets: deliver them

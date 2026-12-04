@@ -25,8 +25,11 @@ import {
   signOut,
   type Account,
 } from "../identity/companySignIn";
+import { recoveryCodeShownOnce } from "../identity/ownerRecoveryCode";
 import { isSetupOwnerPasswordSecret } from "../setup/setupFlow";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
+import { activeUserSignInPromptKind, clearUserSignInPrompt, isUserSignInSecret } from "./uiUserSession";
+import type { OwnerPromptKind } from "./uiPromptState";
 import type { WorkStreamEntry } from "./uiState";
 
 type Continuation = (account: Account | undefined) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>;
@@ -40,22 +43,40 @@ type Pending = {
 };
 
 let pending: Pending | undefined;
-let decisionPassword: { readonly name: string; readonly askedAt: number; readonly then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]> } | undefined;
-let handoverPassword: { readonly stage: "password" | "again"; readonly first?: string; readonly askedAt: number; readonly then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]> } | undefined;
+let decisionPassword: { readonly name: string; readonly askedAt: number; readonly then: (password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]> } | undefined;
+let handoverPassword: { readonly stage: "password" | "again"; readonly first?: string; readonly askedAt: number; readonly then: (password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]> } | undefined;
+let recoveryCodePending: { readonly askedAt: number; readonly then: (code: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]> } | undefined;
+let recoveryCompletePending: { readonly stage: "code" | "password" | "again"; readonly code?: string; readonly first?: string; readonly askedAt: number; readonly then: (code: string, password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]> } | undefined;
 
 const entry = (label: string, body: string): WorkStreamEntry => ({ actor: "Arturo", label, body });
 
-/** SIDE EFFECT: Ends any open owner sign-in, and any open /owner-password. */
-export function clearOwnerSignIn(): void {
+function clearAllPromptStates(): void {
   pending = undefined;
   passwordPending = undefined;
   decisionPassword = undefined;
   handoverPassword = undefined;
+  recoveryCodePending = undefined;
+  recoveryCompletePending = undefined;
+}
+
+/** SIDE EFFECT: Ends any open owner sign-in, and any open /owner-password. */
+export function clearOwnerSignIn(): void {
+  clearAllPromptStates();
+  clearUserSignInPrompt();
 }
 
 /** SIDE EFFECT: Reads the clock. */
 export function isOwnerSignInOpen(now = Date.now()): boolean {
-  return (pending !== undefined && now - pending.askedAt < RESET_CONFIRMATION_MINUTES * 60_000) || isOwnerPasswordOpen(now);
+  const fresh = (askedAt: number | undefined): boolean =>
+    askedAt !== undefined && now - askedAt < RESET_CONFIRMATION_MINUTES * 60_000;
+  return (
+    fresh(pending?.askedAt) ||
+    isOwnerPasswordOpen(now) ||
+    fresh(decisionPassword?.askedAt) ||
+    fresh(handoverPassword?.askedAt) ||
+    fresh(recoveryCodePending?.askedAt) ||
+    fresh(recoveryCompletePending?.askedAt)
+  );
 }
 
 /**
@@ -63,7 +84,27 @@ export function isOwnerSignInOpen(now = Date.now()): boolean {
  * must hide it and not keep it. Covers /owner-password too.
  */
 export function isOwnerSignInSecret(): boolean {
-  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner") || isSetupOwnerPasswordSecret() || isDecisionPasswordSecret() || isHandoverPasswordSecret();
+  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner") || isSetupOwnerPasswordSecret() || isDecisionPasswordSecret() || isHandoverPasswordSecret() || isRecoverySecret() || isUserSignInSecret();
+}
+
+/** Reports which owner sign-in / secret prompt is active for the terminal prompt badge. */
+export function activeOwnerPromptKind(): OwnerPromptKind | undefined {
+  const userKind = activeUserSignInPromptKind();
+  if (userKind) return userKind;
+  if (recoveryCodePending !== undefined || recoveryCompletePending?.stage === "code") {
+    return "recovery-code";
+  }
+  if (isOwnerSignInSecret()) {
+    return "password";
+  }
+  if (pending?.stage === "name" || passwordPending?.stage === "owner") {
+    return "owner-name";
+  }
+  return undefined;
+}
+
+export function isRecoverySecret(): boolean {
+  return recoveryCodePending !== undefined || recoveryCompletePending !== undefined;
 }
 
 export function isDecisionPasswordSecret(): boolean {
@@ -76,10 +117,13 @@ export function isHandoverPasswordSecret(): boolean {
 export function clearDecisionAndHandoverPasswords(): void {
   decisionPassword = undefined;
   handoverPassword = undefined;
+  recoveryCodePending = undefined;
+  recoveryCompletePending = undefined;
 }
 
 /** Asks for the password of a named person, then continues. */
-export function startDecisionPassword(name: string, then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]>, now = Date.now()): readonly import("./uiState").WorkStreamEntry[] {
+export function startDecisionPassword(name: string, then: (password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>, now = Date.now()): readonly WorkStreamEntry[] {
+  clearAllPromptStates();
   decisionPassword = { name, askedAt: now, then };
   return [entry("Sign in", `To record this as ${name}, type ${name}'s password (it will not show as you type):
 (q to quit)`)];
@@ -99,18 +143,36 @@ export function promptIfPasswordRequired<T extends { readonly code?: string }>(
 }
 
 /** Asks the new owner to type a password twice at the end of a change of owner. */
-export function startHandoverPassword(then: (password: string) => readonly import("./uiState").WorkStreamEntry[] | Promise<readonly import("./uiState").WorkStreamEntry[]>, now = Date.now()): readonly import("./uiState").WorkStreamEntry[] {
+export function startHandoverPassword(then: (password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>, now = Date.now()): readonly WorkStreamEntry[] {
+  clearAllPromptStates();
   handoverPassword = { stage: "password", askedAt: now, then };
-  return [entry("New owner's password", "Type a password for the new owner, at least 10 characters (it will not show as you type):\n(q to quit)")];
+  return [entry("New owner's password", "Enter a password for the new owner, at least 8 characters (hidden as you type):\n(Esc to cancel)")];
 }
 
-export async function answerDecisionOrHandoverPassword(reply: string, now = Date.now()): Promise<readonly import("./uiState").WorkStreamEntry[] | undefined> {
+/** Asks for the recovery code on a hidden line. */
+export function startRecoveryCode(then: (code: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>, now = Date.now()): readonly WorkStreamEntry[] {
+  clearAllPromptStates();
+  recoveryCodePending = { askedAt: now, then };
+  return [entry("Recovery code", "Type the recovery code issued when the owner was set up (it will not show as you type):\n(q to quit)")];
+}
+
+/** Asks for the recovery code, then the new password twice, on hidden lines. */
+export function startRecoveryComplete(then: (code: string, password: string) => readonly WorkStreamEntry[] | Promise<readonly WorkStreamEntry[]>, now = Date.now()): readonly WorkStreamEntry[] {
+  clearAllPromptStates();
+  recoveryCompletePending = { stage: "code", askedAt: now, then };
+  return [entry("Recovery code", "Type the recovery code issued when the owner was set up (it will not show as you type):\n(q to quit)")];
+}
+
+export async function answerDecisionOrHandoverPassword(reply: string, now = Date.now()): Promise<readonly WorkStreamEntry[] | undefined> {
   const { passwordProblem } = await import("../identity/companySignIn");
   if (decisionPassword) {
     const open = decisionPassword;
     if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { decisionPassword = undefined; return [entry("Expired", "The sign-in timed out. Nothing was recorded.")]; }
     const trimmed = reply.trim();
-    if (/^q$/i.test(trimmed)) { decisionPassword = undefined; return [entry("Okay", "Nothing was recorded.")]; }
+    if (QUIT_WORDS.includes(trimmed.toLowerCase())) { decisionPassword = undefined; return [entry("Okay", "Nothing was recorded.")]; }
+    if (!trimmed) {
+      return [entry("Sign in", `Type ${open.name}'s password (it will not show as you type), or type q to quit.`)];
+    }
     decisionPassword = undefined;
     return open.then(trimmed);
   }
@@ -118,10 +180,13 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
     const open = handoverPassword;
     if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { handoverPassword = undefined; return [entry("Expired", "The password step timed out. Nothing was changed.")]; }
     const trimmed = reply;
-    if (/^q$/i.test(trimmed.trim())) { handoverPassword = undefined; return [entry("Okay", "Nothing was changed.")]; }
+    if (QUIT_WORDS.includes(trimmed.trim().toLowerCase())) { handoverPassword = undefined; return [entry("Okay", "Nothing was changed.")]; }
+    if (!trimmed.trim()) {
+      return [entry("The owner's password", open.stage === "password" ? "Enter a password for the new owner, at least 8 characters (hidden as you type), or press Esc to cancel." : "Enter the same password again to confirm, or press Esc to cancel.")];
+    }
     if (open.stage === "password") {
       const problem = passwordProblem(trimmed);
-      if (problem) return [entry("The owner's password", `${problem} Type a password of at least 10 characters.`)];
+      if (problem) return [entry("The owner's password", `${problem} Enter a password of at least 8 characters.`)];
       handoverPassword = { ...open, stage: "again", first: trimmed, askedAt: now };
       return [entry("The owner's password", "Type the same password again to confirm.")];
     }
@@ -131,6 +196,42 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
     }
     handoverPassword = undefined;
     return open.then(trimmed);
+  }
+  if (recoveryCodePending) {
+    const open = recoveryCodePending;
+    if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { recoveryCodePending = undefined; return [entry("Expired", "The recovery step timed out. Nothing was changed.")]; }
+    const typed = reply.trim();
+    if (QUIT_WORDS.includes(typed.toLowerCase())) { recoveryCodePending = undefined; return [entry("Okay", "Nothing was changed.")]; }
+    if (!typed) {
+      return [entry("Recovery code", "Type the recovery code (it will not show as you type), or type q to quit.")];
+    }
+    recoveryCodePending = undefined;
+    return open.then(typed);
+  }
+  if (recoveryCompletePending) {
+    const open = recoveryCompletePending;
+    if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { recoveryCompletePending = undefined; return [entry("Expired", "The recovery step timed out. Nothing was changed.")]; }
+    if (QUIT_WORDS.includes(reply.trim().toLowerCase())) { recoveryCompletePending = undefined; return [entry("Okay", "Nothing was changed.")]; }
+    if (!reply.trim()) {
+      if (open.stage === "code") return [entry("Recovery code", "Type the recovery code (it will not show as you type), or type q to quit.")];
+      return [entry("The owner's password", open.stage === "password" ? "Enter a new password for the owner, at least 8 characters (hidden as you type), or press Esc to cancel." : "Enter the same password again to confirm, or press Esc to cancel.")];
+    }
+    if (open.stage === "code") {
+      recoveryCompletePending = { ...open, stage: "password", code: reply.trim(), askedAt: now };
+      return [entry("The owner's password", "Enter a new password for the owner, at least 8 characters (hidden as you type).")];
+    }
+    if (open.stage === "password") {
+      const problem = passwordProblem(reply);
+      if (problem) return [entry("The owner's password", `${problem} Enter a password of at least 8 characters.`)];
+      recoveryCompletePending = { ...open, stage: "again", first: reply, askedAt: now };
+      return [entry("The owner's password", "Type the same password again to confirm.")];
+    }
+    if (reply !== open.first) {
+      recoveryCompletePending = { stage: "password", code: open.code, askedAt: now, then: open.then };
+      return [entry("The owner's password", "Those passwords did not match. Type a new password for the owner.")];
+    }
+    recoveryCompletePending = undefined;
+    return open.then(open.code ?? "", reply);
   }
   return undefined;
 }
@@ -142,6 +243,7 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
  * SIDE EFFECT: Opens the question.
  */
 export function startOwnerSignIn(purpose: string, then: Continuation, now = Date.now()): readonly WorkStreamEntry[] {
+  clearAllPromptStates();
   pending = { stage: "name", purpose, askedAt: now, then };
   return [entry("Sign in as the owner", `To ${purpose}, sign in as the owner, with the name and password set with /owner-password.\n\nYour name:\n(q to quit)`)];
 }
@@ -167,6 +269,13 @@ export async function answerOwnerSignIn(reply: string, now = Date.now()): Promis
     }
     pending = { ...open, stage: "password", name: text, askedAt: now };
     return [entry("Password", "Your password (it won't show as you type):")];
+  }
+  if (!text) {
+    return [entry("Password", "Type your password (it won't show as you type), or type q to quit.")];
+  }
+  if (QUIT_WORDS.includes(text.toLowerCase())) {
+    pending = undefined;
+    return [entry("Stopped", "Nothing was changed.")];
   }
   pending = undefined;
   const signedIn = signIn({ name: open.name ?? "", password: reply, from: "terminal", now });
@@ -207,7 +316,7 @@ let passwordPending: PasswordPending | undefined;
 
 const PASSWORD_LABEL = "Owner password";
 const QUIT_WORDS = ["q", "quit", "cancel"];
-const CHOOSE_LINE = "Choose a password of at least 10 characters (it won't show as you type):";
+const CHOOSE_LINE = "Choose a password of at least 8 characters (hidden as you type):";
 
 /** SIDE EFFECT: Reads the clock. */
 export function isOwnerPasswordOpen(now = Date.now()): boolean {
@@ -221,7 +330,7 @@ export function isOwnerPasswordOpen(now = Date.now()): boolean {
  * SIDE EFFECT: Opens the question; reads sign-in state.
  */
 export function startOwnerPassword(input: { readonly enterpriseId?: string; readonly business?: string; readonly code?: boolean }, now = Date.now()): readonly WorkStreamEntry[] {
-  pending = undefined;
+  clearAllPromptStates();
   if (input.code) {
     passwordPending = { stage: "code", askedAt: now };
     return [entry(PASSWORD_LABEL, "Type the invite code that `npm run identity` printed (it won't show as you type):\n(q to quit)")];
@@ -256,7 +365,7 @@ export function startOwnerPassword(input: { readonly enterpriseId?: string; read
   passwordPending = { ...base, stage: "current", owner: status.owner };
   return [entry(PASSWORD_LABEL, [
     `To change ${status.owner}'s password, type the current one first (it won't show as you type):`,
-    "Forgotten it? Type q. Arturo can't reset the owner's password (THREAT_MODEL item 4).",
+    "Forgotten it? Type q, then run /owner-change recover with your recovery code (THREAT_MODEL item 36).",
   ].join("\n"))];
 }
 
@@ -280,6 +389,16 @@ export function answerOwnerPassword(reply: string, now = Date.now()): readonly W
   if (!text && open.stage === "owner") {
     // Enter alone picks nobody (no default).
     return [entry(PASSWORD_LABEL, `Who owns ${open.business ?? "the business"}? Type their name as Arturo knows them.\n(q to quit)`)];
+  }
+  if (!text) {
+    const reprompt = open.stage === "current"
+      ? "Type your current password (it won't show as you type), or type q to quit."
+      : open.stage === "code"
+        ? "Type the invite code (it won't show as you type), or type q to quit."
+        : open.stage === "new"
+          ? `${CHOOSE_LINE}\n(q to quit)`
+          : "Type the same password again to confirm, or type q to quit.";
+    return [entry(PASSWORD_LABEL, reprompt)];
   }
   if (open.stage === "owner") {
     passwordPending = { ...open, stage: "new", owner: text, askedAt: now };
@@ -317,6 +436,6 @@ export function answerOwnerPassword(reply: string, now = Date.now()): readonly W
   return [entry("Password set", [
     `${outcome.owner} is the owner of ${open.business ?? "the business"} and now signs in here with the name "${outcome.owner}" and this password, for owner-only steps such as /reset and /sign-off-rule allow-ai.`,
     ...(outcome.turnedOn ? [`Sign-in is now on for ${open.business ?? "the business"}. Everyone who could sign off keeps that right.`] : []),
-    "Arturo can't recover or reset a forgotten owner password, so keep it safe. Handing the business to someone else is /owner-change.",
+    outcome.recoveryCode ? recoveryCodeShownOnce(outcome.recoveryCode) : "A forgotten owner password is /owner-change recover, with the recovery code issued when the owner was set up. Handing the business to someone else is /owner-change.",
   ].join("\n"))];
 }

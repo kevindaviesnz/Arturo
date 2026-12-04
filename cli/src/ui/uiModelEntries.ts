@@ -42,6 +42,16 @@ import {
   isInteractiveSession,
 } from "../core/interactivity";
 
+import {
+  getBusinessFunctionDefinition,
+  listBusinessFunctionDefinitions,
+} from "../business/businessFunctionDefinitionStore";
+
+import {
+  getPassOnRule,
+  refusePassOnRuleStanding,
+} from "../runtime/passOnRules";
+
 import type {
   WorkStreamEntry,
 } from "./uiState";
@@ -282,6 +292,43 @@ function handleOllamaUnavailable(): readonly WorkStreamEntry[] {
   ];
 }
 
+/**
+ * Lists any standing pass-on or route rules paused by the model switch so the
+ * operator sees immediately how to re-sign them under the new model.
+ *
+ * SIDE EFFECT: Reads Business Function definitions and stored pass-on rules.
+ */
+function formatPausedPassOnNotice(newModel: string): readonly string[] {
+  const paused: string[] = [];
+  for (const fn of listBusinessFunctionDefinitions()) {
+    const rule = getPassOnRule(fn.id);
+    if (!rule || (rule.mode !== "send" && rule.mode !== "route")) continue;
+    if (!refusePassOnRuleStanding(rule, fn.enterpriseId)) continue;
+    if (rule.mode === "send" && rule.toFunctionId) {
+      const target = getBusinessFunctionDefinition(rule.toFunctionId)?.label ?? rule.toFunctionId;
+      paused.push(
+        `  /function update "${fn.label}" --pass-on-to "${target}"${rule.gate ? " --gate" : ""} --as "<your name>"`
+      );
+    } else if (rule.mode === "route" && rule.steps?.length) {
+      const steps = rule.steps
+        .map((step) => {
+          const target = getBusinessFunctionDefinition(step.functionId)?.label ?? step.functionId;
+          return `--route-step "${target}: ${step.instruction}"`;
+        })
+        .join(" ");
+      const stopFlag = rule.pauseFirst === false ? " --route-stop-first off" : "";
+      paused.push(`  /function update "${fn.label}" ${steps}${stopFlag} --as "<your name>"`);
+    }
+  }
+  if (!paused.length) return [];
+  return [
+    "",
+    `Note: switching to ${newModel} paused automatic pass-on / route rules set under the previous model.`,
+    "Re-sign to resume them:",
+    ...paused,
+  ];
+}
+
 /** Applies a local model choice and confirms it in plain words. */
 function selectLocalModel(model: string): readonly WorkStreamEntry[] {
   setSelectedModel({ provider: "ollama", model });
@@ -292,6 +339,7 @@ function selectLocalModel(model: string): readonly WorkStreamEntry[] {
       body: [
         `Arturo now thinks using ${model}, running free on this computer.`,
         "This choice is remembered next time you open Arturo.",
+        ...formatPausedPassOnNotice(model),
       ].join("\n"),
     },
   ];
@@ -310,6 +358,7 @@ function selectCloudModel(
       body: [
         `Arturo now thinks using ${model} on ${providerLabel(provider)} — a paid online service.`,
         "You can switch back to a free local model any time by running /model.",
+        ...formatPausedPassOnNotice(model),
       ].join("\n"),
     },
   ];

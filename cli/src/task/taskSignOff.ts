@@ -11,6 +11,7 @@ import {
   recordResultSignOff,
   refuseResultSignOff,
 } from "../runtime/resultSignOff";
+import { exportSignedOffTaskOutput } from "../runtime/signedOffExport";
 import { getWorker, getWorkerById } from "../control/workers";
 import { getAiSignOffGrant } from "../business/signOffRules";
 import { formatNzTime } from "../core/nzTime";
@@ -331,6 +332,21 @@ export function signOffTaskResult(
   // What any check of it said is kept with the sign-off.
   recordCheckSeenAtSignOff(job, identity.workerName);
 
+  // Export a human-signed-off package into ~/Arturo signed-off/ so decoupled
+  // outbound bridges (e.g. Gmail Draft/Send) only ever act on signed-off work.
+  const signedOffExport = exportSignedOffTaskOutput({
+    job,
+    signedOffBy: identity.workerName,
+    signedAt,
+  });
+  if (signedOffExport.exported) {
+    broadcastEvent(
+      "job.signed_off.exported",
+      "info",
+      `Saved signed-off copy for ${job.id} to ${signedOffExport.filePath}`
+    );
+  }
+
   const claim = claimNextAction("after-sign-off", job.id);
   const { routeLine, handOff } = claim === "taken"
     ? { routeLine: undefined, handOff: { handed: false } as ReturnType<typeof deliverHandOff> }
@@ -343,6 +359,7 @@ export function signOffTaskResult(
       `Signed off: ${taskId}`,
       acceptanceLine ?? `Signed off by: ${formatIdentityName(identity.workerName, identityCheck.checked)}`,
       "This records that they read the result and accept it as it stands now. It does not prove the result is correct.",
+      ...(signedOffExport.exported ? [`Signed-off copy saved to ${signedOffExport.filePath}`] : []),
       ...(routeLine ? ["", routeLine] : []),
       ...(handOff.message ? ["", handOff.message] : []),
     ].join("\n"),

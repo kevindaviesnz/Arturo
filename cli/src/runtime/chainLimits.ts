@@ -128,3 +128,15 @@ export const OWNER_CHANGE_LOOSENING_HOURS = 12;
  * (item 35).
  */
 export const HOSTED_RELAY_LOOSENING_HOURS = 12;
+
+/**
+ * After this many wrong recovery codes, recovery is locked (THREAT_MODEL
+ * item 36). A constant: no flag, setting or environment variable changes it.
+ */
+export const OWNER_RECOVERY_MAX_GUESSES = 5;
+
+/**
+ * How long recovery stays locked after too many wrong codes (THREAT_MODEL
+ * item 36). A constant: no flag, setting or environment variable shortens it.
+ */
+export const OWNER_RECOVERY_LOCKOUT_HOURS = 24;

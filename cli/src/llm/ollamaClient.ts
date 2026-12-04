@@ -5,6 +5,23 @@ import {
 const DEFAULT_OLLAMA_GENERATE_URL =
   "http://127.0.0.1:11434/api/generate";
 
+const DEFAULT_OLLAMA_NUM_CTX = 8192;
+
+/**
+ * Resolves the context window requested from local Ollama. Defaults to 8192
+ * tokens so multi-step workflow prompts and earlier drafts are not silently
+ * truncated at Ollama's smaller 2048/4096 default; override via
+ * `ARTURO_OLLAMA_NUM_CTX` if running on tighter memory. PURE apart from env.
+ */
+export function resolveOllamaNumCtx(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): number {
+  const raw = environment.ARTURO_OLLAMA_NUM_CTX?.trim();
+  if (!raw) return DEFAULT_OLLAMA_NUM_CTX;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 1024 ? parsed : DEFAULT_OLLAMA_NUM_CTX;
+}
+
 export type OllamaGenerateParams = {
   model: string;
   prompt: string;
@@ -77,6 +94,9 @@ export async function generateWithOllama(
               params.prompt,
             stream:
               false,
+            options: {
+              num_ctx: resolveOllamaNumCtx(),
+            },
           }),
         }
       );

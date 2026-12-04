@@ -96,7 +96,7 @@ type Values = { readonly business?: string; readonly who?: string; readonly by?:
 /** The fixed wording for each refusal. PURE: No side effects. */
 export const WEB_SEARCH_REFUSAL_WORDING: Readonly<Record<WebSearchRefusalCode, (v: Values) => string>> = {
   web_search_sign_in_needed: () =>
-    "Web search is turned on from the company page by someone signed in who can sign off work, with a reason. It can't be turned on at the terminal, or with sign-in off.",
+    "Web search cannot be turned on directly at the terminal or with sign-in off. It requires a signed-in person who can sign off work, with a reason.",
   web_search_not_your_business: () => "That is not your business.",
   web_search_cannot_sign_off: (v) => `Only someone at ${v.business ?? "this business"} who can sign off work may turn web search on or off.${v.who ? ` ${v.who} cannot.` : ""}`,
   web_search_reason_needed: () => "Say why web search should be on. The reason is kept with the setting.",
@@ -105,7 +105,7 @@ export const WEB_SEARCH_REFUSAL_WORDING: Readonly<Record<WebSearchRefusalCode, (
   web_search_not_set_up: () => "Web search isn't set up on this computer (ARTURO_WEB_SEARCH_PROVIDER), so it can't be used.",
   web_search_already_on: (v) => `Web search is already on for ${v.business ?? "this business"}.`,
   web_search_already_off: (v) => `Web search is already off for ${v.business ?? "this business"}.`,
-  web_search_off: (v) => `Web search is off for ${v.business ?? "this business"}. Someone who can sign off work can turn it on from the company page.`,
+  web_search_off: (v) => `Web search is off for ${v.business ?? "this business"}. It stays off unless enabled by a signed-in person who can sign off work.`,
   web_search_unverified: (v) => `A web search setting was found for ${v.business ?? "this business"} that Arturo could not verify, so web search counts as off. Someone who can sign off work can turn it on again.`,
   web_search_lapsed: (v) => `Web search was turned on by ${v.by ?? "someone"}, who can no longer sign off work here, so it lapsed and counts as off. Someone who can sign off work can turn it on again.`,
   web_search_provider_changed: (v) => `Web search was turned on for ${v.was ?? "another search provider"}. This computer now uses ${v.now ?? "another"}, so web search counts as off until someone who can sign off work turns it on again.`,

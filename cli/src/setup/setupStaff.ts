@@ -53,8 +53,8 @@ type StaffState =
   | { readonly stage: "person-role"; readonly enterpriseId: string; readonly name: string }
   | { readonly stage: "person-confirm"; readonly enterpriseId: string; readonly name: string; readonly option: RoleOption }
   | { readonly stage: "people-next"; readonly enterpriseId: string }
-  | { readonly stage: "ai-pick"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number }
-  | { readonly stage: "ai-name"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number }
+  | { readonly stage: "ai-pick"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number; readonly solo?: boolean }
+  | { readonly stage: "ai-name"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number; readonly solo?: boolean }
   | { readonly stage: "drafts-ask"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number; readonly worker: string }
   | { readonly stage: "drafts-who"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number; readonly worker: string }
   | { readonly stage: "drafts-signer"; readonly enterpriseId: string; readonly as: string; readonly functionIds: readonly string[]; readonly index: number; readonly worker: string; readonly draftsFor: string }
@@ -74,12 +74,13 @@ export function clearStaffStep(): void {
   pending = undefined;
 }
 
-function entry(label: string, body: string): WorkStreamEntry {
-  const footer = ["", "b  Back", "q  Quit"].join("\n");
+function entry(label: string, body: string, showFooter = true): WorkStreamEntry {
+  const footer = showFooter ? '\n\n(Type "back" for previous step · Esc to leave setup)' : "";
+  const heading = label ? `${label}\n\n` : "";
   return {
     actor: "Arturo",
     label: "Step 3 of 4",
-    body: wrapSetupText(`${label}\n\n${body}${footer}`),
+    body: wrapSetupText(`${heading}${body}${footer}`),
   };
 }
 
@@ -143,25 +144,50 @@ export function formatStaffList(enterpriseId: string): string {
  * Plain-words staff summary, never "Staff complete". SIDE EFFECT: Reads staff, marks and grants.
  */
 export function formatStaffSummary(enterpriseId: string): string {
-  const lines: string[] = [];
-  const signer = listPeople(enterpriseId).find((person) => person.canSignOff && person.status !== "suspended");
-  const signerName = signer?.name ?? "someone who can sign off";
+  const owners = new Set(ownersOnRecord(enterpriseId).map((name) => name.toLowerCase()));
+  const staffPeople = listPeople(enterpriseId).filter((person) => !owners.has(person.name.toLowerCase()));
+  const peopleLines = staffPeople.map((person) => {
+    const role = person.canSignOff ? "Can sign off" : "Member";
+    return `${person.name}: ${role}`;
+  });
+
+  const aiNames = new Set<string>();
+  const blockedLines: string[] = [];
   for (const definition of functionsOf(enterpriseId)) {
     const mark = effectiveFunctionMark(definition.id);
     const assignments = listStaffingAssignments(definition.id);
-    const ai = assignments.find((row) => row.role === "ai" && row.workerName.trim())?.workerName;
     if (isBlockingFunctionMark(mark)) {
       const kind = mark === "locked" ? "locked" : "people only";
-      const why = mark === "people-only" ? "people only (your choice)" : "locked";
-      lines.push(`${definition.label}: ${why}. No AI. ${signerName} does the work and signs off. There is no way to add an AI worker to it. Who signs off: ${summariseSignOffRule(definition.id)}.`);
-      void kind;
-    } else if (ai) {
-      lines.push(`${definition.label}: drafted by the ${ai} (AI worker), signed off by ${signerName}. Signing off records that you read it, not that it is correct. Who signs off: ${summariseSignOffRule(definition.id)}.`);
-    } else {
-      lines.push(`${definition.label}: still needs an AI worker. ${signerName} will sign off. Who signs off: ${summariseSignOffRule(definition.id)}.`);
+      blockedLines.push(`${definition.label}: ${kind}. No AI — there is no way to add an AI worker.`);
+      continue;
+    }
+    for (const row of assignments) {
+      if (row.role === "ai" && row.workerName.trim()) {
+        aiNames.add(row.workerName.trim());
+      }
     }
   }
-  return [formatStaffList(enterpriseId), "", ...lines].join("\n");
+
+  const aiBlocks = [...aiNames].map((name) => {
+    const workerId = getWorker(name)?.id;
+    const canSignOffOwn = Boolean(
+      workerId &&
+      functionsOf(enterpriseId).some(
+        (fn) => Boolean(getAiSignOffGrant({ functionId: fn.id, workerId }))
+      )
+    );
+    return [
+      `${name} (AI worker)`,
+      `Can sign off own work: ${canSignOffOwn ? "Yes" : "No"}`,
+      "Can sign off other's work: No",
+    ].join("\n");
+  });
+
+  const sections: string[] = [];
+  if (peopleLines.length) sections.push(peopleLines.join("\n"));
+  if (aiBlocks.length) sections.push(aiBlocks.join("\n\n"));
+  if (blockedLines.length) sections.push(blockedLines.join("\n"));
+  return sections.join("\n\n");
 }
 
 function botRefusal(enterpriseId: string): readonly WorkStreamEntry[] {
@@ -247,10 +273,10 @@ function goToPeopleOrAi(enterpriseId: string, as: string, addAnotherPerson: bool
   return startAiOrSummary(enterpriseId, as);
 }
 
-function startAiOrSummary(enterpriseId: string, as: string): readonly WorkStreamEntry[] {
+function startAiOrSummary(enterpriseId: string, as: string, solo = false): readonly WorkStreamEntry[] {
   const needed = functionsNeedingAi(enterpriseId);
-  if (needed.length === 0) return finishIfReady(enterpriseId, as);
-  pending = { stage: "ai-pick", enterpriseId, as, functionIds: needed, index: 0 };
+  if (needed.length === 0) return finishIfReady(enterpriseId, as, !solo, solo);
+  pending = { stage: "ai-pick", enterpriseId, as, functionIds: needed, index: 0, ...(solo ? { solo: true } : {}) };
   return [aiPickScreen(enterpriseId, needed, 0)];
 }
 
@@ -293,45 +319,48 @@ function addAiWorker(enterpriseId: string, functionId: string, name: string): st
   return undefined;
 }
 
-function afterAiAdded(enterpriseId: string, as: string, functionIds: readonly string[], index: number, worker: string): readonly WorkStreamEntry[] {
+function afterAiAdded(enterpriseId: string, as: string, functionIds: readonly string[], index: number, worker: string, solo = false): readonly WorkStreamEntry[] {
+  if (solo) {
+    return nextAiOrFinish(enterpriseId, as, functionIds, index, true);
+  }
   pending = { stage: "drafts-ask", enterpriseId, as, functionIds, index, worker };
   return [entry(
-    "Drafts for.",
+    "Draft review.",
     [
-      `Should ${worker} draft for a named person? This is a signed standing permission called "drafts for".`,
+      `Should ${worker}'s drafts be assigned to a specific person to review?`,
       "",
-      "1  It drafts for a person",
-      "2  It works on its own",
+      "1  Yes, assign to a specific person",
+      "2  No, anyone who can sign off can review (still governed)",
     ].join("\n"),
   )];
 }
 
-function nextAiOrFinish(enterpriseId: string, as: string, functionIds: readonly string[], index: number): readonly WorkStreamEntry[] {
+function nextAiOrFinish(enterpriseId: string, as: string, functionIds: readonly string[], index: number, solo = false): readonly WorkStreamEntry[] {
   if (index + 1 < functionIds.length) {
-    pending = { stage: "ai-pick", enterpriseId, as, functionIds, index: index + 1 };
+    pending = { stage: "ai-pick", enterpriseId, as, functionIds, index: index + 1, ...(solo ? { solo: true } : {}) };
     return [aiPickScreen(enterpriseId, functionIds, index + 1)];
   }
-  return finishIfReady(enterpriseId, as);
+  return finishIfReady(enterpriseId, as, !solo, solo);
 }
 
 /**
- * "Who may sign off <X> work?", once per business function not yet answered
- * (worker sign-off final, point 4). Nothing is pre-selected; Enter, skip or 3
- * is "Decide later": only a person until then. A locked or people-only
- * function is not asked: a person must always sign it off.
+ * "Who reviews finished <X> work?", once per business function not yet answered
+ * in multi-person setup. Nothing is pre-selected; Enter, skip or 3 is
+ * "Decide later": only a person until then. A locked or people-only function is
+ * not asked: a person must always sign it off.
  */
 function whoSignsOffScreen(enterpriseId: string, functionIds: readonly string[], index: number): WorkStreamEntry {
   const definition = functionsOf(enterpriseId).find((row) => row.id === functionIds[index]);
   return entry(
-    "Who signs off.",
+    "Who reviews finished work?",
     [
-      `Who may sign off ${definition?.label ?? "this"} work?`,
+      `Who may review and sign off finished ${definition?.label ?? "this"} work?`,
       "",
-      "1  Only a person",
-      "2  A person or an AI worker",
+      "1  Only a person (recommended)",
+      "2  A person or an AI worker (configured separately later)",
       "3  Decide later (only a person until then)",
       "",
-      "An AI worker can accept a result only if the owner also gives it a grant, which takes 12 hours and can be cancelled. Only a person's sign-off releases work outside Arturo.",
+      "Anything released to clients always requires a person's sign-off.",
     ].join("\n"),
   );
 }
@@ -348,12 +377,12 @@ function nextWhoSignsOffOrFinish(enterpriseId: string, as: string, functionIds: 
     return [whoSignsOffScreen(enterpriseId, functionIds, index + 1)];
   }
   pending = undefined;
-  return finishIfReady(enterpriseId, as, false);
+  return finishIfReady(enterpriseId, as, false, false);
 }
 
-function finishIfReady(enterpriseId: string, as?: string, ask = true): readonly WorkStreamEntry[] {
+function finishIfReady(enterpriseId: string, as?: string, ask = true, solo = false): readonly WorkStreamEntry[] {
   pending = undefined;
-  if (ask && isInteractiveSession() && !refuseStaffNotReady(enterpriseId)) {
+  if (!solo && ask && isInteractiveSession() && !refuseStaffNotReady(enterpriseId)) {
     const unanswered = unansweredFunctions(enterpriseId);
     if (unanswered.length) {
       const by = as ?? listPeople(enterpriseId).find((person) => person.canSignOff && person.status !== "suspended")?.name ?? "the owner";
@@ -362,10 +391,11 @@ function finishIfReady(enterpriseId: string, as?: string, ask = true): readonly 
     }
   }
   const missing = refuseStaffNotReady(enterpriseId);
-  const body = missing
-    ? `Staff are not done yet.\n\n${missing}\n\n${formatStaffSummary(enterpriseId)}`
-    : `Staff are in place. Work can start once you give a go-ahead on the first Task.\n\n${formatStaffSummary(enterpriseId)}`;
-  return [entry("Staff.", body)];
+  if (missing) {
+    return [entry("Staff.", `Staff are not done yet.\n\n${missing}\n\n${formatStaffSummary(enterpriseId)}`)];
+  }
+  const summary = formatStaffSummary(enterpriseId);
+  return [entry("", summary ? `Your team is ready.\n\n${summary}` : "Your team is ready.", false)];
 }
 
 function registerPerson(enterpriseId: string, name: string, option: RoleOption): string | undefined {
@@ -394,7 +424,7 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
   const yes = ["y", "yes"].includes(trimmed.toLowerCase());
 
   if (pending.stage === "just-you") {
-    if (trimmed.toLowerCase() === "b" || trimmed.toLowerCase() === "back" || trimmed.toLowerCase() === "esc") {
+    if (trimmed.toLowerCase() === "b" || trimmed.toLowerCase() === "back") {
       clearStaffStep();
       return { back: true };
     }
@@ -403,7 +433,11 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
     if (yes || !picked) return [entry("Just you?", 'Reply 1 for "Just me", or 2 for "Me and others". A bare yes is not accepted.')];
     if (picked === 1) {
       const owner = pending.as ?? ownersOnRecord(pending.enterpriseId)[0];
-      if (owner) return askJustMeConfirm(pending.enterpriseId, owner);
+      if (owner) {
+        const problem = registerSigner(pending.enterpriseId, owner);
+        if (problem) return [entry("Just you?", problem)];
+        return startAiOrSummary(pending.enterpriseId, owner, true);
+      }
       return askJustMeName(pending.enterpriseId);
     }
     pending = { stage: "person-name", enterpriseId: pending.enterpriseId };
@@ -423,7 +457,7 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
     if (!isInteractiveSession()) return botRefusal(pending.enterpriseId);
     const problem = registerSigner(pending.enterpriseId, pending.name);
     if (problem) return [entry("Just you.", problem)];
-    return startAiOrSummary(pending.enterpriseId, pending.name);
+    return startAiOrSummary(pending.enterpriseId, pending.name, true);
   }
 
   if (pending.stage === "person-name") {
@@ -489,47 +523,47 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
     if (!picked) return [entry("AI workers.", 'Reply 1 to add the named AI worker, or 2 to name one. A bare yes is not accepted.')];
     const functionId = pending.functionIds[pending.index]!;
     if (picked === 2) {
-      pending = { stage: "ai-name", enterpriseId: pending.enterpriseId, as: pending.as, functionIds: pending.functionIds, index: pending.index };
+      pending = { stage: "ai-name", enterpriseId: pending.enterpriseId, as: pending.as, functionIds: pending.functionIds, index: pending.index, ...(pending.solo ? { solo: true } : {}) };
       return [entry("AI workers.", "What should the AI worker be called?")];
     }
     const definition = functionsOf(pending.enterpriseId).find((row) => row.id === functionId);
     const name = proposedAiName(definition?.label ?? "Function");
     const problem = addAiWorker(pending.enterpriseId, functionId, name);
     if (problem) return [entry("AI workers.", problem)];
-    return afterAiAdded(pending.enterpriseId, pending.as, pending.functionIds, pending.index, name);
+    return afterAiAdded(pending.enterpriseId, pending.as, pending.functionIds, pending.index, name, Boolean(pending.solo));
   }
 
   if (pending.stage === "ai-name") {
     const functionId = pending.functionIds[pending.index]!;
     const problem = addAiWorker(pending.enterpriseId, functionId, trimmed);
     if (problem) return [entry("AI workers.", problem)];
-    return afterAiAdded(pending.enterpriseId, pending.as, pending.functionIds, pending.index, tidySetupText(trimmed));
+    return afterAiAdded(pending.enterpriseId, pending.as, pending.functionIds, pending.index, tidySetupText(trimmed), Boolean(pending.solo));
   }
 
   if (pending.stage === "drafts-ask") {
     const picked = choice(trimmed, 2);
-    if (!picked) return [entry("Drafts for.", "Reply 1 if it drafts for a person, or 2 if it works on its own.")];
+    if (!picked) return [entry("Draft review.", "Reply 1 to assign drafts to a specific person, or 2 if anyone who can sign off can review.")];
     if (picked === 2) return nextAiOrFinish(pending.enterpriseId, pending.as, pending.functionIds, pending.index);
     pending = { stage: "drafts-who", enterpriseId: pending.enterpriseId, as: pending.as, functionIds: pending.functionIds, index: pending.index, worker: pending.worker };
-    return [entry("Drafts for.", `Who does ${pending.worker} draft for?`)];
+    return [entry("Draft review.", `Who should review drafts from ${pending.worker}?`)];
   }
 
   if (pending.stage === "drafts-who") {
     const who = tidySetupText(trimmed);
-    if (!who) return [entry("Drafts for.", `Who does ${pending.worker} draft for?`)];
+    if (!who) return [entry("Draft review.", `Who should review drafts from ${pending.worker}?`)];
     if (maySignOff(pending.enterpriseId, who) || listPeople(pending.enterpriseId).some((person) => person.name.toLowerCase() === who.toLowerCase() && person.canSignOff)) {
       const set = setDraftsFor({ enterpriseId: pending.enterpriseId, aiWorker: pending.worker, draftsFor: who, actor: undefined, as: pending.as });
-      if ("refused" in set) return [entry("Drafts for.", set.refused)];
+      if ("refused" in set) return [entry("Draft review.", set.refused)];
       return nextAiOrFinish(pending.enterpriseId, pending.as, pending.functionIds, pending.index);
     }
     const person = listPeople(pending.enterpriseId).find((row) => row.name.toLowerCase() === who.toLowerCase());
-    if (!person) return [entry("Drafts for.", `There is no person called ${who} at this business. Who does ${pending.worker} draft for?`)];
+    if (!person) return [entry("Draft review.", `There is no person called ${who} at this business. Who should review drafts from ${pending.worker}?`)];
     pending = { stage: "drafts-signer", enterpriseId: pending.enterpriseId, as: pending.as, functionIds: pending.functionIds, index: pending.index, worker: pending.worker, draftsFor: person.name };
     const signers = listPeople(pending.enterpriseId).filter((row) => row.canSignOff && row.status !== "suspended");
     return [entry(
-      "Who signs off.",
+      "Who reviews finished work?",
       [
-        `${person.name} cannot sign off work at this business. Who should sign off these drafts? Choose someone who can sign off.`,
+        `${person.name} cannot sign off work at this business. Choose someone who can sign off these drafts:`,
         "",
         ...signers.map((row, index) => `${index + 1}  ${row.name}`),
       ].join("\n"),
@@ -538,7 +572,7 @@ export function replyToStaffStep(reply: string): readonly WorkStreamEntry[] | St
 
   if (pending.stage === "who-signs-off") {
     const answer = trimmed.toLowerCase();
-    if (answer === "b" || answer === "back" || answer === "esc") {
+    if (answer === "b" || answer === "back") {
       if (pending.index === 0) return [whoSignsOffScreen(pending.enterpriseId, pending.functionIds, 0)];
       pending = { ...pending, index: pending.index - 1 };
       return [whoSignsOffScreen(pending.enterpriseId, pending.functionIds, pending.index)];

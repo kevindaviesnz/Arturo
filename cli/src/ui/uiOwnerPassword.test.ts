@@ -17,9 +17,19 @@ import {
   turnOnSignIn,
 } from "../identity/companySignIn";
 import { clearIdentityRecords } from "../identity/organisationIdentity";
+import { clearOwnerRecovery } from "../identity/ownerRecoveryCode";
 import { addEnterprisePerson } from "../testing/cliTestSetup";
 import { clearResetFlow } from "./uiResetFlow";
-import { clearOwnerSignIn, isOwnerSignInSecret, startOwnerSignIn } from "./uiOwnerSignIn";
+import {
+  activeOwnerPromptKind,
+  answerDecisionOrHandoverPassword,
+  clearOwnerSignIn,
+  isOwnerSignInOpen,
+  isOwnerSignInSecret,
+  startOwnerPassword,
+  startOwnerSignIn,
+  startRecoveryCode,
+} from "./uiOwnerSignIn";
 import { routeUiLine } from "./uiLineRouter";
 import { OWNER_PASSWORD_USAGE, runOwnerPasswordCommand } from "./uiOwnerPasswordCommand";
 
@@ -34,6 +44,7 @@ const NEW_PASSWORD = "another long password";
 const reset = () => {
   clearResetFlow();
   clearOwnerSignIn();
+  clearOwnerRecovery();
   clearSignIn();
   clearSignInGuesses();
   clearIdentityRecords();
@@ -59,7 +70,7 @@ describe("setOwnerPasswordAtTerminal", () => {
     expect(ownerPasswordStatus(enterpriseId)).toEqual({ state: "off" });
 
     const outcome = setOwnerPasswordAtTerminal({ enterpriseId, owner: "Amy Wise", password: PASSWORD });
-    expect(outcome).toEqual({ owner: "Amy Wise", turnedOn: true });
+    expect(outcome).toMatchObject({ owner: "Amy Wise", turnedOn: true, recoveryCode: expect.stringMatching(/^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/) });
     expect(ownerPasswordStatus(enterpriseId)).toMatchObject({ state: "has-password", owner: "Amy Wise" });
     expect("token" in signIn({ name: "Amy Wise", password: PASSWORD, from: "terminal" })).toBe(true);
   });
@@ -81,8 +92,13 @@ describe("setOwnerPasswordAtTerminal", () => {
     if ("refused" in turned) throw new Error(turned.refused);
     expect(ownerPasswordStatus(enterpriseId)).toMatchObject({ state: "no-password", owner: "Amy Wise" });
 
-    // The name given is ignored: the owner on record is the one who gets it.
-    expect(setOwnerPasswordAtTerminal({ enterpriseId, owner: "Someone Else", password: PASSWORD })).toEqual({ owner: "Amy Wise", turnedOn: false });
+    // The name given is ignored: the owner on record is the one who gets it,
+    // and their first password also issues their one-time recovery code.
+    expect(setOwnerPasswordAtTerminal({ enterpriseId, owner: "Someone Else", password: PASSWORD })).toEqual({
+      owner: "Amy Wise",
+      turnedOn: false,
+      recoveryCode: expect.stringMatching(/^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/),
+    });
     expect("token" in signIn({ name: "Amy Wise", password: PASSWORD, from: "terminal" })).toBe(true);
   });
 
@@ -139,7 +155,7 @@ describe("/owner-password at the terminal", () => {
     expect(isOwnerSignInSecret()).toBe(false);
     expect(text(await say(""))).toContain("Who owns Harbour Legal?");
 
-    expect(text(await say("Amy Wise"))).toContain("Choose a password of at least 10 characters");
+    expect(text(await say("Amy Wise"))).toContain("Choose a password of at least 8 characters");
     expect(isOwnerSignInSecret()).toBe(true);
     const typedOnce = await routeUiLine(PASSWORD);
     expect(typedOnce.route).toBe("confirmation");
@@ -193,5 +209,35 @@ describe("/owner-password at the terminal", () => {
     const asked = startOwnerSignIn("wipe Arturo", () => []);
     expect(asked[0]!.body).toContain("/owner-password");
     expect(asked[0]!.body).not.toMatch(/company page/i);
+  });
+
+  it("clears competing secret prompts, reprompts on empty masked input, and directs forgotten passwords to /owner-change recover", async () => {
+    const enterpriseId = business();
+    addEnterprisePerson({ enterpriseId, name: "Amy Wise", role: "approver" });
+    const set = setOwnerPasswordAtTerminal({ enterpriseId, owner: "Amy Wise", password: PASSWORD });
+    if ("refused" in set) throw new Error(set.refused);
+
+    const changePrompt = startOwnerPassword({ enterpriseId, business: "Harbour Legal" });
+    expect(changePrompt[0]!.body).toContain("/owner-change recover");
+    expect(changePrompt[0]!.body).toContain("THREAT_MODEL item 36");
+    expect(activeOwnerPromptKind()).toBe("password");
+
+    // Starting a recovery code prompt clears the prior password prompt cleanly.
+    startRecoveryCode(() => []);
+    expect(activeOwnerPromptKind()).toBe("recovery-code");
+    expect(isOwnerSignInOpen()).toBe(true);
+    const emptyReply = await answerDecisionOrHandoverPassword("");
+    expect(emptyReply?.[0]?.body).toContain("Type the recovery code");
+    expect(activeOwnerPromptKind()).toBe("recovery-code");
+
+    // Typing cancel (or ESC) exits the recovery prompt cleanly without changing state.
+    const cancelled = await answerDecisionOrHandoverPassword("cancel");
+    expect(cancelled?.[0]?.body).toContain("Nothing was changed.");
+    expect(activeOwnerPromptKind()).toBeUndefined();
+    expect(isOwnerSignInOpen()).toBe(false);
+
+    // Starting owner sign-in clears any prior prompt cleanly.
+    startOwnerSignIn("rotate recovery code", () => []);
+    expect(activeOwnerPromptKind()).toBe("owner-name");
   });
 });

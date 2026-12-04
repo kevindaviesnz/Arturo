@@ -36,10 +36,12 @@ import crypto from "node:crypto";
 
 import { abilitiesOf } from "../capabilities/abilities";
 import { getBusinessFunctionDefinition, listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
+import { effectiveFunctionMark, isBlockingFunctionMark } from "../business/functionMark";
 import { peopleOf } from "../clients/clientCommands";
 import { maySignOff } from "../identity/companySignIn";
 import { getWorker } from "../control/workers";
 import { listStaffingAssignments } from "../staffing/staffingStore";
+import { getPracticeSetting } from "../work/practiceSetting";
 import {
   clearPersistedPassOns,
   deletePassOnRule,
@@ -71,6 +73,12 @@ export type PassOnRule = {
   readonly mode: PassOnMode;
   /** For "send": the business function whose AI worker checks results first. */
   readonly toFunctionId?: string;
+  /**
+   * For "send" on low-risk Functions: the reviewer replies VERDICT: PASS or
+   * VERDICT: REJECT; only passing results are exported to the local outputs
+   * folder, while rejections are recorded in Arturo and never sent back.
+   */
+  readonly gate?: boolean;
   /** For "route": the steps, in order, after this business function. */
   readonly steps?: readonly RouteStep[];
   /** For "route": this business function's own result is signed off before the route goes on. */
@@ -139,6 +147,14 @@ export type PassOnDelivery = {
   readonly stepIndex?: number;
   /** Why it was not passed on after all; the result comes to a person as it is. */
   readonly stopped?: string;
+  /** Whether this pass-on check acts as a low-risk PASS/REJECT gate for local export. */
+  readonly gate?: boolean;
+  /** Recorded AI reviewer verdict when gate is true (still not human sign-off). */
+  readonly verdict?: "pass" | "reject";
+  /** Brief reason supplied by the AI reviewer for the recorded verdict. */
+  readonly verdictReason?: string;
+  /** Timestamp when the AI reviewer verdict was recorded. */
+  readonly verdictAt?: number;
   /** What the check said when the result was signed off: kept with the sign-off. */
   readonly seenAtSignOff?: {
     readonly by: string;
@@ -163,6 +179,7 @@ function rulePayload(rule: PassOnRule): string {
     enterpriseId: rule.enterpriseId,
     mode: rule.mode,
     ...(rule.toFunctionId ? { toFunctionId: rule.toFunctionId } : {}),
+    ...(rule.gate ? { gate: true } : {}),
     ...(rule.steps ? { steps: rule.steps.map((step) => ({ functionId: step.functionId, instruction: step.instruction })) } : {}),
     ...(rule.pauseFirst !== undefined ? { pauseFirst: rule.pauseFirst } : {}),
     setBy: rule.setBy,
@@ -233,6 +250,8 @@ export type PassOnSetting = {
   readonly functionId: string;
   readonly mode: string;
   readonly to?: string;
+  /** For "send": low-risk PASS/REJECT review gate for local output export. */
+  readonly gate?: boolean;
   /** For "route": each step's business function (id or name) and instruction, in order. */
   readonly steps?: readonly { readonly to: string; readonly instruction: string }[];
   /** For "route": stop for a person to sign off this business function's own result first. Unset means yes. */
@@ -296,6 +315,14 @@ export function checkPassOn(input: PassOnSetting): { readonly rule: PassOnRule; 
     const target = listBusinessFunctionDefinitionsByEnterprise(input.enterpriseId).find((candidate) => candidate.id === to || candidate.label.toLowerCase() === to.toLowerCase());
     const refusal = refusePassOnTarget({ enterpriseId: input.enterpriseId, fromFunctionId: definition.id, toFunctionId: target?.id ?? to });
     if (refusal) return { refused: refusal };
+    if (input.gate) {
+      if (getPracticeSetting(input.enterpriseId).lawPractice) {
+        return { refused: "Automatic AI pass/reject gating is not available on a law practice. Results come back for a person to sign off." };
+      }
+      if (isBlockingFunctionMark(effectiveFunctionMark(definition.id))) {
+        return { refused: `${definition.label} is marked locked or people-only, so an AI worker cannot gate its results.` };
+      }
+    }
     toFunctionId = target!.id;
   }
   const rule: PassOnRule = {
@@ -303,6 +330,7 @@ export function checkPassOn(input: PassOnSetting): { readonly rule: PassOnRule; 
     enterpriseId: input.enterpriseId,
     mode: input.mode,
     ...(toFunctionId ? { toFunctionId } : {}),
+    ...(input.mode === "send" && input.gate ? { gate: true } : {}),
     ...(steps ? { steps, pauseFirst: input.pauseFirst !== false } : {}),
     setBy: setter,
     setAt: input.now ?? Date.now(),
@@ -394,6 +422,9 @@ export function describePassOn(rule: PassOnRule | undefined): string {
     return `Results go along a route: ${names.join(", then ")}, each step working from the one before. A person signs off each document${rule.pauseFirst !== false ? `, and this business function's own result is signed off before the route goes on` : ""}.`;
   }
   const to = getBusinessFunctionDefinition(rule.toFunctionId ?? "");
+  if (rule.gate) {
+    return `Results go to ${to?.label ?? "another business function"} first to pass or reject (AI gate). Passing results are saved to your outputs folder (marked AI-checked, not human sign-off); rejected results are recorded in Arturo and never sent back.`;
+  }
   return `Results go to ${to?.label ?? "another business function"} first, to be checked, then to a person to sign off.`;
 }
 

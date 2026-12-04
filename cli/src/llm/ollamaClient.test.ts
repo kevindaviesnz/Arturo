@@ -9,6 +9,7 @@ import {
 import {
   formatSafeOllamaUrl,
   generateWithOllama,
+  resolveOllamaNumCtx,
 } from "./ollamaClient";
 
 describe("Ollama error privacy", () => {
@@ -44,5 +45,11 @@ describe("Ollama unreachable message", () => {
     await expect(
       generateWithOllama({ model: "llama3.2:latest", prompt: "hi" })
     ).rejects.not.toThrow(/fetch failed/);
+  });
+
+  it("requests a generous num_ctx by default and respects ARTURO_OLLAMA_NUM_CTX", () => {
+    expect(resolveOllamaNumCtx({})).toBe(8192);
+    expect(resolveOllamaNumCtx({ ARTURO_OLLAMA_NUM_CTX: "16384" })).toBe(16384);
+    expect(resolveOllamaNumCtx({ ARTURO_OLLAMA_NUM_CTX: "512" })).toBe(8192);
   });
 });

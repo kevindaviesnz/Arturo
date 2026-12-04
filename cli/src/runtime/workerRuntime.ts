@@ -2,6 +2,7 @@ import { workerBelongsToEnterprise } from "../identity/organisationIdentity";
 import { FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { readResultSetAsideStanding, recordSystemSetAside } from "./resultSetAside";
+import { exportCompletedTaskOutput } from "./taskOutputExport";
 import { claimNextAction, finishNextAction, replayNextActions } from "./nextActions";
 import { resolveJobEnterpriseId } from "./jobOrganisation";
 import { isWorkerAvailableForNewTask } from "../control/workers";
@@ -3002,7 +3003,36 @@ export async function runAfterCompletion(
   // it creates the check through createTask.
   {
     try {
-      const { deliverPassOn } = await import("./resultPassOn");
+      const { deliverPassOn, recordPassOnGateVerdict } = await import("./resultPassOn");
+      const verdict = recordPassOnGateVerdict(finished);
+      if (verdict) {
+        if (verdict.verdict === "pass") {
+          broadcaster(
+            "job.pass_on_passed",
+            "info",
+            `${verdict.checkerWorker} (${verdict.checkTaskId}) passed Task ${verdict.sourceTaskId}: ${verdict.reason}`
+          );
+          const sourceJob = getJob(verdict.sourceTaskId);
+          if (sourceJob) {
+            const exportedSource = exportCompletedTaskOutput(sourceJob, process.env, {
+              aiReviewNote: `Passed by ${verdict.checkerWorker} (${verdict.checkTaskId}) — unverified AI check, not human sign-off`,
+            });
+            if (exportedSource.exported) {
+              broadcaster(
+                "job.output.exported",
+                "info",
+                `Saved output for ${sourceJob.id} to ${exportedSource.filePath}`
+              );
+            }
+          }
+        } else {
+          broadcaster(
+            "job.pass_on_rejected",
+            "warn",
+            `${verdict.checkerWorker} (${verdict.checkTaskId}) rejected Task ${verdict.sourceTaskId}: ${verdict.reason}`
+          );
+        }
+      }
       const passed = deliverPassOn(finished);
       if (passed && "sent" in passed) {
         broadcaster("job.queued", "info", `Task ${finished.id} was passed on, as Task ${passed.sent}`);
@@ -3012,6 +3042,17 @@ export async function runAfterCompletion(
     } catch (error) {
       broadcaster("job.pass_on_failed", "error", `Passing on Task ${finished.id} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  // Export after pass-on delivery so gated results wait for their reviewer's
+  // PASS verdict instead of landing in the outputs folder unchecked.
+  const exported = exportCompletedTaskOutput(finished);
+  if (exported.exported) {
+    broadcaster(
+      "job.output.exported",
+      "info",
+      `Saved output for ${finished.id} to ${exported.filePath}`
+    );
   }
 
   await measureRuntimeJobOutcome(

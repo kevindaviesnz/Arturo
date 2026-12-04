@@ -1,7 +1,14 @@
 import "dotenv/config";
 import readline from "node:readline";
 import { type WorkStreamEntry } from "./uiState";
-import { classifyUiLine, isGuidedFlowOpen, routeUiLine } from "./uiLineRouter";
+import {
+  activeGuidedModuleName,
+  activeGuidedModuleProgress,
+  classifyUiLine,
+  isGuidedFlowOpen,
+  isResetModulePending,
+  routeUiLine,
+} from "./uiLineRouter";
 import { BOT_USAGE, parseBotArguments, type BotRunMode } from "../bot/botArgs";
 import { createReadlineBotTerminal } from "../bot/botTerminal";
 import { startBotRun } from "../bot/startBotRun";
@@ -14,12 +21,22 @@ import { clearBackgroundOutputRepl, registerBackgroundOutputRepl } from "../repl
 import { listEnterprises } from "../enterprise/enterpriseStore";
 import { SUPPLIED_ARTEFACTS_END } from "../artefacts/artefactStore";
 import { describeActivity, startActivityIndicator } from "./uiActivityIndicator";
-import { isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { activeOwnerPromptKind, isOwnerSignInSecret } from "./uiOwnerSignIn";
+import { getActiveTerminalUserName } from "./uiUserSession";
+import { UI_PRIMARY_COMMANDS } from "./uiCommandHelp";
+import {
+  createSlashCommandCompleter,
+  resolvePromptPresentation,
+  type PromptPresentation,
+} from "./uiPromptState";
+import { isSetupFlowActive } from "../setup/setupFlow";
+import { getActiveWorkerChat } from "../chat/workerChat";
 import { dropFromReadlineHistory, maskEcho, treatSubmittedLine } from "./uiSecretLine";
 import { finishInterruptedReset } from "../reset/resetWipe";
 import { isInteractiveSession } from "../core/interactivity";
 import { formatHandBackSessionLine, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffSessionStart } from "../business/signOffHomeLines";
+import { formatStartupGovernanceLine } from "./uiGovernanceSummary";
 import { formatSandboxStartupWarning, liveTrustedHostDevFacts } from "../runtime/workerSandboxPolicy";
 
 // Only the markup the shared formatters actually emit. Matching anything in
@@ -41,6 +58,11 @@ export type LineInterfacePalette = {
   readonly lime: string;
   readonly mint: string;
   readonly cyan: string;
+  readonly amber: string;
+  readonly violet: string;
+  readonly modulePill: string;
+  readonly chatPill: string;
+  readonly securityPill: string;
   readonly text: string;
   readonly muted: string;
   readonly border: string;
@@ -108,6 +130,12 @@ export function createLineInterfacePalette(
       lime: "\u001b[38;2;184;255;88m",
       mint: "\u001b[38;2;94;239;190m",
       cyan: "\u001b[38;2;103;220;229m",
+      amber: "\u001b[38;2;255;196;77m",
+      violet: "\u001b[38;2;186;148;255m",
+      // WCAG 2.1 AA (>= 4.5:1) foreground/background pairs across themes.
+      modulePill: "\u001b[48;2;235;168;46m\u001b[38;2;20;18;14m",
+      chatPill: "\u001b[48;2;92;56;184m\u001b[38;2;255;255;255m",
+      securityPill: "\u001b[48;2;185;36;58m\u001b[38;2;255;255;255m",
       red: "\u001b[38;2;255;107;125m",
     };
   }
@@ -118,6 +146,11 @@ export function createLineInterfacePalette(
       lime: "\u001b[38;2;79;101;0m",
       mint: "\u001b[38;2;0;105;87m",
       cyan: "\u001b[38;2;0;101;112m",
+      amber: "\u001b[38;2;154;86;0m",
+      violet: "\u001b[38;2;92;50;176m",
+      modulePill: "\u001b[48;2;154;86;0m\u001b[38;2;255;255;255m",
+      chatPill: "\u001b[48;2;88;48;176m\u001b[38;2;255;255;255m",
+      securityPill: "\u001b[48;2;168;28;50m\u001b[38;2;255;255;255m",
       red: "\u001b[38;2;180;35;59m",
     };
   }
@@ -128,6 +161,11 @@ export function createLineInterfacePalette(
     lime: "\u001b[38;2;112;121;0m",
     mint: "\u001b[38;2;0;132;109m",
     cyan: "\u001b[38;2;0;128;137m",
+    amber: "\u001b[38;2;196;126;0m",
+    violet: "\u001b[38;2;134;88;214m",
+    modulePill: "\u001b[48;2;214;142;18m\u001b[38;2;20;18;14m",
+    chatPill: "\u001b[48;2;92;56;184m\u001b[38;2;255;255;255m",
+    securityPill: "\u001b[48;2;176;32;54m\u001b[38;2;255;255;255m",
     red: "\u001b[38;2;190;70;87m",
   };
 }
@@ -249,7 +287,7 @@ export function formatEmptyEnterpriseHint(
     return undefined;
   }
 
-  return 'Tip: to get started, enter /enterprise';
+  return "Tip: to get started, enter /setup (or /enterprise)";
 }
 
 function normalizeHeadingText(
@@ -784,9 +822,79 @@ function renderBodyLine(
   );
 }
 
+/** Formats the compact pill label with its non-colour glyph and optional step counter. PURE. */
+export function formatModulePillLabel(presentation: PromptPresentation): string {
+  const base = (presentation.badge ?? presentation.mode).toUpperCase();
+  const withGlyph = presentation.glyph ? `${presentation.glyph} ${base}` : base;
+  return presentation.step
+    ? `${withGlyph} · ${presentation.step.current}/${presentation.step.total}`
+    : withGlyph;
+}
+
+/**
+ * Formats a quiet single-line boundary cue when the operator leaves a guided
+ * module, Worker Chat, or security prompt and returns to the top-level shell.
+ * Returns undefined if no module was exited. PURE.
+ */
+export function formatModuleExitLine(
+  before: PromptPresentation,
+  after: PromptPresentation,
+  enableColour = useColour,
+  palette: LineInterfacePalette = ansi
+): string | undefined {
+  if (before.mode === "idle") return undefined;
+  const sameModule =
+    after.mode === before.mode &&
+    (after.badge ?? "") === (before.badge ?? "");
+  if (sameModule) return undefined;
+  if (after.mode !== "idle") return undefined;
+
+  const label = (before.badge ?? before.mode).toUpperCase();
+  const verb = before.mode === "chat" ? "Left" : "Exited";
+  const text = `← ${verb} ${label} · back at Arturo`;
+  return enableColour ? `${palette.muted}${text}${palette.reset}` : text;
+}
+
+/** Formats the readline prompt with a colour pill, glyph, step counter, and accent. PURE. */
+export function formatPromptDisplay(
+  presentation: PromptPresentation,
+  palette: LineInterfacePalette = ansi,
+  enableColour = useColour
+): string {
+  const wrap = (value: string, ...codes: string[]): string =>
+    enableColour ? `\u0001${codes.join("")}\u0002${value}\u0001${palette.reset}\u0002` : value;
+  const inputTone = enableColour ? `\u0001${palette.text}\u0002` : "";
+
+  if (presentation.mode === "idle") {
+    const badgePart = presentation.badge ? ` ${wrap(`[${presentation.badge}]`, palette.muted)}` : "";
+    return `\n${wrap("arturo", palette.bold, palette.mint)}${badgePart} ${wrap("›", palette.bold, palette.mint)} ${inputTone}`;
+  }
+
+  const label = formatModulePillLabel(presentation);
+  const accent =
+    presentation.mode === "security"
+      ? palette.red
+      : presentation.mode === "chat"
+        ? palette.violet
+        : palette.amber;
+  const pill =
+    presentation.mode === "security"
+      ? palette.securityPill
+      : presentation.mode === "chat"
+        ? palette.chatPill
+        : palette.modulePill;
+  const pillText = enableColour ? wrap(` ${label} `, palette.bold, pill) : `[${label}]`;
+  const hintPart = presentation.hint ? ` ${wrap(`(${presentation.hint})`, palette.muted)}` : "";
+
+  return `\n${wrap("arturo", palette.bold, accent)} ${pillText}${hintPart} ${wrap("›", palette.bold, accent)} ${inputTone}`;
+}
+
 /** Formats one entry exactly as it appears in terminal scrollback. */
 export function formatLineInterfaceDisplayEntry(
-  entry: WorkStreamEntry
+  entry: WorkStreamEntry,
+  presentation?: PromptPresentation,
+  enableColour = useColour,
+  palette: LineInterfacePalette = ansi
 ): string {
   const plain = formatLineInterfaceEntry(entry);
   const [heading] = plain.split("\n");
@@ -807,15 +915,41 @@ export function formatLineInterfaceDisplayEntry(
       body,
       verbatim
     );
+  const paint = (value: string, ...codes: string[]): string =>
+    enableColour ? `${codes.join("")}${value}${palette.reset}` : value;
+
+  const inActiveMode = Boolean(presentation && presentation.mode !== "idle");
+  const modeAccent =
+    presentation?.mode === "security"
+      ? palette.red
+      : presentation?.mode === "chat"
+        ? palette.violet
+        : palette.amber;
+  const modePill =
+    presentation?.mode === "security"
+      ? palette.securityPill
+      : presentation?.mode === "chat"
+        ? palette.chatPill
+        : palette.modulePill;
+
+  const renderedBody = body.map((line, index) =>
+    renderBodyLine(line, valueColumn, verbatim[index])
+  );
+
+  if (inActiveMode && enableColour && presentation) {
+    const rail = paint("┃", modeAccent);
+    const pillLabel = formatModulePillLabel(presentation);
+    const headingLine = `${rail} ${paint(` ${pillLabel} `, palette.bold, modePill)} ${paint(
+      heading.replace(/^[◆×]\s*/, ""),
+      palette.bold,
+      failed ? palette.red : modeAccent
+    )}`;
+    return [headingLine, ...renderedBody.map((line) => `${rail} ${line}`)].join("\n");
+  }
+
   return [
-    colour(heading, ansi.bold, failed ? ansi.red : ansi.cyan),
-    ...body.map(
-      (line, index) => renderBodyLine(
-        line,
-        valueColumn,
-        verbatim[index]
-      )
-    ),
+    paint(heading, palette.bold, failed ? palette.red : palette.cyan),
+    ...renderedBody,
   ].join("\n");
 }
 
@@ -842,6 +976,7 @@ export function startLineInterface(
     prompt: "arturo › ",
     historySize: 500,
     removeHistoryDuplicates: true,
+    completer: createSlashCommandCompleter(UI_PRIMARY_COMMANDS),
   });
   (rl as readline.Interface & { history: string[] }).history = [
     ...loadCommandHistory(),
@@ -854,14 +989,22 @@ export function startLineInterface(
   if (writeToOutput) {
     writable._writeToOutput = (text: string) => writeToOutput(maskEcho(text, isOwnerSignInSecret() && !text.includes("arturo")));
   }
-  // The prompt carried a counter line — Functions, Workers, Tasks, Workflow
-  // runs, Humans, Human tasks, Approvals, model, session tokens — above every
-  // single turn. It repeated whether or not anything had changed, and none of
-  // it answers a question the operator asked; /overview does, on request.
+  // Show a distinct coloured pill badge + exit hint whenever a guided module,
+  // Worker Chat, or security/reset prompt is open so the operator always sees
+  // at a glance whether they are inside a module or back at the top-level shell.
+  const currentPresentation = (): PromptPresentation =>
+    resolvePromptPresentation({
+      ownerPromptKind: activeOwnerPromptKind(),
+      setupActive: isSetupFlowActive(),
+      guidedFlowOpen: isGuidedFlowOpen(),
+      guidedModule: activeGuidedModuleName(),
+      guidedStep: activeGuidedModuleProgress(),
+      resetPending: isResetModulePending(),
+      activeChatWorker: getActiveWorkerChat(),
+      signedInUser: getActiveTerminalUserName(),
+    });
   const refreshPrompt = (): void => {
-    rl.setPrompt(
-      `\n${promptColour("arturo", ansi.bold, ansi.mint)} ${promptColour("›", ansi.bold, ansi.mint)} ${promptInputColour(ansi.text)}`
-    );
+    rl.setPrompt(formatPromptDisplay(currentPresentation(), ansi, useColour));
   };
   refreshPrompt();
   registerBackgroundOutputRepl(rl, process.stdout);
@@ -894,6 +1037,14 @@ export function startLineInterface(
   // The sign-off Home lines: a quiet line, never red or flashing (worker
   // sign-off final, stories 7 and 9). A failure to read them never stops
   // the terminal from starting.
+  try {
+    const governanceLine = formatStartupGovernanceLine(process.env);
+    if (governanceLine) {
+      process.stdout.write(`\n${colour(governanceLine, ansi.muted)}\n`);
+    }
+  } catch {
+    // Never blocks startup.
+  }
   try {
     const signOffLines = formatSignOffSessionStart();
     if (signOffLines.length) {
@@ -980,9 +1131,12 @@ export function startLineInterface(
       // operator's partial answer sitting in the buffer for the next command.
       rl.write(null, { ctrl: true, name: "u" } as never);
       void (async () => {
+        const before = currentPresentation();
         const { entries } = await routeUiLine("cancel");
+        const after = currentPresentation();
+        const exitLine = formatModuleExitLine(before, after, useColour, ansi);
         process.stdout.write(
-          `\n${entries.map(formatLineInterfaceDisplayEntry).join("\n\n")}\n\n`
+          `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry)).join("\n\n")}${exitLine ? `\n${exitLine}` : ""}\n\n`
         );
         refreshPrompt();
         rl.prompt();
@@ -1007,12 +1161,9 @@ export function startLineInterface(
         rl.prompt();
         return;
       }
-      // Otherwise, with a question open, Enter is an answer — an empty one.
-      // Swallowing it here is why "Description:" could not be left blank: the
-      // prompts stopped saying "or type skip", the handler was taught to take
-      // a blank reply, and the line never reached it. The operator pressed
-      // Enter, saw a fresh prompt, and pressed it again.
-      if (!isGuidedFlowOpen()) {
+      // Otherwise, with a question or masked prompt open, Enter is an answer —
+      // an empty one — so the active handler can reprompt or accept blank.
+      if (!isGuidedFlowOpen() && !secret && !isSetupFlowActive()) {
         refreshPrompt();
         rl.prompt();
         return;
@@ -1046,9 +1197,14 @@ export function startLineInterface(
       // The precedence chain lives in uiLineRouter so a bot driver runs exactly
       // the same one. Anything that only called handleUiCommand could type a
       // command but could not answer a guided-menu question.
+      const before = currentPresentation();
       const { entries } = await routeUiLine(submitted);
       activity.stop();
-      process.stdout.write(`\n${entries.map(formatLineInterfaceDisplayEntry).join("\n\n")}\n\n`);
+      const after = currentPresentation();
+      const exitLine = formatModuleExitLine(before, after, useColour, ansi);
+      process.stdout.write(
+        `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry, after)).join("\n\n")}${exitLine ? `\n${exitLine}` : ""}\n\n`
+      );
       botTerminal?.notifyTurnComplete(treated.shownAs, entries);
     } catch (error) {
       activity.stop();

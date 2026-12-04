@@ -70,4 +70,15 @@ describe("the work-type pick", () => {
     expect(menu.body).toContain("More types");
     expect(menu.more.length).toBeGreaterThan(0);
   });
+
+  it("hides legal work types for non-law-practice businesses while keeping word-check locks", () => {
+    const menu = formatWorkTypeMenu({ lawPractice: false });
+    expect(menu.body).toContain("General work");
+    expect(menu.body).not.toContain("Commercial contracts");
+    expect(menu.body).not.toContain("Court work");
+    expect(menu.body).not.toContain("b Back");
+
+    const locked = formatWorkTypeMenu({ lawPractice: false, description: "Draft a will for my cousin" });
+    expect(flat(locked.body)).toContain('Locked because it mentions "will"');
+  });
 });

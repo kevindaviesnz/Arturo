@@ -17,6 +17,9 @@ describe("chain limits", () => {
     expect(limits.ENROLMENT_LINK_LIFE_MS).toBe(30 * 60 * 1000);
     expect(limits.ENROLMENT_CONFIRM_WAIT_HOURS).toBe(12);
     expect(limits.ENROLMENT_CONFIRM_WAIT_HOURS).toBe(limits.SWITCH_ON_COOLING_OFF_HOURS);
+    expect(limits.OWNER_CHANGE_LOOSENING_HOURS).toBe(12);
+    expect(limits.OWNER_RECOVERY_MAX_GUESSES).toBe(5);
+    expect(limits.OWNER_RECOVERY_LOCKOUT_HOURS).toBe(24);
   });
 
   it("lets an owner shorten the off-terminal link life, but never lengthen it", () => {

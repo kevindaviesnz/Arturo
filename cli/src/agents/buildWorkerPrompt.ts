@@ -99,6 +99,23 @@ export function formatExternalToolContextBlock(
   );
 }
 
+const WORKFLOW_STEP_PROMPT_PREFIX =
+  "# ROLE\nYou execute one bounded workflow step";
+
+/**
+ * Returns true when `task` is already a rendered "Workflow Step Execution"
+ * enterprise prompt (which carries OUTPUT_BOUNDARIES, uncertainty handling,
+ * and validation itself). Wrapping it inside "Worker Task Execution" a second
+ * time doubles prompt length and overflows smaller local context windows.
+ *
+ * PURE: No side effects.
+ */
+export function isRenderedWorkflowStepPrompt(
+  task: string
+): boolean {
+  return task.trimStart().startsWith(WORKFLOW_STEP_PROMPT_PREFIX);
+}
+
 /**
  * Builds the final prompt sent to the LLM.
  *
@@ -127,11 +144,25 @@ export function buildWorkerPrompt(
     formatExternalToolContextBlock(
       externalToolResults
     );
+  const archetypeInstructions = worker.archetype
+    ? buildArchetypeInstructionBlock(worker.archetype)
+    : "You are a task worker producing the requested deliverable from supplied information.";
+
+  if (isRenderedWorkflowStepPrompt(task)) {
+    return [
+      archetypeInstructions,
+      refinement,
+      context,
+      memory,
+      tools,
+      task,
+    ]
+      .filter((section) => section.trim().length > 0)
+      .join("\n\n");
+  }
 
   return renderEnterprisePrompt("Worker Task Execution", {
-    ARCHETYPE_INSTRUCTIONS: worker.archetype
-      ? buildArchetypeInstructionBlock(worker.archetype)
-      : "You are a task worker producing the requested deliverable from supplied information.",
+    ARCHETYPE_INSTRUCTIONS: archetypeInstructions,
     TASK: task,
     BUSINESS_CONTEXT: context,
     OPERATIONAL_MEMORY: memory,

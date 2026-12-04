@@ -41,8 +41,14 @@ import {
   listBusinessFunctions,
 } from "../business/businessFunctionRuntimeStore";
 import {
+  getBusinessFunctionDefinition,
   getBusinessFunctionDefinitionByRuntimeId,
 } from "../business/businessFunctionDefinitionStore";
+import {
+  passOnChecking,
+  passOnOf,
+} from "../runtime/passOnRules";
+import { formatTaskGovernanceReceipt } from "./uiGovernanceSummary";
 import {
   getEnterpriseByIdOrName,
 } from "../enterprise/enterpriseStore";
@@ -309,6 +315,53 @@ function describeJobApprovalReason(jobId: string): string {
     : "a person needs to approve it before it runs";
 }
 
+function formatPassOnInspectLines(job: UiJob): readonly string[] {
+  const delivery = passOnOf(job.id);
+  if (!delivery) return [];
+  if (delivery.stopped) {
+    return [`Pass-on: Not sent — ${delivery.stopped}`];
+  }
+  if (!delivery.nextTaskId) return [];
+  const targetLabel =
+    getBusinessFunctionDefinition(delivery.toFunctionId)?.label ?? delivery.toFunctionId;
+  const checkJob = getJob(delivery.nextTaskId);
+  const reviewer = checkJob?.worker ?? checkJob?.selectedWorker ?? targetLabel;
+  if (delivery.gate && delivery.verdict === "pass") {
+    const reason = delivery.verdictReason ? ` — ${delivery.verdictReason}` : "";
+    return [
+      `AI review: PASSED by ${reviewer} (${delivery.nextTaskId})${reason}. Saved to outputs; still not human sign-off.`,
+    ];
+  }
+  if (delivery.gate && delivery.verdict === "reject") {
+    const reason = delivery.verdictReason ? ` — ${delivery.verdictReason}` : "";
+    return [
+      `AI review: REJECTED by ${reviewer} (${delivery.nextTaskId})${reason}. Not exported and not sent back.`,
+    ];
+  }
+  const state = checkJob ? describeJobStatus(checkJob.status).label.toLowerCase() : "pending";
+  return [
+    `Pass-on check: ${delivery.nextTaskId} (${targetLabel}) — ${state} (see /task inspect ${delivery.nextTaskId})`,
+  ];
+}
+
+function formatSignOffOrCheckLines(job: UiJob): readonly string[] {
+  const checking = passOnChecking(job.id);
+  if (checking) {
+    if (checking.gate && checking.verdict) {
+      const reason = checking.verdictReason ? ` — ${checking.verdictReason}` : "";
+      return [
+        `Review verdict: ${checking.verdict.toUpperCase()}${reason} (for ${checking.sourceTaskId}; checks are never signed off on their own)`,
+      ];
+    }
+    return [
+      `Check for: ${checking.sourceTaskId} (a check is never signed off on its own — sign off or set aside ${checking.sourceTaskId} instead)`,
+    ];
+  }
+  return [describeResultSignOff(job, readResultSignOffStanding(job), readAiAcceptanceStanding(job))].flatMap(
+    (line) => (line ? [`Sign-off: ${line}`] : [])
+  );
+}
+
 export function formatCurrentJobSection(
   job: UiJob,
   jobs: readonly UiJob[]
@@ -387,9 +440,11 @@ export function formatCurrentJobSection(
     ...describeRecordedDecisions(
       getApprovalChain(job.id) ?? { decisions: [] }
     ).map((line) => `Decision: ${line}`),
-    ...[describeResultSignOff(job, readResultSignOffStanding(job), readAiAcceptanceStanding(job))].flatMap(
-      (line) => (line ? [`Sign-off: ${line}`] : [])
+    ...[formatTaskGovernanceReceipt(job)].flatMap((line) =>
+      line ? [`Governance: ${line}`] : []
     ),
+    ...formatPassOnInspectLines(job),
+    ...formatSignOffOrCheckLines(job),
     "",
     formatCurrentJobOutput(
       job

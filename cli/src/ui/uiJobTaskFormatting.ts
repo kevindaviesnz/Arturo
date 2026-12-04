@@ -20,10 +20,42 @@ const RUN_CONTEXT_MARKER =
  *
  * PURE: No side effects.
  */
+const WORKFLOW_STEP_PROMPT_HEADER =
+  "# ROLE\nYou execute one bounded workflow step";
+
+const WORKFLOW_STEP_TRAILING_MARKERS = [
+  "\n\nWorkflow context:",
+  "\n\nReview-loop decision instructions:",
+  "\n\n# UNCERTAINTY AND FAILURE HANDLING",
+  "\n\nDo not invent facts",
+] as const;
+
+/**
+ * Strips the rendered "Workflow Step Execution" prompt wrapper when displaying
+ * a workflow step's instruction so `/task inspect` shows the step instruction
+ * itself rather than internal prompt boilerplate. PURE.
+ */
+function stripWorkflowPromptBoilerplate(text: string): string {
+  let result = text;
+  if (result.trimStart().startsWith(WORKFLOW_STEP_PROMPT_HEADER)) {
+    const taskMarker = result.indexOf("\nTask:\n");
+    if (taskMarker !== -1) {
+      result = result.slice(taskMarker + "\nTask:\n".length).trim();
+    }
+  }
+  for (const marker of WORKFLOW_STEP_TRAILING_MARKERS) {
+    const index = result.indexOf(marker);
+    if (index !== -1) {
+      result = result.slice(0, index).trim();
+    }
+  }
+  return result;
+}
+
 export function normalizeDisplayedJobTask(
   task: string
 ): string {
-  return task
+  return stripWorkflowPromptBoilerplate(task)
     .replace(
       /^Task:\s*/i,
       ""

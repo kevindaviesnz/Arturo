@@ -643,6 +643,28 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS function_oversight_rules (
+      function_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS function_oversight_state (
+      function_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS function_oversight_verdicts (
+      source_job_id TEXT PRIMARY KEY,
+      function_id TEXT NOT NULL,
+      recorded_at INTEGER NOT NULL,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_workflows (
+      name TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS company_sign_in (
       enterprise_id TEXT PRIMARY KEY,
       record_json TEXT NOT NULL
@@ -914,6 +936,21 @@ export function migrateRuntimeDatabase(
     );
 
     CREATE TABLE IF NOT EXISTS hosted_relay_loosening (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_recovery_codes (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_recoveries (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_emails (
       enterprise_id TEXT PRIMARY KEY,
       record_json TEXT NOT NULL
     );

@@ -6,6 +6,8 @@ import {
   clearPendingResetConfirmation,
   isResetConfirmationPending,
   abandonCommandMenu,
+  activeCommandMenuModule,
+  activeCommandMenuProgress,
   isCommandMenuActive,
   handleCommandMenuReply,
   isNextReviewActive,
@@ -21,6 +23,14 @@ import { captureUiCommandOutput } from "./uiConsoleCapture";
 import { handleTaskCreateCommand } from "../repl/taskRoutingCommands";
 import { parseUiInput, type ParsedUiInput, type WorkStreamEntry } from "./uiState";
 import { createUnhandledInputEntry } from "./uiUnhandledInput";
+import { routePlainEnglishRequest } from "./uiPlainRequestRouting";
+import {
+  answerUserSignIn,
+  clearUserSignInPrompt,
+  formatLimitedWorkerUnhandledEntry,
+  isLimitedWorkerSession,
+  isUserSignInOpen,
+} from "./uiUserSession";
 import { handleUiWorkerChatContinuation } from "./uiWorkerChatEntries";
 import { handleUiAdviseContinuation } from "./uiAdviseEntries";
 
@@ -39,6 +49,7 @@ export type UiLineRoute =
   | "advise-continuation"
   | "worker-chat"
   | "command"
+  | "plain-request"
   | "unhandled";
 
 export type UiLineRouteResult = {
@@ -97,6 +108,7 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
   clearStaffReview();
   clearNextReview();
   clearPendingModelState();
+  clearUserSignInPrompt();
   // A pending /reset is single-use too: once the person has moved on, a later
   // "yes" must never be read as the go-ahead to wipe (reset brief final, story 1).
   clearPendingResetConfirmation();
@@ -116,6 +128,7 @@ const SLASH_PREFIXED_REPLY =
 /** Whether some flow is waiting on the operator's next plain reply. */
 export function isGuidedFlowOpen(): boolean {
   return (
+    isUserSignInOpen() ||
     isAddHumanWorkerFlowActive() ||
     isCommandMenuActive() ||
     isModelMenuActive() ||
@@ -123,6 +136,34 @@ export function isGuidedFlowOpen(): boolean {
     isNextReviewActive() ||
     isResetConfirmationPending()
   );
+}
+
+/**
+ * Returns the short human-readable module name for whichever guided flow is
+ * currently open (e.g. "task", "task signoff", "watch", "staff", "model"),
+ * matching the exact precedence chain used by `routeUiLine`.
+ */
+export function activeGuidedModuleName(): string | undefined {
+  if (isUserSignInOpen()) return "sign-in";
+  if (isAddHumanWorkerFlowActive()) return "add person";
+  const menuModule = activeCommandMenuModule();
+  if (menuModule) return menuModule;
+  if (isModelMenuActive()) return "model";
+  if (isStaffReviewActive()) return "staff";
+  if (isNextReviewActive()) return "next";
+  if (isResetConfirmationPending()) return "reset";
+  return undefined;
+}
+
+/** Returns deterministic step progress (`{ current, total }`) for the open guided flow, if known. */
+export function activeGuidedModuleProgress(): { readonly current: number; readonly total: number } | undefined {
+  if (isUserSignInOpen() || isAddHumanWorkerFlowActive()) return undefined;
+  return activeCommandMenuProgress();
+}
+
+/** Whether a destructive /reset confirmation is waiting on the operator. */
+export function isResetModulePending(): boolean {
+  return isResetConfirmationPending();
 }
 
 /**
@@ -194,9 +235,13 @@ function readSubmittedLine(
 export async function routeUiLine(
   submitted: string
 ): Promise<UiLineRouteResult> {
-  // A password asked for by the owner sign-in is always the answer, even if
-  // it starts with "/": it is never run as a command or shown back.
+  // A password asked for by the owner sign-in or /sign-in is always the answer,
+  // even if it starts with "/": it is never run as a command or shown back.
   if (isOwnerSignInSecret()) {
+    if (isUserSignInOpen()) {
+      const answeredUser = answerUserSignIn(submitted);
+      if (answeredUser) return { entries: answeredUser, route: "confirmation" };
+    }
     if (isSetupOwnerPasswordSecret()) {
       return { entries: await replyToSetup(submitted), route: "guided-flow" };
     }
@@ -210,7 +255,9 @@ export async function routeUiLine(
   }
   const parsed = readSubmittedLine(submitted);
 
-  const guidedFlow = parsed.kind === "ask" && isAddHumanWorkerFlowActive()
+  const guidedFlow = parsed.kind === "ask" && isUserSignInOpen()
+    ? answerUserSignIn(parsed.request)
+    : parsed.kind === "ask" && isAddHumanWorkerFlowActive()
     ? handleAddHumanWorkerReply(parsed.request)
     : parsed.kind === "ask" && isCommandMenuActive()
       ? await handleCommandMenuReply(parsed.request)
@@ -272,7 +319,7 @@ export async function routeUiLine(
     const stopped = abandoned
       ? abandoned.unsaved
         ? `You were ${abandoned.subject}. That is not saved — nothing was created.`
-        : `You were ${abandoned.subject}. What was already saved is still there. Type /setup to continue.`
+        : `You were ${abandoned.subject}. What was already saved is still there. Type ${abandoned.subject.includes("staff") ? "/staff" : "/setup"} to continue.`
       : undefined;
     return {
       entries: stopped
@@ -299,11 +346,21 @@ export async function routeUiLine(
   if (chatContinuation) {
     return { entries: [chatContinuation], route: "worker-chat" };
   }
+  if (parsed.kind === "ask") {
+    if (!isLimitedWorkerSession()) {
+      const routed = await routePlainEnglishRequest(parsed.request);
+      if (routed) {
+        return { entries: routed, route: "plain-request" };
+      }
+    }
+  }
+  const workerFallback = formatLimitedWorkerUnhandledEntry();
   return {
     entries: [
-      createUnhandledInputEntry(
-        parsed.kind === "ask" ? parsed.request : ""
-      ),
+      workerFallback ??
+        createUnhandledInputEntry(
+          parsed.kind === "ask" ? parsed.request : ""
+        ),
     ],
     route: "unhandled",
   };

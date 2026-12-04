@@ -18,6 +18,8 @@ cli/.env.*
 
 # Local AI editor / agent worktrees
 .claude/
+.agent/
+.agents/
 
 # Coverage
 coverage/

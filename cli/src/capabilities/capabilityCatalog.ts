@@ -34,6 +34,7 @@ export const workerCapabilityDefinitions = {
   execution: restricted(5),
   backup: restricted(6),
   "email-draft": cognitive(),
+  "email-read": restricted(14),
   "email-send": restricted(7, true, "email.send"),
   "file-read": restricted(8),
   "file-write": restricted(9, true),

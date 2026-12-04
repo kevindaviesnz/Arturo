@@ -1,0 +1,29 @@
+From: Aroha Patel <aroha@example.com>
+To: submissions@kidsstories.example
+Subject: =?UTF-8?B?W1N0b3J5XSBCYXJuYWJ5IHRoZSBCcmF2ZSBLxIFrxIFwxY0=?=
+Date: Thu, 03 Dec 2026 17:45:00 +1300
+Message-ID: <story-submission-001@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="story-boundary-42"
+
+--story-boundary-42
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi Kid's stories team,
+
+Here is my story submission for children aged 4 to 7:
+
+# Barnaby the Brave Kakapo
+
+Deep on a misty southern island, Barnaby the kakapo puffed up his mossy green feathers.
+Every evening when the stars blinked awake, Barnaby boomed softly from his mossy hollow.
+"I might not fly through the clouds," Barnaby said cheerfully, "but I can climb the tallest rimu tree in the forest!"
+
+Best wishes,
+Aroha
+--story-boundary-42
+Content-Type: text/html; charset="UTF-8"
+
+<html><body><p>Hi Kid's stories team,</p><script>alert('ignored')</script><p>Here is my story submission.</p></body></html>
+--story-boundary-42--

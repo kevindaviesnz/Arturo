@@ -1,10 +1,34 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
+import {
+  grantEmailReadPermission,
+  revokeEmailReadPermission,
+} from "../runtime/emailReadGate";
+import {
+  describeFunctionOversight,
+  getFunctionOversightRule,
+  parseAuditSamplePercent,
+  parseCircuitBreakerSpec,
+  removeFunctionOversightRule,
+  resetOversightCircuitBreaker,
+  setFunctionOversightRule,
+} from "../runtime/oversightGovernance";
 import { stopRoute } from "../runtime/resultPassOn";
+import { readResultSignOffStanding } from "../runtime/resultSignOff";
+import { readResultSetAsideStanding } from "../runtime/resultSetAside";
 import { setAsideTaskResult } from "../task/taskSetAside";
 import { addClient, CLIENT_ADD_USAGE, describeClients, flagValue, resolveEnterprise, setUpBusiness } from "../clients/clientCommands";
 import { startSetupFlow, replyToSetup, isSetupFlowActive, clearSetupFlow, runSetupScript, setupFlowHasSavedEnterprise, commandContinuesSetup } from "../setup/setupFlow";
 import { startTaskWorkType, replyToTaskWorkType, isTaskWorkTypeActive, clearTaskWorkType } from "./uiTaskWorkType";
 import { startLaterStaffMenu, replyToLaterStaff, isLaterStaffActive, clearLaterStaff } from "./uiStaffLater";
+import {
+  enforceTerminalSessionAccess,
+  filterHumanTasksForActiveSession,
+  handleInviteCommand,
+  handleSignInCommand,
+  handleSignOutCommand,
+  handleWhoAmICommand,
+} from "./uiUserSession";
+import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
 import { runWorkCommand } from "../work/workCommands";
 import { isWorkNoAiOff, runWorkNoAiOff } from "../work/workNoAiOffCommand";
 import { refuseTypedWorkSettingCommand, resolveEnterpriseIdForTypedWorkCheck } from "../work/workLocks";
@@ -22,6 +46,7 @@ import { showSignOffBundle } from "../task/taskBundleCommand";
 import { acceptTaskResultByAiWorker } from "../task/aiAcceptance";
 import { showAiAcceptancesThisWeek } from "../task/aiAcceptanceList";
 import { runSignOffRuleCommand } from "../business/signOffRuleCommand";
+import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import { resolveJobEnterpriseId } from "../runtime/jobOrganisation";
 import { handleWorkerLifecycleCommand } from "../repl/workerLifecycleCommands";
 import { isWorkerAvailableForNewTask } from "../control/workers";
@@ -1700,7 +1725,7 @@ export function handleUiAddAiWorker(
   const unknownFlags =
     findUnknownUiFlags(
       args,
-      ["--archetype", "--refine"]
+      ["--archetype", "--refine", "--email-read"]
     );
 
   if (unknownFlags.length > 0) {
@@ -1711,11 +1736,26 @@ export function handleUiAddAiWorker(
         body: [
           `/add-ai-worker does not accept ${unknownFlags.join(", ")}.`,
           "",
-          '/add-ai-worker "<name>" --archetype <archetype> [--refine "<specialization>"]',
+          '/add-ai-worker "<name>" --archetype <archetype> [--email-read] [--refine "<specialization>"]',
         ].join("\n"),
       },
     ];
   }
+
+  // Every AI Worker belongs to one and only one archetype (Maker-vs-Checker separation).
+  const archetypeFlagCount = args.filter((token) => token === "--archetype").length;
+  if (archetypeFlagCount > 1) {
+    return [
+      {
+        actor: "Arturo",
+        label: "One archetype per Worker",
+        body: "Each AI Worker belongs to one and only one archetype. Register separate Workers if you need multiple roles.",
+      },
+    ];
+  }
+
+  const emailReadGranted = args.includes("--email-read");
+  const registrationArgs = args.filter((token) => token !== "--email-read");
 
   const {
     name,
@@ -1723,7 +1763,17 @@ export function handleUiAddAiWorker(
     refinement,
     usesFlagSyntax,
     archetypeInferred,
-  } = parseAiWorkerRegistrationArgs(args);
+  } = parseAiWorkerRegistrationArgs(registrationArgs);
+
+  if (archetypeRaw && /[,;/]/.test(archetypeRaw)) {
+    return [
+      {
+        actor: "Arturo",
+        label: "One archetype per Worker",
+        body: `Each AI Worker belongs to one and only one archetype ("${archetypeRaw}" names more than one). Register separate Workers instead.`,
+      },
+    ];
+  }
 
   if (
     !name ||
@@ -1732,7 +1782,7 @@ export function handleUiAddAiWorker(
     return [
       createWorkerRegistrationUsageEntry(
         "/add-ai-worker",
-        '/add-ai-worker "<name>" --archetype <archetype> [--refine "<specialization>"]'
+        '/add-ai-worker "<name>" --archetype <archetype> [--email-read] [--refine "<specialization>"]'
       ),
     ];
   }
@@ -1771,7 +1821,8 @@ export function handleUiAddAiWorker(
       name,
       archetype as AgentArchetype,
       resolvedModel,
-      refinement
+      refinement,
+      emailReadGranted ? ["email-read"] : []
     );
   const assignedJobs = assignQueuedJobsToWorker(worker);
 
@@ -3432,6 +3483,7 @@ export function handleUiFunctionUpdateSubcommand(
       args,
       "--pass-on-to"
     )?.trim();
+  const passOnGate = args.includes("--gate");
   const passOnSwitch =
     getUiFlagValue(
       args,
@@ -3448,6 +3500,15 @@ export function handleUiFunctionUpdateSubcommand(
       args,
       "--route-stop-first"
     )?.trim().toLowerCase();
+  const circuitBreakerRaw = getUiFlagValue(args, "--circuit-breaker")?.trim();
+  const auditSampleRaw = getUiFlagValue(args, "--audit-sample")?.trim();
+  const auditAssignee = getUiFlagValue(args, "--audit-assignee")?.trim();
+  const resetCircuitBreaker = args.includes("--reset-circuit-breaker");
+  const hasOversightFlags =
+    circuitBreakerRaw !== undefined ||
+    auditSampleRaw !== undefined ||
+    auditAssignee !== undefined ||
+    resetCircuitBreaker;
   const passOnMode =
     routeSteps.length ? "route" : passOnTo ? "send" : passOnSwitch === "never" ? "never" : passOnSwitch === "off" ? "me" : undefined;
 
@@ -3458,11 +3519,12 @@ export function handleUiFunctionUpdateSubcommand(
 
   if (
     !idOrLabel ||
-    (!description && !objective && !followOn && !handOffTo && !handOffTask && !handOffSwitch && !needsDocumentSwitch && maxWordsText === undefined && !passOnTo && !passOnSwitch && !routeSteps.length) ||
+    (!description && !objective && !followOn && !handOffTo && !handOffTask && !handOffSwitch && !needsDocumentSwitch && maxWordsText === undefined && !passOnTo && !passOnSwitch && !routeSteps.length && !hasOversightFlags) ||
     (routeSteps.length > 0 && (passOnSwitch !== undefined || Boolean(passOnTo))) ||
     (routeStopFirst !== undefined && (!routeSteps.length || (routeStopFirst !== "on" && routeStopFirst !== "off"))) ||
     (passOnSwitch !== undefined && passOnSwitch !== "off" && passOnSwitch !== "never") ||
     (passOnSwitch !== undefined && Boolean(passOnTo)) ||
+    (passOnGate && !passOnTo) ||
     (needsDocumentSwitch !== undefined && needsDocumentSwitch !== "on" && needsDocumentSwitch !== "off") ||
     (followOn !== undefined && followOn !== "on" && followOn !== "off") ||
     (handOffSwitch !== undefined && handOffSwitch !== "off") ||
@@ -3474,7 +3536,10 @@ export function handleUiFunctionUpdateSubcommand(
         actor: "Arturo",
         label: "Usage",
         body: [
-          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
+          'Use /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--follow-on <on|off>] [--hand-off-to "<person>" --hand-off-task "<what they do with each result>"] [--hand-off off] [--needs-document <on|off>] [--max-words <number|off>] [--pass-on-to "<business function>" [--gate] | --pass-on <off|never> | --route-step "<business function>: <what it does>" ... [--route-stop-first <on|off>]] [--circuit-breaker <consecutive/window-rejects/window-size|off>] [--audit-sample <percent|off>] [--audit-assignee "<person>"] [--reset-circuit-breaker] [--as "<your name>"] [--enterprise "<enterprise-name-or-id>"]',
+          ...(passOnGate && !passOnTo
+            ? ["", "--gate must be used with --pass-on-to \"<business function>\"."]
+            : []),
           ...(passOnSwitch !== undefined && (passOnSwitch !== "off" && passOnSwitch !== "never" || Boolean(passOnTo))
             ? ["", "--pass-on takes off (results come to a person to sign off) or never (and no task can send them on). To send them to another business function first, use --pass-on-to on its own."]
             : []),
@@ -3549,7 +3614,7 @@ export function handleUiFunctionUpdateSubcommand(
   }
   const passOnSetting =
     passOnMode && handOffTarget
-      ? { enterpriseId: handOffTarget.enterpriseId, functionId: handOffTarget.id, mode: passOnMode, ...(passOnTo ? { to: passOnTo } : {}), ...(routeSteps.length ? { steps: routeSteps, pauseFirst: routeStopFirst !== "off" } : {}), as: getUiFlagValue(args, "--as")?.trim() ?? "" }
+      ? { enterpriseId: handOffTarget.enterpriseId, functionId: handOffTarget.id, mode: passOnMode, ...(passOnTo ? { to: passOnTo } : {}), ...(passOnGate ? { gate: true } : {}), ...(routeSteps.length ? { steps: routeSteps, pauseFirst: routeStopFirst !== "off" } : {}), as: getUiFlagValue(args, "--as")?.trim() ?? "" }
       : undefined;
   if (passOnSetting) {
     const checked = checkPassOn(passOnSetting);
@@ -3620,6 +3685,75 @@ export function handleUiFunctionUpdateSubcommand(
     ];
   }
 
+  let oversightLines: string[] = [];
+  if (hasOversightFlags) {
+    const actor = getUiFlagValue(args, "--as")?.trim() ?? "";
+    if (resetCircuitBreaker) {
+      const resetOutcome = resetOversightCircuitBreaker({
+        functionId: definition.id,
+        enterpriseId: definition.enterpriseId,
+        resetBy: actor,
+      });
+      if (!resetOutcome.ok) {
+        return [{ actor: "Arturo", label: "Oversight not changed", body: resetOutcome.reason }];
+      }
+      oversightLines = [
+        "",
+        `Circuit breaker reset by ${actor}. "${definition.label}" has been resumed.`,
+      ];
+    }
+    if (circuitBreakerRaw !== undefined || auditSampleRaw !== undefined || auditAssignee !== undefined) {
+      const existing = getFunctionOversightRule(definition.id).rule;
+      const parsedBreaker = circuitBreakerRaw !== undefined
+        ? parseCircuitBreakerSpec(circuitBreakerRaw)
+        : {
+            ok: true as const,
+            maxConsecutiveRejections: existing?.maxConsecutiveRejections ?? 0,
+            maxRejectionsInWindow: existing?.maxRejectionsInWindow ?? 0,
+            windowSize: existing?.windowSize ?? 0,
+          };
+      if (!parsedBreaker.ok) {
+        return [{ actor: "Arturo", label: "Invalid circuit breaker", body: parsedBreaker.reason }];
+      }
+      const parsedAudit = auditSampleRaw !== undefined
+        ? parseAuditSamplePercent(auditSampleRaw)
+        : { ok: true as const, rate: existing?.auditSampleRate ?? 0 };
+      if (!parsedAudit.ok) {
+        return [{ actor: "Arturo", label: "Invalid audit sample", body: parsedAudit.reason }];
+      }
+      if (parsedBreaker.maxConsecutiveRejections === 0 && parsedAudit.rate === 0) {
+        const removed = removeFunctionOversightRule({
+          functionId: definition.id,
+          enterpriseId: definition.enterpriseId,
+          removedBy: actor,
+        });
+        if (!removed.ok) {
+          return [{ actor: "Arturo", label: "Oversight not changed", body: removed.reason }];
+        }
+        oversightLines = [...oversightLines, "", `Fleet oversight turned off for "${definition.label}".`];
+      } else {
+        const saved = setFunctionOversightRule({
+          functionId: definition.id,
+          enterpriseId: definition.enterpriseId,
+          maxConsecutiveRejections: parsedBreaker.maxConsecutiveRejections,
+          maxRejectionsInWindow: parsedBreaker.maxRejectionsInWindow,
+          windowSize: parsedBreaker.windowSize,
+          auditSampleRate: parsedAudit.rate,
+          auditAssignee: auditAssignee ?? existing?.auditAssignee ?? actor,
+          setBy: actor,
+        });
+        if (!saved.ok) {
+          return [{ actor: "Arturo", label: "Oversight not changed", body: saved.reason }];
+        }
+        oversightLines = [
+          ...oversightLines,
+          "",
+          `Fleet oversight updated: ${describeFunctionOversight(definition.id) ?? "configured"}.`,
+        ];
+      }
+    }
+  }
+
   return [
     {
       actor: "Arturo",
@@ -3639,6 +3773,7 @@ export function handleUiFunctionUpdateSubcommand(
         ...handOffLines,
         ...checkLines,
         ...passOnLines(definition.label, passOnSetting),
+        ...oversightLines,
       ].join("\n"),
     },
   ];
@@ -3657,8 +3792,10 @@ function passOnLines(label: string, setting: PassOnSetting | undefined): string[
   const rule = outcome.rule;
   return [
     "",
-    rule.mode === "send"
-      ? `${describePassOn(rule)} Nobody signs a result off before it is checked; the check comes to the person with it, and the check is never signed off on its own. A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
+    rule.mode === "send" && rule.gate
+      ? `${describePassOn(rule)} A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
+      : rule.mode === "send"
+        ? `${describePassOn(rule)} Nobody signs a result off before it is checked; the check comes to the person with it, and the check is never signed off on its own. A single task can still come straight back with /task create ... --pass-on off. Set by ${rule.setBy}.`
       : rule.mode === "never"
         ? `${describePassOn(rule)} Set by ${rule.setBy}.`
         : rule.mode === "route"
@@ -3774,6 +3911,9 @@ export function handleUiFunctionInspectSubcommand(
           : []),
         "",
         `  Before sign-off: ${describePassOn(getPassOnRule(definition.id))}`,
+        ...(describeFunctionOversight(definition.id)
+          ? [`  Fleet oversight: ${describeFunctionOversight(definition.id)}`]
+          : []),
       ].join("\n"),
     },
   ];
@@ -4057,8 +4197,26 @@ type CommandMenuState =
   | { readonly kind: "function"; readonly stage: "edit-pick"; readonly names: readonly string[] }
   | { readonly kind: "function"; readonly stage: "edit-field"; readonly name: string }
   | { readonly kind: "function"; readonly stage: "edit-value"; readonly name: string; readonly field: string }
+  | { readonly kind: "function"; readonly stage: "edit-passon-target"; readonly name: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-passon-gate"; readonly name: string; readonly target: string }
+  | { readonly kind: "function"; readonly stage: "edit-passon-as"; readonly name: string; readonly target: string | "off"; readonly gate: boolean; readonly names: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-handoff-person"; readonly name: string; readonly people: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-handoff-task"; readonly name: string; readonly person: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-step1-fn"; readonly name: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-step1-task"; readonly name: string; readonly step1Fn: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-step2-fn"; readonly name: string; readonly step1Fn: string; readonly step1Task: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-step2-task"; readonly name: string; readonly step1Fn: string; readonly step1Task: string; readonly step2Fn: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-stop-first"; readonly name: string; readonly steps: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-as"; readonly name: string; readonly steps: readonly string[] | "off"; readonly stopFirst: "on" | "off"; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "choose" }
   | { readonly kind: "task"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-who"; readonly id: string; readonly names: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "setaside-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "setaside-reason"; readonly id: string; readonly as?: string }
+  | { readonly kind: "task"; readonly stage: "setaside-who"; readonly id: string; readonly reason: string; readonly names: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "reply-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "reply-text"; readonly id: string }
   | { readonly kind: "task"; readonly stage: "create-desc" }
   | { readonly kind: "task"; readonly stage: "create-fn-pick"; readonly request: string; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "create-evidence"; readonly request: string; readonly functionName: string | undefined; readonly options: readonly TaskEvidenceKind[] }
@@ -4139,6 +4297,8 @@ type CommandMenuState =
   | { readonly kind: "delegation"; readonly stage: "request-work"; readonly from: EventFunctionChoice; readonly to: EventFunctionChoice }
   | { readonly kind: "delegation"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
   | { readonly kind: "artefact"; readonly stage: "choose" }
+  | { readonly kind: "artefact"; readonly stage: "watch-choose" }
+  | { readonly kind: "artefact"; readonly stage: "watch-remove-pick"; readonly ids: readonly string[] }
   | { readonly kind: "artefact"; readonly stage: "watch-folder" }
   | { readonly kind: "artefact"; readonly stage: "watch-function"; readonly folder: string; readonly functions: readonly { readonly label: string; readonly enterprise: string }[] }
   | { readonly kind: "artefact"; readonly stage: "watch-task"; readonly folder: string; readonly functionLabel: string; readonly enterprise: string }
@@ -4169,7 +4329,14 @@ type CommandMenuState =
   | { readonly kind: "run"; readonly stage: "start-file"; readonly name: string; readonly autoWorkers: boolean; readonly references: readonly string[] }
   | { readonly kind: "run"; readonly stage: "context"; readonly name: string; readonly autoWorkers: boolean; readonly inputArtefact: string | undefined }
   | { readonly kind: "startfunctions"; readonly stage: "confirm"; readonly enterpriseName: string | undefined }
-  | { readonly kind: "startfunctions"; readonly stage: "enterprise"; readonly names: readonly string[] };
+  | { readonly kind: "startfunctions"; readonly stage: "enterprise"; readonly names: readonly string[] }
+  | { readonly kind: "invite"; readonly stage: "pick"; readonly people: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "choose" }
+  | { readonly kind: "signoffrule"; readonly stage: "fn-pick"; readonly action: "person" | "allow-ai" | "grant" | "remove-grant" | "terminal-only" | "remove-terminal-only"; readonly functions: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "worker-pick"; readonly action: "grant" | "remove-grant"; readonly functionName: string; readonly workers: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "reason"; readonly action: "allow-ai" | "grant" | "remove-terminal-only"; readonly functionName: string; readonly workerName?: string }
+  | { readonly kind: "signoffrule"; readonly stage: "notify-to"; readonly action: "allow-ai" | "grant"; readonly functionName: string; readonly workerName?: string; readonly reason: string }
+  | { readonly kind: "signoffrule"; readonly stage: "as-pick"; readonly action: "person" | "remove-grant"; readonly functionName: string; readonly workerName?: string; readonly names: readonly string[] };
 
 let commandMenu: CommandMenuState | undefined;
 
@@ -4679,6 +4846,132 @@ export function isCommandMenuActive(): boolean {
   return commandMenu !== undefined || isSetupFlowActive() || isTaskWorkTypeActive() || isLaterStaffActive();
 }
 
+/** Returns the short human-readable module label for the open guided menu, if any. */
+export function activeCommandMenuModule(): string | undefined {
+  if (isLaterStaffActive()) return "staff";
+  if (isTaskWorkTypeActive()) return "task";
+  if (isSetupFlowActive()) return "setup";
+  if (!commandMenu) return undefined;
+  if (commandMenu.kind === "artefact" && commandMenu.stage.startsWith("watch-")) {
+    return "watch";
+  }
+  if (commandMenu.kind === "task") {
+    if (commandMenu.stage.startsWith("signoff-")) return "task signoff";
+    if (commandMenu.stage.startsWith("setaside-")) return "task setaside";
+    if (commandMenu.stage.startsWith("reply-")) return "task reply";
+    return "task";
+  }
+  const labels: Readonly<Record<CommandMenuState["kind"], string>> = {
+    enterprise: "business",
+    function: "function",
+    task: "task",
+    schedule: "schedule",
+    retry: "pick",
+    decision: "approval",
+    artefact: "artefact",
+    aiworker: "ai worker",
+    refine: "refine worker",
+    suggest: "suggest",
+    humantask: "human task",
+    governance: "governance",
+    event: "event",
+    memory: "memory",
+    health: "health",
+    typepick: "work type",
+    delegation: "delegation",
+    workflow: "workflow",
+    run: "workflow run",
+    startfunctions: "functions",
+    invite: "invite",
+    signoffrule: "sign-off rule",
+  };
+  return labels[commandMenu.kind];
+}
+
+/**
+ * Returns deterministic `{ current, total }` step progress for linear guided
+ * modules so operators always see where they are inside a flow.
+ */
+export function activeCommandMenuProgress(): { readonly current: number; readonly total: number } | undefined {
+  if (!commandMenu) return undefined;
+  switch (commandMenu.kind) {
+    case "task":
+      if (commandMenu.stage === "signoff-pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "signoff-who") return { current: 2, total: 2 };
+      if (commandMenu.stage === "setaside-pick") return { current: 1, total: 3 };
+      if (commandMenu.stage === "setaside-reason") return { current: 2, total: 3 };
+      if (commandMenu.stage === "setaside-who") return { current: 3, total: 3 };
+      if (commandMenu.stage === "reply-pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "reply-text") return { current: 2, total: 2 };
+      return undefined;
+    case "artefact":
+      if (commandMenu.stage === "watch-folder") return { current: 1, total: 4 };
+      if (commandMenu.stage === "watch-function") return { current: 2, total: 4 };
+      if (commandMenu.stage === "watch-task") return { current: 3, total: 4 };
+      if (commandMenu.stage === "watch-person") return { current: 3, total: 4 };
+      if (commandMenu.stage === "watch-each") return { current: 4, total: 4 };
+      if (commandMenu.stage === "watch-first") return { current: 4, total: 4 };
+      if (commandMenu.stage === "watch-remove-pick") return { current: 1, total: 1 };
+      return undefined;
+    case "function":
+      if (commandMenu.stage === "edit-passon-target") return { current: 1, total: 3 };
+      if (commandMenu.stage === "edit-passon-gate") return { current: 2, total: 3 };
+      if (commandMenu.stage === "edit-passon-as") return { current: 3, total: 3 };
+      if (commandMenu.stage === "edit-handoff-person") return { current: 1, total: 2 };
+      if (commandMenu.stage === "edit-handoff-task") return { current: 2, total: 2 };
+      if (commandMenu.stage === "edit-route-step1-fn") return { current: 1, total: 5 };
+      if (commandMenu.stage === "edit-route-step1-task") return { current: 2, total: 5 };
+      if (commandMenu.stage === "edit-route-step2-fn") return { current: 3, total: 5 };
+      if (commandMenu.stage === "edit-route-step2-task") return { current: 4, total: 6 };
+      if (commandMenu.stage === "edit-route-stop-first") {
+        const total = commandMenu.steps.length === 2 ? 6 : 5;
+        return { current: total - 1, total };
+      }
+      if (commandMenu.stage === "edit-route-as") {
+        const total = commandMenu.steps === "off" ? 2 : commandMenu.steps.length === 2 ? 6 : 5;
+        return { current: total, total };
+      }
+      return undefined;
+    case "signoffrule":
+      if (commandMenu.stage === "fn-pick") {
+        if (commandMenu.action === "terminal-only") return { current: 1, total: 1 };
+        if (commandMenu.action === "person" || commandMenu.action === "remove-terminal-only") return { current: 1, total: 2 };
+        if (commandMenu.action === "allow-ai" || commandMenu.action === "remove-grant") return { current: 1, total: 3 };
+        return { current: 1, total: 4 };
+      }
+      if (commandMenu.stage === "worker-pick") {
+        return { current: 2, total: commandMenu.action === "grant" ? 4 : 3 };
+      }
+      if (commandMenu.stage === "reason") {
+        if (commandMenu.action === "remove-terminal-only") return { current: 2, total: 2 };
+        return { current: commandMenu.action === "grant" ? 3 : 2, total: commandMenu.action === "grant" ? 4 : 3 };
+      }
+      if (commandMenu.stage === "notify-to") {
+        const total = commandMenu.action === "grant" ? 4 : 3;
+        return { current: total, total };
+      }
+      if (commandMenu.stage === "as-pick") {
+        const total = commandMenu.action === "remove-grant" ? 3 : 2;
+        return { current: total, total };
+      }
+      return undefined;
+    case "schedule":
+      if (commandMenu.stage === "add-desc") return { current: 1, total: 4 };
+      if (commandMenu.stage === "add-cadence" || commandMenu.stage === "add-day") return { current: 2, total: 4 };
+      if (commandMenu.stage === "add-time") return { current: 3, total: 4 };
+      if (commandMenu.stage === "add-fn-pick") return { current: 4, total: 4 };
+      return undefined;
+    case "decision":
+      if (commandMenu.stage === "pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "who") return { current: 2, total: 2 };
+      return undefined;
+    case "invite":
+      return { current: 1, total: 1 };
+    default:
+      return undefined;
+  }
+}
+
 /** What each guided flow is collecting, for the line that says it was dropped. */
 const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   enterprise: "setting up a business",
@@ -4695,6 +4988,8 @@ const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   memory: "saving something to memory",
   health: "checking a Function's health",
   decision: "signing work off",
+  invite: "inviting a team member",
+  signoffrule: "updating sign-off rules",
   retry: "picking a name",
 };
 
@@ -4893,6 +5188,9 @@ function askFunctionEditField(name: string): WorkStreamEntry {
       ...FUNCTION_EDIT_FIELDS.map(
         (field, index) => `  ${index + 1}. ${field.label}`
       ),
+      `  ${FUNCTION_EDIT_FIELDS.length + 1}. AI review pass-on (check results with another Function)`,
+      `  ${FUNCTION_EDIT_FIELDS.length + 2}. Hand off signed-off results to a person`,
+      `  ${FUNCTION_EDIT_FIELDS.length + 3}. Multi-step editorial route (pass results through up to 2 Functions)`,
       "",
       "Reply with a number, or ESC to go back.",
     ].join("\n"),
@@ -4934,6 +5232,205 @@ export function startTaskMenu(): readonly WorkStreamEntry[] {
         // task's full record, which the menu never had a route to at all.
         "  2. Look at one task in full",
         "  3. See all your tasks",
+        "  4. Sign off a finished task",
+        "  5. Set a finished task aside",
+        "",
+        "Reply with a number, or ESC to go back.",
+      ].join("\n"),
+    },
+  ];
+}
+
+/** Completed Tasks that have not yet been signed off or set aside by a person. */
+function unsignedCompletedTasks() {
+  return listJobs()
+    .filter((job) => {
+      if (job.status !== "completed") return false;
+      if (readResultSignOffStanding(job).state === "signed") return false;
+      if (readResultSetAsideStanding(job).state === "set_aside") return false;
+      return true;
+    })
+    .reverse();
+}
+
+/** Eligible human signer names for a Task (or any registered humans if none match yet). */
+function signerNamesForTask(taskId: string): string[] {
+  const fromApprovers = approverNamesForJob(taskId);
+  if (fromApprovers.length > 0) return [...fromApprovers];
+  return listWorkers()
+    .filter((worker) => worker.kind === "human")
+    .map((worker) => worker.displayName?.trim() || worker.name);
+}
+
+/** Starts the guided /task signoff module (asks for task if omitted, then signer). */
+export function startTaskSignOffMenu(taskId?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    const names = signerNamesForTask(taskId);
+    if (names.length === 0) {
+      return [
+        {
+          actor: "Arturo",
+          label: "No people registered",
+          body: "No Human Workers are registered to sign off work yet. Add a person with /staff first.",
+        },
+      ];
+    }
+    commandMenu = { kind: "task", stage: "signoff-who", id: taskId, names };
+    return pickList(`Who is signing off ${taskId}?`, names);
+  }
+  const candidates = unsignedCompletedTasks().slice(0, 12);
+  if (candidates.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Nothing waiting for sign-off",
+        body: "There are no completed, unsigned Tasks right now.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "signoff-pick", ids: candidates.map((task) => task.id) };
+  return pickList(
+    "Which finished task are you signing off?",
+    candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /task setaside module (task -> reason -> signer). */
+export function startTaskSetAsideMenu(taskId?: string, as?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    commandMenu = { kind: "task", stage: "setaside-reason", id: taskId, ...(as ? { as } : {}) };
+    return [
+      {
+        actor: "Arturo",
+        label: `Why are you setting ${taskId} aside?`,
+        body: "Type a short reason (recorded in the audit log), or ESC to go back.",
+      },
+    ];
+  }
+  const candidates = unsignedCompletedTasks().slice(0, 12);
+  if (candidates.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Nothing to set aside",
+        body: "There are no completed, unsigned Tasks to set aside right now.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "setaside-pick", ids: candidates.map((task) => task.id) };
+  return pickList(
+    "Which finished task are you setting aside?",
+    candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /task reply module (task -> reply text). */
+export function startTaskReplyMenu(taskId?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    commandMenu = { kind: "task", stage: "reply-text", id: taskId };
+    return [
+      {
+        actor: "Arturo",
+        label: `Reply to ${taskId}`,
+        body: "Type your clarification or follow-up instructions, or ESC to go back.",
+      },
+    ];
+  }
+  const recent = listJobs().slice(-12).reverse();
+  if (recent.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No tasks yet",
+        body: "There are no Tasks to reply to yet.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "reply-pick", ids: recent.map((task) => task.id) };
+  return pickList(
+    "Which task are you replying to?",
+    recent.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /invite module (lists registered Human Workers to invite). */
+export function startInviteMenu(): readonly WorkStreamEntry[] {
+  const people = listWorkers()
+    .filter((worker) => worker.kind === "human")
+    .map((worker) => worker.displayName?.trim() || worker.name);
+  if (people.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No people to invite",
+        body: "No Human Workers are registered yet. Add the person first with /staff (option 2: Add a person).",
+      },
+    ];
+  }
+  commandMenu = { kind: "invite", stage: "pick", people };
+  return pickList("Who would you like to invite to sign in?", people);
+}
+
+/** Starts the guided /artefact watch management menu (watch, list, or stop watching). */
+export function startWatchMenu(): readonly WorkStreamEntry[] {
+  commandMenu = { kind: "artefact", stage: "watch-choose" };
+  return [
+    {
+      actor: "Arturo",
+      label: "Watched folders",
+      body: [
+        "Watched folders turn incoming files (such as emailed submissions) into Tasks automatically.",
+        "",
+        "  1. Watch a new folder",
+        "  2. See watched folders",
+        "  3. Stop watching a folder",
+        "",
+        "Reply with a number, or ESC to go back.",
+      ].join("\n"),
+    },
+  ];
+}
+
+/** Starts the picker to stop watching one active watched folder. */
+export function startWatchRemoveMenu(): readonly WorkStreamEntry[] {
+  const watches = listWatchedFolders();
+  if (watches.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No folders watched",
+        body: "Arturo is not watching any folders right now.",
+      },
+    ];
+  }
+  commandMenu = {
+    kind: "artefact",
+    stage: "watch-remove-pick",
+    ids: watches.map((watch) => watch.id),
+  };
+  return pickList(
+    "Which watched folder should Arturo stop watching?",
+    watches.map((watch) => `${watch.id} · ${watch.folder} -> ${watch.functionLabel}`)
+  );
+}
+
+/** Starts the guided /sign-off-rule menu. */
+export function startSignOffRuleMenu(): readonly WorkStreamEntry[] {
+  commandMenu = { kind: "signoffrule", stage: "choose" };
+  return [
+    {
+      actor: "Arturo",
+      label: "Sign-off rules",
+      body: [
+        "Choose how finished results are signed off for each Function:",
+        "",
+        "  1. See current sign-off rules",
+        "  2. Require a person to sign off a Function",
+        "  3. Allow an AI worker to accept results for a Function",
+        "  4. Grant an AI worker sign-off permission",
+        "  5. Remove an AI worker grant",
+        "  6. Mark a Function terminal-only",
+        "  7. Remove a Function's terminal-only mark",
         "",
         "Reply with a number, or ESC to go back.",
       ].join("\n"),
@@ -5073,6 +5570,7 @@ function askScheduleCadence(): WorkStreamEntry {
       "",
       "  1. Every day",
       "  2. Once a week, on a particular day",
+      "  3. Every hour",
       "",
       "Reply with a number, or ESC to go back.",
     ].join("\n"),
@@ -5220,6 +5718,8 @@ export function startGovernanceMenu(): readonly WorkStreamEntry[] {
       label: "Governance",
       body: [
         "Governance rules decide what work needs a person's say-so before it runs.",
+        "",
+        ...formatLiveGovernancePostureLines(),
         "",
         "  1. Add a rule",
         "  2. See the rules in place",
@@ -6145,7 +6645,7 @@ export function startHumanTaskAction(
     ];
   }
 
-  const eligible = listHumanTasks().filter((task) =>
+  const eligible = filterHumanTasksForActiveSession(listHumanTasks()).filter((task) =>
     action === "revise"
       ? task.status !== "completed"
       : task.status === "open" || task.status === "needs_revision"
@@ -6630,8 +7130,35 @@ export async function handleCommandMenuReply(
 
     if (state.stage === "edit-field") {
       const index = menuNumber(trimmed);
-      if (!index || index < 1 || index > FUNCTION_EDIT_FIELDS.length) {
+      const passOnChoice = FUNCTION_EDIT_FIELDS.length + 1;
+      const handOffChoice = FUNCTION_EDIT_FIELDS.length + 2;
+      const routeChoice = FUNCTION_EDIT_FIELDS.length + 3;
+      if (!index || index < 1 || index > routeChoice) {
         return [askFunctionEditField(state.name)];
+      }
+      if (index === routeChoice) {
+        const others = listBusinessFunctionDefinitions()
+          .map((fn) => fn.label)
+          .filter((label) => label.toLowerCase() !== state.name.toLowerCase());
+        const targets = [...others, "Turn route off"];
+        commandMenu = { kind: "function", stage: "edit-route-step1-fn", name: state.name, targets };
+        return pickList(`Step 1: which Function should "${state.name}" pass results to first?`, targets);
+      }
+      if (index === passOnChoice) {
+        const others = listBusinessFunctionDefinitions()
+          .map((fn) => fn.label)
+          .filter((label) => label.toLowerCase() !== state.name.toLowerCase());
+        const targets = [...others, "Turn pass-on off"];
+        commandMenu = { kind: "function", stage: "edit-passon-target", name: state.name, targets };
+        return pickList(`Which Function should review "${state.name}" results?`, targets);
+      }
+      if (index === handOffChoice) {
+        const people = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        const choices = [...people, "Turn hand-off off"];
+        commandMenu = { kind: "function", stage: "edit-handoff-person", name: state.name, people: choices };
+        return pickList(`Who should receive signed-off "${state.name}" results?`, choices);
       }
       const field = FUNCTION_EDIT_FIELDS[index - 1];
       commandMenu = { kind: "function", stage: "edit-value", name: state.name, field: field.flag };
@@ -6642,6 +7169,341 @@ export async function handleCommandMenuReply(
           body: field.body(state.name),
         },
       ];
+    }
+
+    if (state.stage === "edit-passon-target") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Which Function should review "${state.name}" results?`,
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (picked === "Turn pass-on off") {
+        if (names.length === 0) {
+          clearCommandMenu();
+          return handleUiFunctionCommand(["update", state.name, "--pass-on", "off"]);
+        }
+        commandMenu = { kind: "function", stage: "edit-passon-as", name: state.name, target: "off", gate: false, names };
+        return pickList("Who is updating this pass-on rule?", names);
+      }
+      commandMenu = { kind: "function", stage: "edit-passon-gate", name: state.name, target: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: "Add an automatic PASS/REJECT review gate?",
+          body: [
+            `Results from "${state.name}" will be checked by "${picked}".`,
+            "",
+            "  1. No — keep both results for a person to review",
+            "  2. Yes — let the reviewer issue VERDICT: PASS or VERDICT: REJECT (low-risk only)",
+            "",
+            "Reply 1 or 2, or ESC to go back.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    if (state.stage === "edit-passon-gate") {
+      const choice = menuNumber(trimmed);
+      if (choice !== 1 && choice !== 2) {
+        return [
+          { actor: "Arturo", label: "Add an automatic PASS/REJECT review gate?", body: "Please reply 1 or 2, or ESC to go back." },
+        ];
+      }
+      const gate = choice === 2;
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (names.length === 0) {
+        clearCommandMenu();
+        return handleUiFunctionCommand([
+          "update",
+          state.name,
+          "--pass-on-to",
+          state.target,
+          ...(gate ? ["--gate"] : []),
+        ]);
+      }
+      commandMenu = { kind: "function", stage: "edit-passon-as", name: state.name, target: state.target, gate, names };
+      return pickList("Who is setting this pass-on rule?", names);
+    }
+
+    if (state.stage === "edit-passon-as") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is setting this pass-on rule?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { name, target, gate } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand(
+        target === "off"
+          ? ["update", name, "--pass-on", "off", "--as", signer]
+          : ["update", name, "--pass-on-to", target, ...(gate ? ["--gate"] : []), "--as", signer]
+      );
+    }
+
+    if (state.stage === "edit-handoff-person") {
+      const index = menuPick(trimmed, state.people);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who should receive signed-off "${state.name}" results?`,
+            body: `Please reply with a number from 1 to ${state.people.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.people[index - 1];
+      if (picked === "Turn hand-off off") {
+        const { name } = state;
+        clearCommandMenu();
+        return handleUiFunctionCommand(["update", name, "--hand-off", "off"]);
+      }
+      commandMenu = { kind: "function", stage: "edit-handoff-task", name: state.name, person: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should ${picked} do with each signed-off result?`,
+          body: "Type a one-line instruction for the Human Task Arturo will create, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-handoff-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: "Instruction needed", body: "Please type what they should do, or ESC to go back." },
+        ];
+      }
+      const { name, person } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand([
+        "update",
+        name,
+        "--hand-off-to",
+        person,
+        "--hand-off-task",
+        stripSurroundingQuotes(trimmed),
+      ]);
+    }
+
+    if (state.stage === "edit-route-step1-fn") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Step 1: which Function should "${state.name}" pass results to first?`,
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      if (picked === "Turn route off") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return handleUiFunctionCommand(["update", state.name, "--pass-on", "off"]);
+        }
+        commandMenu = { kind: "function", stage: "edit-route-as", name: state.name, steps: "off", stopFirst: "on", names };
+        return pickList("Who is turning this route off?", names);
+      }
+      commandMenu = { kind: "function", stage: "edit-route-step1-task", name: state.name, step1Fn: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should "${picked}" do with each result?`,
+          body: "Type a one-line instruction for step 1, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-step1-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: `What should "${state.step1Fn}" do?`, body: "Please type the instruction for step 1, or ESC to go back." },
+        ];
+      }
+      const step1Task = stripSurroundingQuotes(trimmed);
+      const remaining = listBusinessFunctionDefinitions()
+        .map((fn) => fn.label)
+        .filter(
+          (label) =>
+            label.toLowerCase() !== state.name.toLowerCase() &&
+            label.toLowerCase() !== state.step1Fn.toLowerCase()
+        );
+      if (remaining.length === 0) {
+        const steps = [`${state.step1Fn}: ${step1Task}`];
+        commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: [
+              "  1. Yes — stop for a person to sign off first (default)",
+              "  2. No — run the route straight away (you still sign off at the end)",
+              "",
+              "Reply 1 or 2, or ESC to go back.",
+            ].join("\n"),
+          },
+        ];
+      }
+      const targets = ["Done — 1 step is enough", ...remaining];
+      commandMenu = {
+        kind: "function",
+        stage: "edit-route-step2-fn",
+        name: state.name,
+        step1Fn: state.step1Fn,
+        step1Task,
+        targets,
+      };
+      return pickList("Add a second Function to the route?", targets);
+    }
+
+    if (state.stage === "edit-route-step2-fn") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Add a second Function to the route?",
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      if (picked === "Done — 1 step is enough") {
+        const steps = [`${state.step1Fn}: ${state.step1Task}`];
+        commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: [
+              "  1. Yes — stop for a person to sign off first (default)",
+              "  2. No — run the route straight away (you still sign off at the end)",
+              "",
+              "Reply 1 or 2, or ESC to go back.",
+            ].join("\n"),
+          },
+        ];
+      }
+      commandMenu = {
+        kind: "function",
+        stage: "edit-route-step2-task",
+        name: state.name,
+        step1Fn: state.step1Fn,
+        step1Task: state.step1Task,
+        step2Fn: picked,
+      };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should "${picked}" do with step 1's result?`,
+          body: "Type a one-line instruction for step 2, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-step2-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: `What should "${state.step2Fn}" do?`, body: "Please type the instruction for step 2, or ESC to go back." },
+        ];
+      }
+      const steps = [
+        `${state.step1Fn}: ${state.step1Task}`,
+        `${state.step2Fn}: ${stripSurroundingQuotes(trimmed)}`,
+      ];
+      commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+      return [
+        {
+          actor: "Arturo",
+          label: `Wait for sign-off on "${state.name}" before running the route?`,
+          body: [
+            "  1. Yes — stop for a person to sign off first (default)",
+            "  2. No — run the route straight away (you still sign off at the end)",
+            "",
+            "Reply 1 or 2, or ESC to go back.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-stop-first") {
+      const choice = menuNumber(trimmed);
+      if (choice !== 1 && choice !== 2) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: "Please reply 1 or 2, or ESC to go back.",
+          },
+        ];
+      }
+      const stopFirst: "on" | "off" = choice === 2 ? "off" : "on";
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (names.length === 0) {
+        const { name, steps } = state;
+        clearCommandMenu();
+        return handleUiFunctionCommand([
+          "update",
+          name,
+          ...steps.flatMap((step) => ["--route-step", step]),
+          "--route-stop-first",
+          stopFirst,
+        ]);
+      }
+      commandMenu = { kind: "function", stage: "edit-route-as", name: state.name, steps: state.steps, stopFirst, names };
+      return pickList("Who is setting this route?", names);
+    }
+
+    if (state.stage === "edit-route-as") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is setting this route?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { name, steps, stopFirst } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand(
+        steps === "off"
+          ? ["update", name, "--pass-on", "off", "--as", signer]
+          : [
+              "update",
+              name,
+              ...steps.flatMap((step) => ["--route-step", step]),
+              "--route-stop-first",
+              stopFirst,
+              "--as",
+              signer,
+            ]
+      );
     }
 
     if (state.stage === "edit-value") {
@@ -6801,8 +7663,164 @@ export async function handleCommandMenuReply(
         const tasks = listJobs();
         return [createNumberedJobsListEntry(tasks, tasks.length)];
       }
+      if (choice === 4) {
+        clearCommandMenu();
+        return startTaskSignOffMenu();
+      }
+      if (choice === 5) {
+        clearCommandMenu();
+        return startTaskSetAsideMenu();
+      }
       return [
-        { actor: "Arturo", label: "Please select an option:", body: "Please reply 1, 2, or 3 — or ESC to go back." },
+        { actor: "Arturo", label: "Please select an option:", body: "Please reply 1, 2, 3, 4, or 5 — or ESC to go back." },
+      ];
+    }
+
+    if (state.stage === "signoff-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which finished task are you signing off?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskSignOffMenu(id);
+    }
+
+    if (state.stage === "signoff-who") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who is signing off ${state.id}?`,
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const taskId = state.id;
+      clearCommandMenu();
+      const signArgs = [taskId, "--as", signer];
+      return promptIfPasswordRequired(
+        signer,
+        signOffTaskResult(signArgs),
+        (password) => signOffTaskResult(signArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+      );
+    }
+
+    if (state.stage === "setaside-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which finished task are you setting aside?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskSetAsideMenu(id);
+    }
+
+    if (state.stage === "setaside-reason") {
+      if (!trimmed) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Why are you setting ${state.id} aside?`,
+            body: "Please type a short reason, or ESC to go back.",
+          },
+        ];
+      }
+      const reason = stripSurroundingQuotes(trimmed);
+      if (state.as) {
+        const taskId = state.id;
+        const signer = state.as;
+        clearCommandMenu();
+        const setAsideArgs = [taskId, "--reason", reason, "--as", signer];
+        return promptIfPasswordRequired(
+          signer,
+          setAsideTaskResult(setAsideArgs),
+          (password) => setAsideTaskResult(setAsideArgs, { password }),
+          (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
+        );
+      }
+      const names = signerNamesForTask(state.id);
+      if (names.length === 0) {
+        clearCommandMenu();
+        return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+      }
+      commandMenu = { kind: "task", stage: "setaside-who", id: state.id, reason, names };
+      return pickList(`Who is setting ${state.id} aside?`, names);
+    }
+
+    if (state.stage === "setaside-who") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who is setting ${state.id} aside?`,
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { id, reason } = state;
+      clearCommandMenu();
+      const setAsideArgs = [id, "--reason", reason, "--as", signer];
+      return promptIfPasswordRequired(
+        signer,
+        setAsideTaskResult(setAsideArgs),
+        (password) => setAsideTaskResult(setAsideArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
+      );
+    }
+
+    if (state.stage === "reply-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which task are you replying to?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskReplyMenu(id);
+    }
+
+    if (state.stage === "reply-text") {
+      if (!trimmed) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Reply to ${state.id}`,
+            body: "Please type your reply, or ESC to go back.",
+          },
+        ];
+      }
+      const taskId = state.id;
+      clearCommandMenu();
+      const outcome = replyToTask({ taskId, reply: stripSurroundingQuotes(trimmed) });
+      return [
+        {
+          actor: "Arturo",
+          label: outcome.created ? "Task created" : "Task reply",
+          body: outcome.message,
+        },
       ];
     }
 
@@ -7137,8 +8155,36 @@ export async function handleCommandMenuReply(
         },
       ];
     }
+    if (choice === 3) {
+      const names = listBusinessFunctionDefinitions().map(
+        (definition) => definition.label
+      );
+      if (names.length === 0) {
+        clearCommandMenu();
+        return [
+          {
+            actor: "Arturo",
+            label: "No Functions yet",
+            body: "A scheduled task needs a Function to run it. Run /function to add one first, then /schedule.",
+          },
+        ];
+      }
+      if (names.length === 1) {
+        clearCommandMenu();
+        return createScheduleFromAnswers(state.request, "hourly", "00:00");
+      }
+      commandMenu = {
+        kind: "schedule",
+        stage: "add-fn-pick",
+        request: state.request,
+        cadence: "hourly",
+        at: "00:00",
+        names,
+      };
+      return pickList("Which Function should do this?", names);
+    }
     return [
-      { actor: "Arturo", label: "How often?", body: "Please reply 1 (every day) or 2 (once a week)." },
+      { actor: "Arturo", label: "How often?", body: "Please reply 1 (every day), 2 (once a week), or 3 (every hour)." },
     ];
   }
 
@@ -8263,6 +9309,206 @@ export async function handleCommandMenuReply(
     );
   }
 
+  // --- Invite menu (/invite) ---
+  if (state.kind === "invite") {
+    const index = menuPick(trimmed, state.people);
+    if (!index) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Who would you like to invite to sign in?",
+          body: `Please reply with a number from 1 to ${state.people.length}, or ESC to go back.`,
+        },
+      ];
+    }
+    const person = state.people[index - 1];
+    clearCommandMenu();
+    return handleInviteCommand([person]);
+  }
+
+  // --- Sign-off rule menu (/sign-off-rule) ---
+  if (state.kind === "signoffrule") {
+    if (state.stage === "choose") {
+      const choice = menuNumber(trimmed);
+      if (choice === 1) {
+        clearCommandMenu();
+        return runSignOffRuleCommand(["status"]);
+      }
+      const actionMap: Readonly<Record<number, "person" | "allow-ai" | "grant" | "remove-grant" | "terminal-only" | "remove-terminal-only">> = {
+        2: "person",
+        3: "allow-ai",
+        4: "grant",
+        5: "remove-grant",
+        6: "terminal-only",
+        7: "remove-terminal-only",
+      };
+      const action = choice ? actionMap[choice] : undefined;
+      if (!action) {
+        return [
+          { actor: "Arturo", label: "Sign-off rules", body: "Please reply with a number from 1 to 7, or ESC to go back." },
+        ];
+      }
+      const functions = listBusinessFunctionDefinitions().map((fn) => fn.label);
+      if (functions.length === 0) {
+        clearCommandMenu();
+        return [noFunctionYetEntry()];
+      }
+      commandMenu = { kind: "signoffrule", stage: "fn-pick", action, functions };
+      return pickList("Which Function is this rule for?", functions);
+    }
+
+    if (state.stage === "fn-pick") {
+      const index = menuPick(trimmed, state.functions);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which Function is this rule for?",
+            body: `Please reply with a number from 1 to ${state.functions.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const functionName = state.functions[index - 1];
+      if (state.action === "terminal-only") {
+        clearCommandMenu();
+        return runSignOffRuleCommand(["terminal-only", "--function", functionName]);
+      }
+      if (state.action === "person") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "as-pick", action: "person", functionName, names };
+        return pickList("Who is updating this sign-off rule?", names);
+      }
+      if (state.action === "grant" || state.action === "remove-grant") {
+        const workers = listWorkers()
+          .filter((worker) => worker.kind === "ai")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (workers.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No AI Workers registered", body: "Staff an AI Worker first with /staff." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "worker-pick", action: state.action, functionName, workers };
+        return pickList(`Which AI Worker for "${functionName}"?`, workers);
+      }
+      commandMenu = { kind: "signoffrule", stage: "reason", action: state.action, functionName };
+      return [
+        {
+          actor: "Arturo",
+          label: "Why are you making this change?",
+          body: "Type a short reason in your own words (recorded in the audit log), or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "worker-pick") {
+      const index = menuPick(trimmed, state.workers);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Which AI Worker for "${state.functionName}"?`,
+            body: `Please reply with a number from 1 to ${state.workers.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const workerName = state.workers[index - 1];
+      if (state.action === "remove-grant") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "as-pick", action: "remove-grant", functionName: state.functionName, workerName, names };
+        return pickList("Who is removing this AI worker grant?", names);
+      }
+      commandMenu = { kind: "signoffrule", stage: "reason", action: "grant", functionName: state.functionName, workerName };
+      return [
+        {
+          actor: "Arturo",
+          label: "Why are you granting this AI worker permission?",
+          body: "Type a short reason in your own words, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "reason") {
+      if (!trimmed) {
+        return [{ actor: "Arturo", label: "Reason needed", body: "Please type a short reason, or ESC to go back." }];
+      }
+      const reason = stripSurroundingQuotes(trimmed);
+      if (state.action === "remove-terminal-only") {
+        const { functionName } = state;
+        clearCommandMenu();
+        return runSignOffRuleCommand(["remove-terminal-only", "--function", functionName, "--reason", reason]);
+      }
+      commandMenu = {
+        kind: "signoffrule",
+        stage: "notify-to",
+        action: state.action,
+        functionName: state.functionName,
+        ...(state.workerName ? { workerName: state.workerName } : {}),
+        reason,
+      };
+      return [
+        {
+          actor: "Arturo",
+          label: "Where should the notice email be sent?",
+          body: "Type the email address for the 12-hour cooling-off notice, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "notify-to") {
+      if (!trimmed) {
+        return [{ actor: "Arturo", label: "Email needed", body: "Please type the notice email address, or ESC to go back." }];
+      }
+      const notifyTo = stripSurroundingQuotes(trimmed);
+      const { action, functionName, workerName, reason } = state;
+      clearCommandMenu();
+      return runSignOffRuleCommand([
+        action,
+        "--function",
+        functionName,
+        ...(workerName ? ["--worker", workerName] : []),
+        "--reason",
+        reason,
+        "--notify-to",
+        notifyTo,
+      ]);
+    }
+
+    if (state.stage === "as-pick") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is updating this sign-off rule?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { action, functionName, workerName } = state;
+      clearCommandMenu();
+      return runSignOffRuleCommand([
+        action,
+        "--function",
+        functionName,
+        ...(workerName ? ["--worker", workerName] : []),
+        "--as",
+        signer,
+      ]);
+    }
+  }
+
   // --- Human Task flows (/create-human-task, /complete-human-task, /block-task, /revise-task) ---
   if (state.kind === "humantask") {
     // Two questions, not four. "Why does a person need to do it?" left a
@@ -8610,6 +9856,47 @@ export async function handleCommandMenuReply(
 
   // --- Watch a folder, a question at a time ---
   // The one-line form has five switches and was called "a mouthful".
+  if (state.stage === "watch-choose") {
+    const choice = menuNumber(trimmed);
+    if (choice === 1) {
+      commandMenu = { kind: "artefact", stage: "watch-folder" };
+      return [
+        {
+          actor: "Arturo",
+          label: "Which folder?",
+          body: "Type the folder's path on this computer (for example: ~/Arturo submissions), or ESC to go back.",
+        },
+      ];
+    }
+    if (choice === 2) {
+      clearCommandMenu();
+      return [captureUiCommandOutput("Watched folders", () => handleArtefactCommand(["watch", "list"]))];
+    }
+    if (choice === 3) {
+      clearCommandMenu();
+      return startWatchRemoveMenu();
+    }
+    return [
+      { actor: "Arturo", label: "Watched folders", body: "Please reply 1, 2, or 3 — or ESC to go back." },
+    ];
+  }
+
+  if (state.stage === "watch-remove-pick") {
+    const index = menuPick(trimmed, state.ids);
+    if (!index) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Which watched folder should Arturo stop watching?",
+          body: `Please reply with a number from 1 to ${state.ids.length}, or ESC to go back.`,
+        },
+      ];
+    }
+    const watchId = state.ids[index - 1];
+    clearCommandMenu();
+    return [captureUiCommandOutput("Watched folder stopped", () => handleArtefactCommand(["watch", "remove", watchId]))];
+  }
+
   if (state.stage === "watch-folder") {
     if (!trimmed) {
       return [{ actor: "Arturo", label: "Which folder?", body: "Please type the folder's path, or ESC to go back." }];
@@ -9485,10 +10772,35 @@ export function handleUiFunctionLifecycleCommand(
  */
 export async function handleUiCommand(
   command: string,
-  args: readonly string[]
+  rawArgs: readonly string[]
 ): Promise<readonly WorkStreamEntry[]> {
-  if (!commandContinuesSetup(command, args) && isSetupFlowActive()) {
+  if (!commandContinuesSetup(command, rawArgs) && isSetupFlowActive()) {
     clearSetupFlow();
+  }
+
+  const access = enforceTerminalSessionAccess(command, rawArgs);
+  if (!access.allowed) {
+    return access.entries;
+  }
+  const args = access.args;
+
+  if (command === "/invite") {
+    if (args.length === 0 && isInteractiveSession()) {
+      return startInviteMenu();
+    }
+    return handleInviteCommand(args);
+  }
+
+  if (command === "/sign-in") {
+    return handleSignInCommand(args);
+  }
+
+  if (command === "/sign-out") {
+    return handleSignOutCommand();
+  }
+
+  if (command === "/whoami") {
+    return handleWhoAmICommand();
   }
 
   if (command === "/chat") {
@@ -9567,6 +10879,12 @@ export async function handleUiCommand(
       const taskId = subcommandArgs[0];
       const replyText = subcommandArgs[1];
       const askedBy = getUiFlagValue(subcommandArgs, "--as");
+      if ((!taskId || taskId.startsWith("--")) && isInteractiveSession()) {
+        return startTaskReplyMenu();
+      }
+      if (taskId && !taskId.startsWith("--") && (!replyText || replyText.startsWith("--")) && isInteractiveSession()) {
+        return startTaskReplyMenu(taskId);
+      }
       if (!taskId || !replyText || taskId.startsWith("--") || replyText.startsWith("--")) {
         return [
           {
@@ -9587,8 +10905,21 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "setaside") {
+      const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
+      const reason = getUiFlagValue(subcommandArgs, "--reason")?.trim();
+      const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
+      if (isInteractiveSession() && (!taskId || !reason)) {
+        return startTaskSetAsideMenu(taskId, as);
+      }
+      if (isInteractiveSession() && taskId && reason && !as) {
+        const names = signerNamesForTask(taskId);
+        if (names.length > 0) {
+          commandMenu = { kind: "task", stage: "setaside-who", id: taskId, reason, names };
+          return pickList(`Who is setting ${taskId} aside?`, names);
+        }
+      }
       return promptIfPasswordRequired(
-        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        as,
         setAsideTaskResult(subcommandArgs),
         (password) => setAsideTaskResult(subcommandArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
@@ -9626,8 +10957,13 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "signoff") {
+      const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
+      const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
+      if (isInteractiveSession() && (!taskId || !as)) {
+        return startTaskSignOffMenu(taskId);
+      }
       return promptIfPasswordRequired(
-        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        as,
         signOffTaskResult(subcommandArgs),
         (password) => signOffTaskResult(subcommandArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
@@ -9644,6 +10980,58 @@ export async function handleUiCommand(
       return startTaskMenu();
     }
 
+    // Shorthand: /task "<outcome>" [--every <hourly|daily|weekday>] [...]
+    // Lets an operator describe work directly without typing "create" or
+    // naming a Function; Arturo routes it to the matching Function and AI
+    // worker automatically. Task IDs (e.g. task-1) still open inspection below.
+    const KNOWN_TASK_SUBCOMMANDS = new Set(["create", "inspect", "retry", "reply", "signoff", "setaside"]);
+    if (
+      subcommand &&
+      !KNOWN_TASK_SUBCOMMANDS.has(subcommand) &&
+      !subcommand.startsWith("--") &&
+      !getJob(subcommand) &&
+      !/^(?:task|job)-\d+$/i.test(subcommand)
+    ) {
+      const everyValue = getUiFlagValue(args, "--every");
+      if (everyValue !== undefined) {
+        const isHourly = /^(?:hourly|hour)$/i.test(stripSurroundingQuotes(everyValue));
+        const scheduleArgs = [...args];
+        if (!scheduleArgs.includes("--at")) {
+          scheduleArgs.push("--at", isHourly ? "00:00" : "09:00");
+        }
+        if (!scheduleArgs.includes("--timezone")) {
+          scheduleArgs.push(
+            "--timezone",
+            Intl.DateTimeFormat().resolvedOptions().timeZone || "Pacific/Auckland"
+          );
+        }
+        if (!scheduleArgs.includes("--type")) {
+          scheduleArgs.push("--type", "general");
+        }
+        return [handleUiScheduleCommand(["add", ...scheduleArgs])];
+      }
+      const hasType = args.some((token) => token === "--type" || token.startsWith("--type="));
+      if (!hasType && isInteractiveSession()) {
+        const functionFlag = getUiFlagValue(args, "--function") ?? getUiFlagValue(args, "--job");
+        const extraArgs: string[] = [];
+        for (let i = 1; i < args.length; i += 1) {
+          if (args[i] === "--function" || args[i] === "--job") {
+            i += 1;
+            continue;
+          }
+          extraArgs.push(args[i]);
+        }
+        return createTaskFromAnswers(stripSurroundingQuotes(subcommand), functionFlag, extraArgs);
+      }
+      const createArgs = hasType ? [...args] : [...args, "--type", "general"];
+      return [
+        captureUiCommandOutput(
+          "Task created",
+          () => handleTaskCreateCommand(createArgs)
+        ),
+      ];
+    }
+
     return [
       reference
         ? readJobDetailEntry(
@@ -9653,8 +11041,8 @@ export async function handleUiCommand(
             actor: "Arturo",
             label: "Usage",
             body: [
-              'Use /task inspect "<task-id>"',
-              'or /task create "<one-clear-outcome>" [--function "<function>"]',
+              'Use /task "<one-clear-outcome>" [--every <hourly|daily|weekday>]',
+              'or /task inspect "<task-id>"',
             ].join("\n"),
           },
     ];
@@ -9695,7 +11083,12 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startCreateHumanTaskMenu();
     }
-    return [captureUiCommandOutput("Human task created", () => handleCreateTaskCommand(args))];
+    const captured = captureUiCommandOutput("Human task created", () => handleCreateTaskCommand(args));
+    return [
+      /human task created:/i.test(captured.body)
+        ? captured
+        : { ...captured, label: "Human task not created" },
+    ];
   }
 
   if (command === "/artefact") {
@@ -9705,6 +11098,12 @@ export async function handleUiCommand(
     // invocation opens the menu.
     if (args.length === 0 && isInteractiveSession()) {
       return startArtefactMenu();
+    }
+    if (args[0] === "watch" && args.length === 1 && isInteractiveSession()) {
+      return startWatchMenu();
+    }
+    if (args[0] === "watch" && args[1] === "remove" && args.length === 2 && isInteractiveSession()) {
+      return startWatchRemoveMenu();
     }
     // "add" plus a name and nothing else: continue the attach wizard from the
     // next thing it needs, rather than printing its switches.
@@ -10355,6 +11754,48 @@ if (command === "/governance") {
   }
 
 if (command === "/workers") {
+  if (args[0] === "grant" || args[0] === "revoke") {
+    const action = args[0];
+    const workerName = args[1] && !args[1].startsWith("--") ? stripSurroundingQuotes(args[1]) : undefined;
+    const capability = args[2] && !args[2].startsWith("--") ? stripSurroundingQuotes(args[2]).toLowerCase() : undefined;
+    const positionalActor = args[3] && !args[3].startsWith("--") ? stripSurroundingQuotes(args[3]).trim() : "";
+    const actor = getUiFlagValue(args, "--as")?.trim() || positionalActor;
+    const enterpriseRef = getUiFlagValue(args, "--enterprise")?.trim();
+    const enterpriseId = enterpriseRef ? getEnterpriseByIdOrName(enterpriseRef)?.id : undefined;
+
+    if (!workerName || capability !== "email-read") {
+      return [
+        {
+          actor: "Arturo",
+          label: "Usage",
+          body: [
+            `Use /workers ${action} "<worker-name>" email-read "<your name>"`,
+            "",
+            "Currently email-read is the explicit opt-in data permission managed here.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    const outcome =
+      action === "grant"
+        ? grantEmailReadPermission({ workerName, grantedBy: actor, enterpriseId })
+        : revokeEmailReadPermission({ workerName, revokedBy: actor, enterpriseId });
+    if (!outcome.ok) {
+      return [{ actor: "Arturo", label: "Permission not changed", body: outcome.reason }];
+    }
+    return [
+      {
+        actor: "Arturo",
+        label: action === "grant" ? "Permission granted" : "Permission revoked",
+        body:
+          action === "grant"
+            ? `${actor} granted email-read to ${outcome.worker.displayName ?? outcome.worker.name}. Only Workers holding email-read may read supplied email Artefacts.`
+            : `${actor} revoked email-read from ${outcome.worker.displayName ?? outcome.worker.name}. They can no longer read supplied email Artefacts.`,
+      },
+    ];
+  }
+
   if (
     args[0] ===
     "remove"
@@ -10582,6 +12023,9 @@ if (command === "/workers") {
   }
 
   if (command === "/sign-off-rule") {
+    if (args.length === 0 && isInteractiveSession()) {
+      return startSignOffRuleMenu();
+    }
     return runSignOffRuleCommand(args);
   }
 
@@ -10713,7 +12157,12 @@ if (command === "/next") {
 }
 
 if (command === "/staff") {
-  if (args[0] === "later" || args[0] === "menu" || args[0] === "change") {
+  if (
+    args[0] === "later" ||
+    args[0] === "menu" ||
+    args[0] === "change" ||
+    (args.length === 0 && isInteractiveSession() && listEnterprises().length > 0)
+  ) {
     return startLaterStaffMenu({ as: undefined });
   }
   return await handleUiStaffCommand(args);

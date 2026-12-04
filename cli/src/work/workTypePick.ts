@@ -67,8 +67,14 @@ export function wordCheckLock(text: string): { readonly type: string; readonly w
 }
 
 /** The types a business can pick, built-ins first, then owner-added. PURE. */
-export function workTypesForPick(custom: readonly CustomMatterType[] = []): WorkTypeChoice[] {
-  const built = BUILT_IN_WORK_TYPES.map((id) => ({
+export function workTypesForPick(
+  custom: readonly CustomMatterType[] = [],
+  lawPractice = true
+): WorkTypeChoice[] {
+  const builtIds = lawPractice
+    ? BUILT_IN_WORK_TYPES
+    : BUILT_IN_WORK_TYPES.filter((id) => id === "general");
+  const built = builtIds.map((id) => ({
     id,
     label: matterTypeLabel(id, custom),
     locked: isLockedMatterType(id, custom),
@@ -102,13 +108,14 @@ const PAGE = 7;
  */
 export function formatWorkTypeMenu(input: {
   readonly custom?: readonly CustomMatterType[];
+  readonly lawPractice?: boolean;
   readonly functionId?: string;
   readonly person?: string;
   readonly description?: string;
   readonly morePage?: boolean;
 }): WorkTypeMenu {
   const custom = input.custom ?? [];
-  const types = workTypesForPick(custom);
+  const types = workTypesForPick(custom, input.lawPractice ?? true);
   const last = lastWorkTypePick(input.functionId, input.person);
   const lastType = last ? types.find((row) => row.id === last) : undefined;
   const rest = lastType ? types.filter((row) => row.id !== lastType.id) : types;
@@ -146,7 +153,8 @@ export function formatWorkTypeMenu(input: {
     }
     number += 1;
   }
-  lines.push("b Back   q Quit");
+  lines.push("");
+  lines.push('(Type "back" for previous step · Esc to cancel)');
   return {
     body: wrapSetupText(lines.join("\n")),
     options,

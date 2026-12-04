@@ -48,6 +48,7 @@ import { clearOffTerminalPath } from "../offterminal/offTerminalPathState";
 import { clearPasskeys } from "../offterminal/passkeys";
 import { clearRealPersonTest } from "../offterminal/realPersonTest";
 import { clearSignOffSessions } from "../offterminal/signOffPages";
+import { clearTerminalUserSession } from "../ui/uiUserSession";
 import { clearVerifiedEmails } from "../offterminal/verifiedEmail";
 import { clearApprovalChains } from "../runtime/approvalChainStore";
 import { clearHandOffs } from "../runtime/handOff";
@@ -56,6 +57,7 @@ import { clearJobs } from "../runtime/jobQueue";
 import { clearNextActions } from "../runtime/nextActions";
 import { clearNotifications } from "../runtime/notificationStore";
 import { clearPassOns } from "../runtime/passOnRules";
+import { clearOversightGovernance } from "../runtime/oversightGovernance";
 import { clearProviderSends } from "../runtime/providerSendLog";
 import { clearResultSetAsides } from "../runtime/resultSetAside";
 import { clearResultSignOffs } from "../runtime/resultSignOff";
@@ -88,6 +90,7 @@ import { clearWork } from "../work/workStore";
 import { clearKeepSignedRecords } from "./keepSignedRecords";
 import { clearOwnerChanges } from "../identity/ownerChange";
 import { clearHostedRelayLoosening } from "../offterminal/hostedRelayLoosening";
+import { clearOwnerRecovery } from "../identity/ownerRecoveryCode";
 
 export type ResetEntry = {
   readonly id: string;
@@ -128,6 +131,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   // The record of each change of owner outside the data folder stays (THREAT_MODEL item 4); only the working copy goes.
   db("owner-changes", "the working copy of any change of owner (its record outside the data folder stays)", ["owner_changes"], ["ownerChangeRepository"], clearOwnerChanges),
   db("hosted-relay-loosening", "the working copy of a hosted-relay loosening (its record outside the data folder stays)", ["hosted_relay_loosening"], ["hostedRelayLooseningRepository"], clearHostedRelayLoosening),
+  db("owner-recovery", "the owner's recovery code, email on record, and any waiting recovery (its record outside the data folder stays; /reset revokes the live code)", ["owner_recovery_codes", "owner_recoveries", "owner_emails"], ["ownerRecoveryRepository"], clearOwnerRecovery),
   // Businesses, people, AI workers and work.
   db("enterprises", "businesses", ["enterprises"], ["enterpriseRepository"], clearEnterprises),
   db("workers", "people and AI workers", ["workers"], ["workerRepository"], clearWorkers),
@@ -145,6 +149,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("human-tasks", "human tasks", ["human_tasks"], ["humanTaskRepository"], clearHumanTasks),
   db("hand-offs", "hand-offs", ["hand_offs", "hand_off_deliveries"], ["handOffRepository"], clearHandOffs),
   db("pass-ons", "pass-on rules", ["pass_on_rules", "pass_on_requests", "pass_on_deliveries", "route_chains"], ["passOnRepository"], clearPassOns),
+  db("oversight", "fleet oversight rules and verdicts", ["function_oversight_rules", "function_oversight_state", "function_oversight_verdicts"], ["oversightRepository"], clearOversightGovernance),
   db("delegations", "delegations", ["delegations"], ["delegationRepository"], clearDelegationRequests),
   db("clients", "clients, terms, desks and assistant conversations", ["client_records", "client_terms", "client_desks", "assistant_conversations"], ["clientRepository"], clearClients),
   db("work", "work records and the work-change log", ["work_records", "work_changes"], ["workRepository", "workChangeRepository"], clearWork),
@@ -176,9 +181,9 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   file("kernel-snapshot", "the kernel snapshot", [], () => deleteFileIfPresent(getKernelSnapshotFile())),
   // Only in this process.
   memory("kernel-events", "process events", clearEvents),
-  memory("workflows", "workflows and runs", () => { clearWorkflows(); clearRuns(); clearWorkflowRuns(); }),
+  db("workflows", "workflows and runs", ["saved_workflows"], ["workflowRepository"], () => { clearWorkflows(); clearRuns(); clearWorkflowRuns(); }),
   { ...memory("policy-audit", "the Governance decision log", clearPolicyAuditLog), repositories: ["policyAuditLogRepository"] },
-  memory("sign-off-sessions", "open phone sign-off pages", clearSignOffSessions),
+  memory("sign-off-sessions", "open phone sign-off pages", () => { clearSignOffSessions(); clearTerminalUserSession(); }),
   memory("usage", "model and web search usage counters", () => { endWorkerChat(); resetModelRoutingUsage(); resetWebSearchSessionUsage(); }),
   {
     id: "api-secrets",

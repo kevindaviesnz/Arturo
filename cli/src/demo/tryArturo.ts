@@ -60,7 +60,7 @@ async function main(): Promise<void> {
       describeModelReadiness(await checkOllamaAvailability()),
       "",
       "One Task is waiting for your approval.",
-      "Try:  /overview  ·  /approvals  ·  /approve task-1",
+      'Try:  /overview  ·  /approvals  ·  /approve task-1 --as "Principal Lawyer"',
       "",
     ].join("\n")
   );

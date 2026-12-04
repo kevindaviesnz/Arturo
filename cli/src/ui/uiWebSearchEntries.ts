@@ -73,7 +73,7 @@ export function readWebSearchEntry(
       ),
       "",
       "Execution:",
-      "  Someone who can sign off work turns web search on for their business from the company page, signed in, with a reason.",
+      "  Web search starts off for every business and cannot be turned on directly from the terminal.",
       "  Only an AI Worker whose archetype allows it (researcher) searches, and only with words a person gives:",
       '  /task create "<analysis outcome>" --job "<job>" --search-query "<public search query>" --enterprise "<enterprise>"',
       "  Each web step waits for its own go-ahead. Every search is logged as a send.",
@@ -117,5 +117,5 @@ export function handleWebSearchCommand(args: readonly string[]): WorkStreamEntry
       ? { actor: "Arturo", label: "Web search not changed", body: outcome.refused }
       : { actor: "Arturo", label: "Web search off", body: outcome.message };
   }
-  return { actor: "Arturo", label: "Usage", body: '/web-search · /web-search off --enterprise "<business>" --as "<who can sign off>" [--note "<why>"] · Web search is turned on from the company page.' };
+  return { actor: "Arturo", label: "Usage", body: '/web-search · /web-search off --enterprise "<business>" --as "<who can sign off>" [--note "<why>"]' };
 }

@@ -78,6 +78,7 @@ import {
 } from "./organisationIdentity";
 import { revokeOffTerminalLinksForPerson } from "../offterminal/offTerminalLinks";
 import { clearPersistedGoAheadRights, loadGoAheadRight, saveGoAheadRight } from "../storage/goAheadRightRepository";
+import { runOwnerRecoveryIssueIfNeeded, runOwnerRecoveryRevokeOnOwnerChange } from "./ownerRecoveryHooks";
 
 export type Role = EnterpriseMembership["role"];
 
@@ -135,7 +136,7 @@ export type Actor = Account | undefined;
 
 export const INVITE_LIFETIME_MS = 3 * 24 * 60 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000;
-export const MIN_PASSWORD = 10;
+export const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 const GUESS_WINDOW_MS = 15 * 60 * 1000;
 const GUESS_LIMIT = 8;
@@ -381,8 +382,10 @@ export function goAheadWithheld(enterpriseId: string | undefined, workerName: st
 /** A new invite code: four groups of five letters and digits that are hard to mix up. PURE apart from randomness. */
 function newCode(): string {
   const alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
-  const bytes = crypto.randomBytes(20);
-  const letters = [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("");
+  let letters = "";
+  for (let i = 0; i < 20; i += 1) {
+    letters += alphabet[crypto.randomInt(0, alphabet.length)]!;
+  }
   return letters.match(/.{5}/g)!.join("-");
 }
 
@@ -441,7 +444,7 @@ export function turnOnSignIn(input: { readonly enterpriseId: string; readonly ow
 export const OWNER_CHANGE_ON_PAGE = "Only the owner can make this change, and Arturo has no way to make it at the terminal yet. Nothing was changed.";
 
 /** The refusal for resetting the owner's password from outside, or making someone the owner, through the identity tool (THREAT_MODEL item 4). */
-export const OWNER_RESET_REFUSAL = "Arturo doesn't reset the owner's password or make anyone the owner that way (THREAT_MODEL item 4). The owner changes their own password with /owner-password, and a new owner needs /owner-change, which the current owner starts. Nothing was changed.";
+export const OWNER_RESET_REFUSAL = "Arturo doesn't reset the owner's password or make anyone the owner that way (THREAT_MODEL item 4). The owner changes their own password with /owner-password. A forgotten password is /owner-change recover, with the recovery code issued when the owner was set up. A new owner needs /owner-change, which the current owner starts. Nothing was changed.";
 
 /** The refusal for any change to who is owner other than a completed /owner-change. */
 export const OWNER_CHANGE_REFUSAL = "Only /owner-change can make someone the owner or take it away: the current owner signs in and gives a reason, a notice goes out, and there is a 12-hour wait. Nothing was changed.";
@@ -708,6 +711,8 @@ export function applyOwnerChange(input: { readonly enterpriseId: string; readonl
   revokeOffTerminalLinksForPerson(enterprise.id, input.from, input.at);
   logAuthorityChange({ enterpriseId: enterprise.id, what: `is now the owner, in place of ${input.from} (change of owner; reason: ${input.reason})`, person: to, by: input.from, byUserId: fromMembership.userId, at: input.at });
   logAuthorityChange({ enterpriseId: enterprise.id, what: "is no longer the owner (change of owner)", person: input.from, by: input.from, byUserId: fromMembership.userId, at: input.at });
+  const revoked = runOwnerRecoveryRevokeOnOwnerChange(enterprise.id, input.from, input.at);
+  if (revoked) return revoked;
   return { owner: getWorker(to)?.displayName ?? to };
 }
 
@@ -743,7 +748,7 @@ export function designateOwner(input: { readonly enterpriseId: string; readonly 
  *
  * SIDE EFFECT: Writes the password, ends their sessions, appends to the authority log.
  */
-export function setPasswordAtOwnerHandover(input: { readonly enterpriseId: string; readonly person: string; readonly password: string; readonly now?: number }): { readonly name: string } | Refusal {
+export function setPasswordAtOwnerHandover(input: { readonly enterpriseId: string; readonly person: string; readonly password: string; readonly now?: number; readonly what?: string }): { readonly name: string } | Refusal {
   const problem = passwordProblem(input.password);
   if (problem) return { refused: `${problem} Nothing was changed.` };
   const person = personAt(input.enterpriseId, input.person);
@@ -752,7 +757,7 @@ export function setPasswordAtOwnerHandover(input: { readonly enterpriseId: strin
   const now = input.now ?? Date.now();
   setPassword(userId, input.password, now);
   endSessions(userId);
-  logAuthorityChange({ enterpriseId: input.enterpriseId, what: "chose a password at the change of owner", person, by: person, byUserId: userId, at: now });
+  logAuthorityChange({ enterpriseId: input.enterpriseId, what: input.what ?? "chose a password at the change of owner", person, by: person, byUserId: userId, at: now });
   return { name: getWorker(person)?.displayName ?? person };
 }
 
@@ -946,13 +951,15 @@ export function ownerPasswordStatus(enterpriseId: string): OwnerPasswordStatus {
  *   - sign-in on, no password yet: the password is set for the recorded owner,
  *     on this computer, as claimOwnerAccount always allowed;
  *   - a password already set: only with the current one. A forgotten owner
- *     password has no reset: the identity tool refuses an invite for an
- *     owner who has a password (owner fence, THREAT_MODEL item 4).
+ *     password is /owner-change recover (THREAT_MODEL item 36), not the
+ *     identity tool, which still refuses an invite for an owner who has a
+ *     password (owner fence, THREAT_MODEL item 4).
  *
- * No email is asked for: the terminal never asks for one (setup brief).
- * The session the password change starts is ended at once.
+ * The first time the password is set, a recovery code is issued and
+ * returned to be shown once. The session the password change starts is
+ * ended at once.
  *
- * SIDE EFFECT: May turn sign-in on, write a password and the authority log.
+ * SIDE EFFECT: May turn sign-in on, write a password, issue a recovery code and the authority log.
  */
 export function setOwnerPasswordAtTerminal(input: {
   readonly enterpriseId: string;
@@ -960,17 +967,27 @@ export function setOwnerPasswordAtTerminal(input: {
   readonly owner?: string;
   readonly currentPassword?: string;
   readonly now?: number;
-}): { readonly owner: string; readonly turnedOn: boolean } | Refusal {
+}): { readonly owner: string; readonly turnedOn: boolean; readonly recoveryCode?: string } | Refusal {
   const enterprise = getEnterprise(input.enterpriseId);
   if (!enterprise) return { refused: "Choose your business first. Nothing was changed." };
   const problem = passwordProblem(input.password);
   if (problem) return { refused: `${problem} Nothing was changed.` };
   const now = input.now ?? Date.now();
   const status = ownerPasswordStatus(enterprise.id);
+  class TerminalPasswordRollback extends Error {
+    constructor(readonly refusal: Refusal) {
+      super(refusal.refused);
+    }
+  }
   const finish = (outcome: { readonly token: string; readonly name: string } | Refusal, turnedOn: boolean) => {
-    if ("refused" in outcome) return { refused: `${outcome.refused} Nothing was changed.` };
+    if ("refused" in outcome) throw new TerminalPasswordRollback({ refused: `${outcome.refused} Nothing was changed.` });
     signOut(outcome.token);
-    return { owner: outcome.name, turnedOn };
+    if (!turnedOn && status.state !== "no-password") return { owner: outcome.name, turnedOn };
+    // Issue inside the same transaction so an outside-folder refusal rolls back
+    // sign-in, password, memberships, and grants cleanly.
+    const issued = runOwnerRecoveryIssueIfNeeded({ enterpriseId: enterprise.id, now });
+    if (issued && "refused" in issued) throw new TerminalPasswordRollback(issued);
+    return { owner: outcome.name, turnedOn, ...(issued && "code" in issued ? { recoveryCode: issued.code } : {}) };
   };
   if (status.state === "unreadable") {
     return { refused: `${enterprise.name}'s sign-in record does not verify, so Arturo can't tell who the owner is. Nothing was changed.` };
@@ -981,14 +998,28 @@ export function setOwnerPasswordAtTerminal(input: {
     const person = personAt(enterprise.id, named);
     if (!person) return { refused: `Nobody called ${named} works at ${enterprise.name}. Add yourself as a person who can sign off first (/add-human-worker). Nothing was changed.` };
     if (!isApprovalCapableMode(getWorker(person)?.humanMode)) return { refused: `${person} cannot sign off work, so they cannot be the owner. Nothing was changed.` };
-    const on = turnOnSignIn({ enterpriseId: enterprise.id, owner: person, now });
-    if ("refused" in on) return { refused: `${on.refused} Nothing was changed.` };
-    return finish(redeemInvite({ code: on.code, password: input.password, now }), true);
+    try {
+      return runtimeDb.transaction(() => {
+        const on = turnOnSignIn({ enterpriseId: enterprise.id, owner: person, now });
+        if ("refused" in on) throw new TerminalPasswordRollback({ refused: `${on.refused} Nothing was changed.` });
+        return finish(redeemInvite({ code: on.code, password: input.password, now }), true);
+      })();
+    } catch (error) {
+      if (error instanceof TerminalPasswordRollback) return error.refusal;
+      throw error;
+    }
   }
   if (status.state === "no-password") {
-    const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor: undefined, now });
-    if ("refused" in invite) return { refused: `${invite.refused} Nothing was changed.` };
-    return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+    try {
+      return runtimeDb.transaction(() => {
+        const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor: undefined, now });
+        if ("refused" in invite) throw new TerminalPasswordRollback({ refused: `${invite.refused} Nothing was changed.` });
+        return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+      })();
+    } catch (error) {
+      if (error instanceof TerminalPasswordRollback) return error.refusal;
+      throw error;
+    }
   }
   const current = input.currentPassword ?? "";
   if (!current) return { refused: "Type your current password first. Nothing was changed." };
@@ -997,9 +1028,16 @@ export function setOwnerPasswordAtTerminal(input: {
   const actor = accountFromSession(signedIn.token);
   signOut(signedIn.token);
   if (!actor || actor.roles.get(enterprise.id) !== "owner") return { refused: `Only the owner of ${enterprise.name} can change the owner's password. Nothing was changed.` };
-  const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor, now });
-  if ("refused" in invite) return { refused: `${invite.refused} Nothing was changed.` };
-  return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+  try {
+    return runtimeDb.transaction(() => {
+      const invite = issueInvite({ enterpriseId: enterprise.id, person: status.ownerWorker, actor, now });
+      if ("refused" in invite) throw new TerminalPasswordRollback({ refused: `${invite.refused} Nothing was changed.` });
+      return finish(redeemInvite({ code: invite.code, password: input.password, now }), false);
+    })();
+  } catch (error) {
+    if (error instanceof TerminalPasswordRollback) return error.refusal;
+    throw error;
+  }
 }
 
 /**
