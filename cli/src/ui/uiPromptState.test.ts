@@ -50,23 +50,34 @@ describe("resolvePromptBadge", () => {
       mode: "idle",
       badge: "Sammy Editor",
     });
-    expect(resolvePromptPresentation({ guidedFlowOpen: true, guidedModule: "watch" })).toEqual({
+    expect(
+      resolvePromptPresentation({
+        guidedFlowOpen: true,
+        guidedModule: "watch",
+        guidedStep: { current: 2, total: 4 },
+      })
+    ).toEqual({
       mode: "module",
+      glyph: "▸",
       badge: "watch",
+      step: { current: 2, total: 4 },
       hint: "Esc to exit",
     });
     expect(resolvePromptPresentation({ activeChatWorker: "Nature Fact Checker" })).toEqual({
       mode: "chat",
+      glyph: "◌",
       badge: "chat: Nature Fact Checker",
       hint: "/chat end to leave",
     });
     expect(resolvePromptPresentation({ resetPending: true })).toEqual({
       mode: "security",
+      glyph: "!",
       badge: "reset",
       hint: "Esc to cancel",
     });
     expect(resolvePromptPresentation({ ownerPromptKind: "password" })).toEqual({
       mode: "security",
+      glyph: "⚿",
       badge: "password (hidden)",
       hint: "Esc to cancel",
     });

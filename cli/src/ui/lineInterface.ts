@@ -3,6 +3,7 @@ import readline from "node:readline";
 import { type WorkStreamEntry } from "./uiState";
 import {
   activeGuidedModuleName,
+  activeGuidedModuleProgress,
   classifyUiLine,
   isGuidedFlowOpen,
   isResetModulePending,
@@ -131,9 +132,10 @@ export function createLineInterfacePalette(
       cyan: "\u001b[38;2;103;220;229m",
       amber: "\u001b[38;2;255;196;77m",
       violet: "\u001b[38;2;186;148;255m",
+      // WCAG 2.1 AA (>= 4.5:1) foreground/background pairs across themes.
       modulePill: "\u001b[48;2;235;168;46m\u001b[38;2;20;18;14m",
-      chatPill: "\u001b[48;2;130;92;220m\u001b[38;2;250;248;255m",
-      securityPill: "\u001b[48;2;215;66;86m\u001b[38;2;255;250;250m",
+      chatPill: "\u001b[48;2;92;56;184m\u001b[38;2;255;255;255m",
+      securityPill: "\u001b[48;2;185;36;58m\u001b[38;2;255;255;255m",
       red: "\u001b[38;2;255;107;125m",
     };
   }
@@ -144,11 +146,11 @@ export function createLineInterfacePalette(
       lime: "\u001b[38;2;79;101;0m",
       mint: "\u001b[38;2;0;105;87m",
       cyan: "\u001b[38;2;0;101;112m",
-      amber: "\u001b[38;2;154;92;0m",
-      violet: "\u001b[38;2;102;51;180m",
-      modulePill: "\u001b[48;2;180;108;0m\u001b[38;2;255;255;255m",
-      chatPill: "\u001b[48;2;108;62;196m\u001b[38;2;255;255;255m",
-      securityPill: "\u001b[48;2;180;35;59m\u001b[38;2;255;255;255m",
+      amber: "\u001b[38;2;154;86;0m",
+      violet: "\u001b[38;2;92;50;176m",
+      modulePill: "\u001b[48;2;154;86;0m\u001b[38;2;255;255;255m",
+      chatPill: "\u001b[48;2;88;48;176m\u001b[38;2;255;255;255m",
+      securityPill: "\u001b[48;2;168;28;50m\u001b[38;2;255;255;255m",
       red: "\u001b[38;2;180;35;59m",
     };
   }
@@ -162,8 +164,8 @@ export function createLineInterfacePalette(
     amber: "\u001b[38;2;196;126;0m",
     violet: "\u001b[38;2;134;88;214m",
     modulePill: "\u001b[48;2;214;142;18m\u001b[38;2;20;18;14m",
-    chatPill: "\u001b[48;2;118;76;204m\u001b[38;2;255;255;255m",
-    securityPill: "\u001b[48;2;196;52;72m\u001b[38;2;255;255;255m",
+    chatPill: "\u001b[48;2;92;56;184m\u001b[38;2;255;255;255m",
+    securityPill: "\u001b[48;2;176;32;54m\u001b[38;2;255;255;255m",
     red: "\u001b[38;2;190;70;87m",
   };
 }
@@ -820,7 +822,40 @@ function renderBodyLine(
   );
 }
 
-/** Formats the readline prompt with a colour pill and accent matching the active mode. PURE. */
+/** Formats the compact pill label with its non-colour glyph and optional step counter. PURE. */
+export function formatModulePillLabel(presentation: PromptPresentation): string {
+  const base = (presentation.badge ?? presentation.mode).toUpperCase();
+  const withGlyph = presentation.glyph ? `${presentation.glyph} ${base}` : base;
+  return presentation.step
+    ? `${withGlyph} · ${presentation.step.current}/${presentation.step.total}`
+    : withGlyph;
+}
+
+/**
+ * Formats a quiet single-line boundary cue when the operator leaves a guided
+ * module, Worker Chat, or security prompt and returns to the top-level shell.
+ * Returns undefined if no module was exited. PURE.
+ */
+export function formatModuleExitLine(
+  before: PromptPresentation,
+  after: PromptPresentation,
+  enableColour = useColour,
+  palette: LineInterfacePalette = ansi
+): string | undefined {
+  if (before.mode === "idle") return undefined;
+  const sameModule =
+    after.mode === before.mode &&
+    (after.badge ?? "") === (before.badge ?? "");
+  if (sameModule) return undefined;
+  if (after.mode !== "idle") return undefined;
+
+  const label = (before.badge ?? before.mode).toUpperCase();
+  const verb = before.mode === "chat" ? "Left" : "Exited";
+  const text = `← ${verb} ${label} · back at Arturo`;
+  return enableColour ? `${palette.muted}${text}${palette.reset}` : text;
+}
+
+/** Formats the readline prompt with a colour pill, glyph, step counter, and accent. PURE. */
 export function formatPromptDisplay(
   presentation: PromptPresentation,
   palette: LineInterfacePalette = ansi,
@@ -835,7 +870,7 @@ export function formatPromptDisplay(
     return `\n${wrap("arturo", palette.bold, palette.mint)}${badgePart} ${wrap("›", palette.bold, palette.mint)} ${inputTone}`;
   }
 
-  const label = (presentation.badge ?? presentation.mode).toUpperCase();
+  const label = formatModulePillLabel(presentation);
   const accent =
     presentation.mode === "security"
       ? palette.red
@@ -903,7 +938,7 @@ export function formatLineInterfaceDisplayEntry(
 
   if (inActiveMode && enableColour && presentation) {
     const rail = paint("┃", modeAccent);
-    const pillLabel = (presentation.badge ?? presentation.mode).toUpperCase();
+    const pillLabel = formatModulePillLabel(presentation);
     const headingLine = `${rail} ${paint(` ${pillLabel} `, palette.bold, modePill)} ${paint(
       heading.replace(/^[◆×]\s*/, ""),
       palette.bold,
@@ -963,6 +998,7 @@ export function startLineInterface(
       setupActive: isSetupFlowActive(),
       guidedFlowOpen: isGuidedFlowOpen(),
       guidedModule: activeGuidedModuleName(),
+      guidedStep: activeGuidedModuleProgress(),
       resetPending: isResetModulePending(),
       activeChatWorker: getActiveWorkerChat(),
       signedInUser: getActiveTerminalUserName(),
@@ -1095,9 +1131,12 @@ export function startLineInterface(
       // operator's partial answer sitting in the buffer for the next command.
       rl.write(null, { ctrl: true, name: "u" } as never);
       void (async () => {
+        const before = currentPresentation();
         const { entries } = await routeUiLine("cancel");
+        const after = currentPresentation();
+        const exitLine = formatModuleExitLine(before, after, useColour, ansi);
         process.stdout.write(
-          `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry)).join("\n\n")}\n\n`
+          `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry)).join("\n\n")}${exitLine ? `\n${exitLine}` : ""}\n\n`
         );
         refreshPrompt();
         rl.prompt();
@@ -1158,11 +1197,13 @@ export function startLineInterface(
       // The precedence chain lives in uiLineRouter so a bot driver runs exactly
       // the same one. Anything that only called handleUiCommand could type a
       // command but could not answer a guided-menu question.
+      const before = currentPresentation();
       const { entries } = await routeUiLine(submitted);
       activity.stop();
-      const presentation = currentPresentation();
+      const after = currentPresentation();
+      const exitLine = formatModuleExitLine(before, after, useColour, ansi);
       process.stdout.write(
-        `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry, presentation)).join("\n\n")}\n\n`
+        `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry, after)).join("\n\n")}${exitLine ? `\n${exitLine}` : ""}\n\n`
       );
       botTerminal?.notifyTurnComplete(treated.shownAs, entries);
     } catch (error) {

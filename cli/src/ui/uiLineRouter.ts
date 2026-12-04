@@ -7,6 +7,7 @@ import {
   isResetConfirmationPending,
   abandonCommandMenu,
   activeCommandMenuModule,
+  activeCommandMenuProgress,
   isCommandMenuActive,
   handleCommandMenuReply,
   isNextReviewActive,
@@ -152,6 +153,12 @@ export function activeGuidedModuleName(): string | undefined {
   if (isNextReviewActive()) return "next";
   if (isResetConfirmationPending()) return "reset";
   return undefined;
+}
+
+/** Returns deterministic step progress (`{ current, total }`) for the open guided flow, if known. */
+export function activeGuidedModuleProgress(): { readonly current: number; readonly total: number } | undefined {
+  if (isUserSignInOpen() || isAddHumanWorkerFlowActive()) return undefined;
+  return activeCommandMenuProgress();
 }
 
 /** Whether a destructive /reset confirmation is waiting on the operator. */

@@ -33,6 +33,7 @@ import { showSignOffBundle } from "../task/taskBundleCommand";
 import { acceptTaskResultByAiWorker } from "../task/aiAcceptance";
 import { showAiAcceptancesThisWeek } from "../task/aiAcceptanceList";
 import { runSignOffRuleCommand } from "../business/signOffRuleCommand";
+import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import { resolveJobEnterpriseId } from "../runtime/jobOrganisation";
 import { handleWorkerLifecycleCommand } from "../repl/workerLifecycleCommands";
 import { isWorkerAvailableForNewTask } from "../control/workers";
@@ -4080,6 +4081,12 @@ type CommandMenuState =
   | { readonly kind: "function"; readonly stage: "edit-passon-as"; readonly name: string; readonly target: string | "off"; readonly gate: boolean; readonly names: readonly string[] }
   | { readonly kind: "function"; readonly stage: "edit-handoff-person"; readonly name: string; readonly people: readonly string[] }
   | { readonly kind: "function"; readonly stage: "edit-handoff-task"; readonly name: string; readonly person: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-step1-fn"; readonly name: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-step1-task"; readonly name: string; readonly step1Fn: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-step2-fn"; readonly name: string; readonly step1Fn: string; readonly step1Task: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-step2-task"; readonly name: string; readonly step1Fn: string; readonly step1Task: string; readonly step2Fn: string }
+  | { readonly kind: "function"; readonly stage: "edit-route-stop-first"; readonly name: string; readonly steps: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-route-as"; readonly name: string; readonly steps: readonly string[] | "off"; readonly stopFirst: "on" | "off"; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "choose" }
   | { readonly kind: "task"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
   | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[] }
@@ -4169,6 +4176,8 @@ type CommandMenuState =
   | { readonly kind: "delegation"; readonly stage: "request-work"; readonly from: EventFunctionChoice; readonly to: EventFunctionChoice }
   | { readonly kind: "delegation"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
   | { readonly kind: "artefact"; readonly stage: "choose" }
+  | { readonly kind: "artefact"; readonly stage: "watch-choose" }
+  | { readonly kind: "artefact"; readonly stage: "watch-remove-pick"; readonly ids: readonly string[] }
   | { readonly kind: "artefact"; readonly stage: "watch-folder" }
   | { readonly kind: "artefact"; readonly stage: "watch-function"; readonly folder: string; readonly functions: readonly { readonly label: string; readonly enterprise: string }[] }
   | { readonly kind: "artefact"; readonly stage: "watch-task"; readonly folder: string; readonly functionLabel: string; readonly enterprise: string }
@@ -4200,7 +4209,13 @@ type CommandMenuState =
   | { readonly kind: "run"; readonly stage: "context"; readonly name: string; readonly autoWorkers: boolean; readonly inputArtefact: string | undefined }
   | { readonly kind: "startfunctions"; readonly stage: "confirm"; readonly enterpriseName: string | undefined }
   | { readonly kind: "startfunctions"; readonly stage: "enterprise"; readonly names: readonly string[] }
-  | { readonly kind: "invite"; readonly stage: "pick"; readonly people: readonly string[] };
+  | { readonly kind: "invite"; readonly stage: "pick"; readonly people: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "choose" }
+  | { readonly kind: "signoffrule"; readonly stage: "fn-pick"; readonly action: "person" | "allow-ai" | "grant" | "remove-grant" | "terminal-only" | "remove-terminal-only"; readonly functions: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "worker-pick"; readonly action: "grant" | "remove-grant"; readonly functionName: string; readonly workers: readonly string[] }
+  | { readonly kind: "signoffrule"; readonly stage: "reason"; readonly action: "allow-ai" | "grant" | "remove-terminal-only"; readonly functionName: string; readonly workerName?: string }
+  | { readonly kind: "signoffrule"; readonly stage: "notify-to"; readonly action: "allow-ai" | "grant"; readonly functionName: string; readonly workerName?: string; readonly reason: string }
+  | { readonly kind: "signoffrule"; readonly stage: "as-pick"; readonly action: "person" | "remove-grant"; readonly functionName: string; readonly workerName?: string; readonly names: readonly string[] };
 
 let commandMenu: CommandMenuState | undefined;
 
@@ -4747,8 +4762,93 @@ export function activeCommandMenuModule(): string | undefined {
     run: "workflow run",
     startfunctions: "functions",
     invite: "invite",
+    signoffrule: "sign-off rule",
   };
   return labels[commandMenu.kind];
+}
+
+/**
+ * Returns deterministic `{ current, total }` step progress for linear guided
+ * modules so operators always see where they are inside a flow.
+ */
+export function activeCommandMenuProgress(): { readonly current: number; readonly total: number } | undefined {
+  if (!commandMenu) return undefined;
+  switch (commandMenu.kind) {
+    case "task":
+      if (commandMenu.stage === "signoff-pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "signoff-who") return { current: 2, total: 2 };
+      if (commandMenu.stage === "setaside-pick") return { current: 1, total: 3 };
+      if (commandMenu.stage === "setaside-reason") return { current: 2, total: 3 };
+      if (commandMenu.stage === "setaside-who") return { current: 3, total: 3 };
+      if (commandMenu.stage === "reply-pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "reply-text") return { current: 2, total: 2 };
+      return undefined;
+    case "artefact":
+      if (commandMenu.stage === "watch-folder") return { current: 1, total: 4 };
+      if (commandMenu.stage === "watch-function") return { current: 2, total: 4 };
+      if (commandMenu.stage === "watch-task") return { current: 3, total: 4 };
+      if (commandMenu.stage === "watch-person") return { current: 3, total: 4 };
+      if (commandMenu.stage === "watch-each") return { current: 4, total: 4 };
+      if (commandMenu.stage === "watch-first") return { current: 4, total: 4 };
+      if (commandMenu.stage === "watch-remove-pick") return { current: 1, total: 1 };
+      return undefined;
+    case "function":
+      if (commandMenu.stage === "edit-passon-target") return { current: 1, total: 3 };
+      if (commandMenu.stage === "edit-passon-gate") return { current: 2, total: 3 };
+      if (commandMenu.stage === "edit-passon-as") return { current: 3, total: 3 };
+      if (commandMenu.stage === "edit-handoff-person") return { current: 1, total: 2 };
+      if (commandMenu.stage === "edit-handoff-task") return { current: 2, total: 2 };
+      if (commandMenu.stage === "edit-route-step1-fn") return { current: 1, total: 5 };
+      if (commandMenu.stage === "edit-route-step1-task") return { current: 2, total: 5 };
+      if (commandMenu.stage === "edit-route-step2-fn") return { current: 3, total: 5 };
+      if (commandMenu.stage === "edit-route-step2-task") return { current: 4, total: 6 };
+      if (commandMenu.stage === "edit-route-stop-first") {
+        const total = commandMenu.steps.length === 2 ? 6 : 5;
+        return { current: total - 1, total };
+      }
+      if (commandMenu.stage === "edit-route-as") {
+        const total = commandMenu.steps === "off" ? 2 : commandMenu.steps.length === 2 ? 6 : 5;
+        return { current: total, total };
+      }
+      return undefined;
+    case "signoffrule":
+      if (commandMenu.stage === "fn-pick") {
+        if (commandMenu.action === "terminal-only") return { current: 1, total: 1 };
+        if (commandMenu.action === "person" || commandMenu.action === "remove-terminal-only") return { current: 1, total: 2 };
+        if (commandMenu.action === "allow-ai" || commandMenu.action === "remove-grant") return { current: 1, total: 3 };
+        return { current: 1, total: 4 };
+      }
+      if (commandMenu.stage === "worker-pick") {
+        return { current: 2, total: commandMenu.action === "grant" ? 4 : 3 };
+      }
+      if (commandMenu.stage === "reason") {
+        if (commandMenu.action === "remove-terminal-only") return { current: 2, total: 2 };
+        return { current: commandMenu.action === "grant" ? 3 : 2, total: commandMenu.action === "grant" ? 4 : 3 };
+      }
+      if (commandMenu.stage === "notify-to") {
+        const total = commandMenu.action === "grant" ? 4 : 3;
+        return { current: total, total };
+      }
+      if (commandMenu.stage === "as-pick") {
+        const total = commandMenu.action === "remove-grant" ? 3 : 2;
+        return { current: total, total };
+      }
+      return undefined;
+    case "schedule":
+      if (commandMenu.stage === "add-desc") return { current: 1, total: 4 };
+      if (commandMenu.stage === "add-cadence" || commandMenu.stage === "add-day") return { current: 2, total: 4 };
+      if (commandMenu.stage === "add-time") return { current: 3, total: 4 };
+      if (commandMenu.stage === "add-fn-pick") return { current: 4, total: 4 };
+      return undefined;
+    case "decision":
+      if (commandMenu.stage === "pick") return { current: 1, total: 2 };
+      if (commandMenu.stage === "who") return { current: 2, total: 2 };
+      return undefined;
+    case "invite":
+      return { current: 1, total: 1 };
+    default:
+      return undefined;
+  }
 }
 
 /** What each guided flow is collecting, for the line that says it was dropped. */
@@ -4768,6 +4868,7 @@ const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   health: "checking a Function's health",
   decision: "signing work off",
   invite: "inviting a team member",
+  signoffrule: "updating sign-off rules",
   retry: "picking a name",
 };
 
@@ -4968,6 +5069,7 @@ function askFunctionEditField(name: string): WorkStreamEntry {
       ),
       `  ${FUNCTION_EDIT_FIELDS.length + 1}. AI review pass-on (check results with another Function)`,
       `  ${FUNCTION_EDIT_FIELDS.length + 2}. Hand off signed-off results to a person`,
+      `  ${FUNCTION_EDIT_FIELDS.length + 3}. Multi-step editorial route (pass results through up to 2 Functions)`,
       "",
       "Reply with a number, or ESC to go back.",
     ].join("\n"),
@@ -5146,6 +5248,73 @@ export function startInviteMenu(): readonly WorkStreamEntry[] {
   }
   commandMenu = { kind: "invite", stage: "pick", people };
   return pickList("Who would you like to invite to sign in?", people);
+}
+
+/** Starts the guided /artefact watch management menu (watch, list, or stop watching). */
+export function startWatchMenu(): readonly WorkStreamEntry[] {
+  commandMenu = { kind: "artefact", stage: "watch-choose" };
+  return [
+    {
+      actor: "Arturo",
+      label: "Watched folders",
+      body: [
+        "Watched folders turn incoming files (such as emailed submissions) into Tasks automatically.",
+        "",
+        "  1. Watch a new folder",
+        "  2. See watched folders",
+        "  3. Stop watching a folder",
+        "",
+        "Reply with a number, or ESC to go back.",
+      ].join("\n"),
+    },
+  ];
+}
+
+/** Starts the picker to stop watching one active watched folder. */
+export function startWatchRemoveMenu(): readonly WorkStreamEntry[] {
+  const watches = listWatchedFolders();
+  if (watches.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No folders watched",
+        body: "Arturo is not watching any folders right now.",
+      },
+    ];
+  }
+  commandMenu = {
+    kind: "artefact",
+    stage: "watch-remove-pick",
+    ids: watches.map((watch) => watch.id),
+  };
+  return pickList(
+    "Which watched folder should Arturo stop watching?",
+    watches.map((watch) => `${watch.id} · ${watch.folder} -> ${watch.functionLabel}`)
+  );
+}
+
+/** Starts the guided /sign-off-rule menu. */
+export function startSignOffRuleMenu(): readonly WorkStreamEntry[] {
+  commandMenu = { kind: "signoffrule", stage: "choose" };
+  return [
+    {
+      actor: "Arturo",
+      label: "Sign-off rules",
+      body: [
+        "Choose how finished results are signed off for each Function:",
+        "",
+        "  1. See current sign-off rules",
+        "  2. Require a person to sign off a Function",
+        "  3. Allow an AI worker to accept results for a Function",
+        "  4. Grant an AI worker sign-off permission",
+        "  5. Remove an AI worker grant",
+        "  6. Mark a Function terminal-only",
+        "  7. Remove a Function's terminal-only mark",
+        "",
+        "Reply with a number, or ESC to go back.",
+      ].join("\n"),
+    },
+  ];
 }
 
 /** Starts the interactive /schedule menu. */
@@ -6842,8 +7011,17 @@ export async function handleCommandMenuReply(
       const index = menuNumber(trimmed);
       const passOnChoice = FUNCTION_EDIT_FIELDS.length + 1;
       const handOffChoice = FUNCTION_EDIT_FIELDS.length + 2;
-      if (!index || index < 1 || index > handOffChoice) {
+      const routeChoice = FUNCTION_EDIT_FIELDS.length + 3;
+      if (!index || index < 1 || index > routeChoice) {
         return [askFunctionEditField(state.name)];
+      }
+      if (index === routeChoice) {
+        const others = listBusinessFunctionDefinitions()
+          .map((fn) => fn.label)
+          .filter((label) => label.toLowerCase() !== state.name.toLowerCase());
+        const targets = [...others, "Turn route off"];
+        commandMenu = { kind: "function", stage: "edit-route-step1-fn", name: state.name, targets };
+        return pickList(`Step 1: which Function should "${state.name}" pass results to first?`, targets);
       }
       if (index === passOnChoice) {
         const others = listBusinessFunctionDefinitions()
@@ -7001,6 +7179,210 @@ export async function handleCommandMenuReply(
         "--hand-off-task",
         stripSurroundingQuotes(trimmed),
       ]);
+    }
+
+    if (state.stage === "edit-route-step1-fn") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Step 1: which Function should "${state.name}" pass results to first?`,
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      if (picked === "Turn route off") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return handleUiFunctionCommand(["update", state.name, "--pass-on", "off"]);
+        }
+        commandMenu = { kind: "function", stage: "edit-route-as", name: state.name, steps: "off", stopFirst: "on", names };
+        return pickList("Who is turning this route off?", names);
+      }
+      commandMenu = { kind: "function", stage: "edit-route-step1-task", name: state.name, step1Fn: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should "${picked}" do with each result?`,
+          body: "Type a one-line instruction for step 1, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-step1-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: `What should "${state.step1Fn}" do?`, body: "Please type the instruction for step 1, or ESC to go back." },
+        ];
+      }
+      const step1Task = stripSurroundingQuotes(trimmed);
+      const remaining = listBusinessFunctionDefinitions()
+        .map((fn) => fn.label)
+        .filter(
+          (label) =>
+            label.toLowerCase() !== state.name.toLowerCase() &&
+            label.toLowerCase() !== state.step1Fn.toLowerCase()
+        );
+      if (remaining.length === 0) {
+        const steps = [`${state.step1Fn}: ${step1Task}`];
+        commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: [
+              "  1. Yes — stop for a person to sign off first (default)",
+              "  2. No — run the route straight away (you still sign off at the end)",
+              "",
+              "Reply 1 or 2, or ESC to go back.",
+            ].join("\n"),
+          },
+        ];
+      }
+      const targets = ["Done — 1 step is enough", ...remaining];
+      commandMenu = {
+        kind: "function",
+        stage: "edit-route-step2-fn",
+        name: state.name,
+        step1Fn: state.step1Fn,
+        step1Task,
+        targets,
+      };
+      return pickList("Add a second Function to the route?", targets);
+    }
+
+    if (state.stage === "edit-route-step2-fn") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Add a second Function to the route?",
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      if (picked === "Done — 1 step is enough") {
+        const steps = [`${state.step1Fn}: ${state.step1Task}`];
+        commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: [
+              "  1. Yes — stop for a person to sign off first (default)",
+              "  2. No — run the route straight away (you still sign off at the end)",
+              "",
+              "Reply 1 or 2, or ESC to go back.",
+            ].join("\n"),
+          },
+        ];
+      }
+      commandMenu = {
+        kind: "function",
+        stage: "edit-route-step2-task",
+        name: state.name,
+        step1Fn: state.step1Fn,
+        step1Task: state.step1Task,
+        step2Fn: picked,
+      };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should "${picked}" do with step 1's result?`,
+          body: "Type a one-line instruction for step 2, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-step2-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: `What should "${state.step2Fn}" do?`, body: "Please type the instruction for step 2, or ESC to go back." },
+        ];
+      }
+      const steps = [
+        `${state.step1Fn}: ${state.step1Task}`,
+        `${state.step2Fn}: ${stripSurroundingQuotes(trimmed)}`,
+      ];
+      commandMenu = { kind: "function", stage: "edit-route-stop-first", name: state.name, steps };
+      return [
+        {
+          actor: "Arturo",
+          label: `Wait for sign-off on "${state.name}" before running the route?`,
+          body: [
+            "  1. Yes — stop for a person to sign off first (default)",
+            "  2. No — run the route straight away (you still sign off at the end)",
+            "",
+            "Reply 1 or 2, or ESC to go back.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    if (state.stage === "edit-route-stop-first") {
+      const choice = menuNumber(trimmed);
+      if (choice !== 1 && choice !== 2) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Wait for sign-off on "${state.name}" before running the route?`,
+            body: "Please reply 1 or 2, or ESC to go back.",
+          },
+        ];
+      }
+      const stopFirst: "on" | "off" = choice === 2 ? "off" : "on";
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (names.length === 0) {
+        const { name, steps } = state;
+        clearCommandMenu();
+        return handleUiFunctionCommand([
+          "update",
+          name,
+          ...steps.flatMap((step) => ["--route-step", step]),
+          "--route-stop-first",
+          stopFirst,
+        ]);
+      }
+      commandMenu = { kind: "function", stage: "edit-route-as", name: state.name, steps: state.steps, stopFirst, names };
+      return pickList("Who is setting this route?", names);
+    }
+
+    if (state.stage === "edit-route-as") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is setting this route?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { name, steps, stopFirst } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand(
+        steps === "off"
+          ? ["update", name, "--pass-on", "off", "--as", signer]
+          : [
+              "update",
+              name,
+              ...steps.flatMap((step) => ["--route-step", step]),
+              "--route-stop-first",
+              stopFirst,
+              "--as",
+              signer,
+            ]
+      );
     }
 
     if (state.stage === "edit-value") {
@@ -8823,6 +9205,189 @@ export async function handleCommandMenuReply(
     return handleInviteCommand([person]);
   }
 
+  // --- Sign-off rule menu (/sign-off-rule) ---
+  if (state.kind === "signoffrule") {
+    if (state.stage === "choose") {
+      const choice = menuNumber(trimmed);
+      if (choice === 1) {
+        clearCommandMenu();
+        return runSignOffRuleCommand(["status"]);
+      }
+      const actionMap: Readonly<Record<number, "person" | "allow-ai" | "grant" | "remove-grant" | "terminal-only" | "remove-terminal-only">> = {
+        2: "person",
+        3: "allow-ai",
+        4: "grant",
+        5: "remove-grant",
+        6: "terminal-only",
+        7: "remove-terminal-only",
+      };
+      const action = choice ? actionMap[choice] : undefined;
+      if (!action) {
+        return [
+          { actor: "Arturo", label: "Sign-off rules", body: "Please reply with a number from 1 to 7, or ESC to go back." },
+        ];
+      }
+      const functions = listBusinessFunctionDefinitions().map((fn) => fn.label);
+      if (functions.length === 0) {
+        clearCommandMenu();
+        return [noFunctionYetEntry()];
+      }
+      commandMenu = { kind: "signoffrule", stage: "fn-pick", action, functions };
+      return pickList("Which Function is this rule for?", functions);
+    }
+
+    if (state.stage === "fn-pick") {
+      const index = menuPick(trimmed, state.functions);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which Function is this rule for?",
+            body: `Please reply with a number from 1 to ${state.functions.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const functionName = state.functions[index - 1];
+      if (state.action === "terminal-only") {
+        clearCommandMenu();
+        return runSignOffRuleCommand(["terminal-only", "--function", functionName]);
+      }
+      if (state.action === "person") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "as-pick", action: "person", functionName, names };
+        return pickList("Who is updating this sign-off rule?", names);
+      }
+      if (state.action === "grant" || state.action === "remove-grant") {
+        const workers = listWorkers()
+          .filter((worker) => worker.kind === "ai")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (workers.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No AI Workers registered", body: "Staff an AI Worker first with /staff." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "worker-pick", action: state.action, functionName, workers };
+        return pickList(`Which AI Worker for "${functionName}"?`, workers);
+      }
+      commandMenu = { kind: "signoffrule", stage: "reason", action: state.action, functionName };
+      return [
+        {
+          actor: "Arturo",
+          label: "Why are you making this change?",
+          body: "Type a short reason in your own words (recorded in the audit log), or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "worker-pick") {
+      const index = menuPick(trimmed, state.workers);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Which AI Worker for "${state.functionName}"?`,
+            body: `Please reply with a number from 1 to ${state.workers.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const workerName = state.workers[index - 1];
+      if (state.action === "remove-grant") {
+        const names = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        if (names.length === 0) {
+          clearCommandMenu();
+          return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+        }
+        commandMenu = { kind: "signoffrule", stage: "as-pick", action: "remove-grant", functionName: state.functionName, workerName, names };
+        return pickList("Who is removing this AI worker grant?", names);
+      }
+      commandMenu = { kind: "signoffrule", stage: "reason", action: "grant", functionName: state.functionName, workerName };
+      return [
+        {
+          actor: "Arturo",
+          label: "Why are you granting this AI worker permission?",
+          body: "Type a short reason in your own words, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "reason") {
+      if (!trimmed) {
+        return [{ actor: "Arturo", label: "Reason needed", body: "Please type a short reason, or ESC to go back." }];
+      }
+      const reason = stripSurroundingQuotes(trimmed);
+      if (state.action === "remove-terminal-only") {
+        const { functionName } = state;
+        clearCommandMenu();
+        return runSignOffRuleCommand(["remove-terminal-only", "--function", functionName, "--reason", reason]);
+      }
+      commandMenu = {
+        kind: "signoffrule",
+        stage: "notify-to",
+        action: state.action,
+        functionName: state.functionName,
+        ...(state.workerName ? { workerName: state.workerName } : {}),
+        reason,
+      };
+      return [
+        {
+          actor: "Arturo",
+          label: "Where should the notice email be sent?",
+          body: "Type the email address for the 12-hour cooling-off notice, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "notify-to") {
+      if (!trimmed) {
+        return [{ actor: "Arturo", label: "Email needed", body: "Please type the notice email address, or ESC to go back." }];
+      }
+      const notifyTo = stripSurroundingQuotes(trimmed);
+      const { action, functionName, workerName, reason } = state;
+      clearCommandMenu();
+      return runSignOffRuleCommand([
+        action,
+        "--function",
+        functionName,
+        ...(workerName ? ["--worker", workerName] : []),
+        "--reason",
+        reason,
+        "--notify-to",
+        notifyTo,
+      ]);
+    }
+
+    if (state.stage === "as-pick") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is updating this sign-off rule?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { action, functionName, workerName } = state;
+      clearCommandMenu();
+      return runSignOffRuleCommand([
+        action,
+        "--function",
+        functionName,
+        ...(workerName ? ["--worker", workerName] : []),
+        "--as",
+        signer,
+      ]);
+    }
+  }
+
   // --- Human Task flows (/create-human-task, /complete-human-task, /block-task, /revise-task) ---
   if (state.kind === "humantask") {
     // Two questions, not four. "Why does a person need to do it?" left a
@@ -9170,6 +9735,47 @@ export async function handleCommandMenuReply(
 
   // --- Watch a folder, a question at a time ---
   // The one-line form has five switches and was called "a mouthful".
+  if (state.stage === "watch-choose") {
+    const choice = menuNumber(trimmed);
+    if (choice === 1) {
+      commandMenu = { kind: "artefact", stage: "watch-folder" };
+      return [
+        {
+          actor: "Arturo",
+          label: "Which folder?",
+          body: "Type the folder's path on this computer (for example: ~/Arturo submissions), or ESC to go back.",
+        },
+      ];
+    }
+    if (choice === 2) {
+      clearCommandMenu();
+      return [captureUiCommandOutput("Watched folders", () => handleArtefactCommand(["watch", "list"]))];
+    }
+    if (choice === 3) {
+      clearCommandMenu();
+      return startWatchRemoveMenu();
+    }
+    return [
+      { actor: "Arturo", label: "Watched folders", body: "Please reply 1, 2, or 3 — or ESC to go back." },
+    ];
+  }
+
+  if (state.stage === "watch-remove-pick") {
+    const index = menuPick(trimmed, state.ids);
+    if (!index) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Which watched folder should Arturo stop watching?",
+          body: `Please reply with a number from 1 to ${state.ids.length}, or ESC to go back.`,
+        },
+      ];
+    }
+    const watchId = state.ids[index - 1];
+    clearCommandMenu();
+    return [captureUiCommandOutput("Watched folder stopped", () => handleArtefactCommand(["watch", "remove", watchId]))];
+  }
+
   if (state.stage === "watch-folder") {
     if (!trimmed) {
       return [{ actor: "Arturo", label: "Which folder?", body: "Please type the folder's path, or ESC to go back." }];
@@ -10372,6 +10978,12 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startArtefactMenu();
     }
+    if (args[0] === "watch" && args.length === 1 && isInteractiveSession()) {
+      return startWatchMenu();
+    }
+    if (args[0] === "watch" && args[1] === "remove" && args.length === 2 && isInteractiveSession()) {
+      return startWatchRemoveMenu();
+    }
     // "add" plus a name and nothing else: continue the attach wizard from the
     // next thing it needs, rather than printing its switches.
     if (
@@ -11248,6 +11860,9 @@ if (command === "/workers") {
   }
 
   if (command === "/sign-off-rule") {
+    if (args.length === 0 && isInteractiveSession()) {
+      return startSignOffRuleMenu();
+    }
     return runSignOffRuleCommand(args);
   }
 

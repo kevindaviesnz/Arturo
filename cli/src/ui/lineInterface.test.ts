@@ -5,6 +5,7 @@ import {
   formatLineInterfaceDisplayEntry,
   formatLineInterfaceEntry,
   formatLineInterfaceText,
+  formatModuleExitLine,
   formatPromptDisplay,
   resolveLineInterfaceTheme,
 } from "./lineInterface";
@@ -151,17 +152,23 @@ describe("lineInterface", () => {
     ).toBe("\u001b[39m");
   });
 
-  it("renders a distinct background pill and left accent rail when inside a module", () => {
+  it("renders a distinct background pill, glyph, step counter, left rail, and exit cue", () => {
     const dark = createLineInterfacePalette("dark");
-    const modulePresentation = { mode: "module" as const, badge: "task signoff", hint: "Esc to exit" };
+    const modulePresentation = {
+      mode: "module" as const,
+      glyph: "▸",
+      badge: "task signoff",
+      step: { current: 2, total: 2 },
+      hint: "Esc to exit",
+    };
 
     const colouredPrompt = formatPromptDisplay(modulePresentation, dark, true);
     expect(colouredPrompt).toContain(dark.modulePill);
-    expect(colouredPrompt).toContain(" TASK SIGNOFF ");
+    expect(colouredPrompt).toContain(" ▸ TASK SIGNOFF · 2/2 ");
     expect(colouredPrompt).toContain("(Esc to exit)");
 
     const plainPrompt = formatPromptDisplay(modulePresentation, dark, false);
-    expect(plainPrompt).toContain("[TASK SIGNOFF]");
+    expect(plainPrompt).toContain("[▸ TASK SIGNOFF · 2/2]");
     expect(plainPrompt).not.toContain("\u001b[");
 
     const moduleCard = formatLineInterfaceDisplayEntry(
@@ -172,7 +179,60 @@ describe("lineInterface", () => {
     );
     expect(moduleCard).toContain("┃");
     expect(moduleCard).toContain(dark.modulePill);
-    expect(moduleCard).toContain(" TASK SIGNOFF ");
+    expect(moduleCard).toContain(" ▸ TASK SIGNOFF · 2/2 ");
     expect(moduleCard).toContain("Who is signing off task-25?");
+
+    // NO_COLOR / non-TTY omits the rail so screen readers stay uncluttered.
+    const plainCard = formatLineInterfaceDisplayEntry(
+      { actor: "Arturo", label: "Who is signing off task-25?", body: "  1. Kevin Davies" },
+      modulePresentation,
+      false,
+      dark
+    );
+    expect(plainCard).not.toContain("┃");
+
+    expect(formatModuleExitLine(modulePresentation, { mode: "idle" }, false, dark)).toBe(
+      "← Exited TASK SIGNOFF · back at Arturo"
+    );
+    expect(
+      formatModuleExitLine(
+        { mode: "chat", glyph: "◌", badge: "chat: Nature Fact Checker" },
+        { mode: "idle" },
+        false,
+        dark
+      )
+    ).toBe("← Left CHAT: NATURE FACT CHECKER · back at Arturo");
+    expect(formatModuleExitLine(modulePresentation, modulePresentation, false, dark)).toBeUndefined();
+  });
+
+  it("meets WCAG 2.1 AA (>= 4.5:1) contrast on every mode pill across dark, light, and adaptive palettes", () => {
+    const channel = (c: number): number => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const luminance = ([r, g, b]: [number, number, number]): number =>
+      0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    const parsePillRgb = (ansiSeq: string): [[number, number, number], [number, number, number]] => {
+      const bg = ansiSeq.match(/\u001b\[48;2;(\d+);(\d+);(\d+)m/);
+      const fg = ansiSeq.match(/\u001b\[38;2;(\d+);(\d+);(\d+)m/);
+      expect(bg).not.toBeNull();
+      expect(fg).not.toBeNull();
+      return [
+        [Number(bg![1]), Number(bg![2]), Number(bg![3])],
+        [Number(fg![1]), Number(fg![2]), Number(fg![3])],
+      ];
+    };
+    const contrast = (a: [number, number, number], b: [number, number, number]): number => {
+      const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (l1 + 0.05) / (l2 + 0.05);
+    };
+
+    for (const theme of ["dark", "light", "adaptive"] as const) {
+      const palette = createLineInterfacePalette(theme);
+      for (const pill of [palette.modulePill, palette.chatPill, palette.securityPill]) {
+        const [bg, fg] = parsePillRgb(pill);
+        expect(contrast(bg, fg)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

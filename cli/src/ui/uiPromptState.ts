@@ -11,9 +11,18 @@ export type OwnerPromptKind = "password" | "recovery-code" | "invite-code" | "ow
 /** Semantic visual mode for the terminal prompt and active-module output cards. */
 export type PromptMode = "idle" | "module" | "chat" | "security";
 
+export type PromptStepProgress = {
+  readonly current: number;
+  readonly total: number;
+};
+
 export type PromptPresentation = {
   readonly mode: PromptMode;
   readonly badge?: string;
+  /** Non-colour structural signifier paired with the mode colour (WCAG 1.4.1). */
+  readonly glyph?: string;
+  /** Deterministic step counter inside linear multi-step guided flows. */
+  readonly step?: PromptStepProgress;
   readonly hint?: string;
 };
 
@@ -23,6 +32,8 @@ export type PromptContext = {
   readonly guidedFlowOpen?: boolean;
   /** Specific active guided module label (e.g. "task", "watch", "staff", "model"). */
   readonly guidedModule?: string;
+  /** Deterministic step progress for the active guided module, when known. */
+  readonly guidedStep?: PromptStepProgress;
   readonly resetPending?: boolean;
   readonly activeChatWorker?: string;
   readonly signedInUser?: string;
@@ -52,44 +63,57 @@ export function resolvePromptBadge(context: PromptContext): string | undefined {
 }
 
 /**
- * Resolves the full visual presentation (semantic mode, badge label, and exit
- * hint) so entering any guided module, Worker Chat, or security prompt gives
- * unmistakable visual feedback (colour, background pill, and left accent rail).
+ * Resolves the full visual presentation (semantic mode, non-colour glyph,
+ * badge label, step counter, and exit hint) so entering any guided module,
+ * Worker Chat, or security prompt gives unmistakable visual feedback.
  *
  * PURE: No side effects.
  */
 export function resolvePromptPresentation(context: PromptContext): PromptPresentation {
   if (context.ownerPromptKind === "recovery-code") {
-    return { mode: "security", badge: "recovery code (hidden)", hint: "Esc to cancel" };
+    return { mode: "security", glyph: "⚿", badge: "recovery code (hidden)", hint: "Esc to cancel" };
   }
   if (context.ownerPromptKind === "invite-code") {
-    return { mode: "security", badge: "invite code (hidden)", hint: "Esc to cancel" };
+    return { mode: "security", glyph: "⚿", badge: "invite code (hidden)", hint: "Esc to cancel" };
   }
   if (context.ownerPromptKind === "password") {
-    return { mode: "security", badge: "password (hidden)", hint: "Esc to cancel" };
+    return { mode: "security", glyph: "⚿", badge: "password (hidden)", hint: "Esc to cancel" };
   }
   if (context.ownerPromptKind === "owner-name") {
-    return { mode: "security", badge: "sign-in", hint: "Esc to cancel" };
+    return { mode: "security", glyph: "⚿", badge: "sign-in", hint: "Esc to cancel" };
   }
   if (context.resetPending) {
-    return { mode: "security", badge: "reset", hint: "Esc to cancel" };
+    return { mode: "security", glyph: "!", badge: "reset", hint: "Esc to cancel" };
   }
   if (context.setupActive) {
-    return { mode: "module", badge: "setup", hint: "Esc to pause" };
+    return { mode: "module", glyph: "▸", badge: "setup", hint: "Esc to pause" };
   }
   if (context.activeChatWorker?.trim()) {
     return {
       mode: "chat",
+      glyph: "◌",
       badge: `chat: ${context.activeChatWorker.trim()}`,
       hint: "/chat end to leave",
     };
   }
   const moduleLabel = context.guidedModule?.trim();
   if (moduleLabel) {
-    return { mode: "module", badge: moduleLabel, hint: "Esc to exit" };
+    return {
+      mode: "module",
+      glyph: "▸",
+      badge: moduleLabel,
+      ...(context.guidedStep ? { step: context.guidedStep } : {}),
+      hint: "Esc to exit",
+    };
   }
   if (context.guidedFlowOpen) {
-    return { mode: "module", badge: "guided", hint: "Esc to exit" };
+    return {
+      mode: "module",
+      glyph: "▸",
+      badge: "guided",
+      ...(context.guidedStep ? { step: context.guidedStep } : {}),
+      hint: "Esc to exit",
+    };
   }
   if (context.signedInUser?.trim()) {
     return { mode: "idle", badge: context.signedInUser.trim() };
