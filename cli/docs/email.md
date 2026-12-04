@@ -38,8 +38,8 @@ Gmail label (read-only IMAP)
   Or grant/revoke it later (human signer required):
 
 ```text
-/workers grant "Mail Desk" email-read --as "Your Name"
-/workers revoke "Mail Desk" email-read --as "Your Name"
+/workers grant "Mail Desk" email-read "Your Name"
+/workers revoke "Mail Desk" email-read "Your Name"
 ```
 
   Downstream Workers (writers, fact-checkers, editors) never need `email-read`

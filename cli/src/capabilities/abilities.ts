@@ -37,6 +37,7 @@ export type AbilityId =
   | "office-read"
   | "office-write"
   | "tools"
+  | "read-email"
   | "send-email"
   | "other-software"
   | "arturo-records"
@@ -117,6 +118,13 @@ export const ABILITIES: readonly Ability[] = [
     reach: "outside",
     cannot: "use tools on this computer",
     reachPhrase: "use approved tools on this computer",
+  },
+  {
+    id: "read-email",
+    label: "Read incoming email",
+    meaning: "Reads supplied email Artefacts (such as inbound mail from a watched folder) as untrusted input data, when explicitly granted.",
+    capabilities: ["email-read"],
+    reach: "text",
   },
   {
     id: "send-email",

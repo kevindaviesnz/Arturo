@@ -50,8 +50,9 @@ import { createBusinessFunctionRuntime } from "../business/businessFunctionRunti
 import { clearBusinessFunctions, getBusinessFunction, saveBusinessFunction, startBusinessFunctionRuntime } from "../business/businessFunctionRuntimeStore";
 import { addWorker, clearWorkers } from "../control/workers";
 import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
+import { createTask } from "../repl/taskRoutingCommands";
 import { clearHumanTasks, listHumanTasks } from "../runtime/humanTaskStore";
-import { clearJobs, enqueueJob, getJob, replaceJob } from "../runtime/jobQueue";
+import { clearJobs, getJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import {
   clearOversightGovernance,
@@ -62,7 +63,7 @@ import {
 import { clearPassOns, setPassOn } from "../runtime/passOnRules";
 import { deliverPassOn, recordPassOnGateVerdict } from "../runtime/resultPassOn";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
-import { ensureTestSigner } from "../testing/cliTestSetup";
+import { ensureTestSigner, giveFirstGoAhead } from "../testing/cliTestSetup";
 
 /** Deterministic PRNG (Mulberry32) so every benchmark run is reproducible. */
 function mulberry32(seed: number): () => number {
@@ -206,7 +207,37 @@ function seedArturoFleet(auditSampleRate: number) {
   });
   if (!oversight.ok) throw new Error(oversight.reason);
 
+  // Give the business its one-time first go-ahead so subsequent Tasks route through createTask cleanly.
+  giveFirstGoAhead({ enterpriseId: enterprise.id, functionId: draftingFn.id, as: owner.name });
+
   return { enterprise, owner, draftingFn, guardianFn };
+}
+
+/** Creates one bounded Task through the real centralized `createTask` start gate and marks it completed. */
+function createCompletedFleetTask(
+  enterpriseId: string,
+  functionId: string,
+  instruction: string,
+  output: string
+) {
+  const created = createTask([
+    instruction,
+    "--function",
+    functionId,
+    "--enterprise",
+    enterpriseId,
+    "--type",
+    "general",
+  ]);
+  if (!created.created || !created.taskId) {
+    throw new Error(`Scenario task creation failed: ${created.message}`);
+  }
+  const job = getJob(created.taskId)!;
+  return replaceJob({
+    ...job,
+    status: "completed",
+    output,
+  });
 }
 
 /** Runs all 5 governance regimes through Arturo's real runtime and returns metrics. */
@@ -255,15 +286,14 @@ export function runHundredAgentGovernanceScenario(options: {
   runtimeDb.transaction(() => {
     for (const item of workload) {
       clock += 1000;
-      const src = replaceJob({
-        ...enqueueJob(`Cycle ${item.cycle} · Agent ${item.agent} story`, "Fleet Creator Pool"),
-        enterpriseId: healthy.enterprise.id,
-        businessFunctionId: healthy.draftingFn.id,
-        status: "completed",
-        output: item.isBad
+      const src = createCompletedFleetTask(
+        healthy.enterprise.id,
+        healthy.draftingFn.id,
+        `Cycle ${item.cycle} · Agent ${item.agent} story`,
+        item.isBad
           ? "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\n[DEFECTIVE DRAFT: unsuitable content]"
-          : "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nGentle bedtime story about a kiwi.",
-      });
+          : "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nGentle bedtime story about a kiwi."
+      );
       const delivered = deliverPassOn(src, clock);
       if (!delivered || !("sent" in delivered)) continue;
 
@@ -301,13 +331,12 @@ export function runHundredAgentGovernanceScenario(options: {
   runtimeDb.transaction(() => {
     for (let i = 1; i <= 100; i += 1) {
       driftClock += 1000;
-      const src = replaceJob({
-        ...enqueueJob(`Degraded batch task ${i}`, "Fleet Creator Pool"),
-        enterpriseId: drift.enterprise.id,
-        businessFunctionId: drift.draftingFn.id,
-        status: "completed",
-        output: "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nDrifted draft.",
-      });
+      const src = createCompletedFleetTask(
+        drift.enterprise.id,
+        drift.draftingFn.id,
+        `Degraded batch task ${i}`,
+        "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nDrifted draft."
+      );
       const delivered = deliverPassOn(src, driftClock);
       if (!delivered || !("sent" in delivered)) {
         tasksHaltedAfterTrip += 1;
@@ -337,15 +366,14 @@ export function runHundredAgentGovernanceScenario(options: {
     for (let i = 1; i <= 100; i += 1) {
       brokenClock += 1000;
       const isBad = i % 2 === 0; // 50 bad drafts in a 100-task wave
-      const src = replaceJob({
-        ...enqueueJob(`Broken-guardian test ${i}`, "Fleet Creator Pool"),
-        enterpriseId: broken.enterprise.id,
-        businessFunctionId: broken.draftingFn.id,
-        status: "completed",
-        output: isBad
+      const src = createCompletedFleetTask(
+        broken.enterprise.id,
+        broken.draftingFn.id,
+        `Broken-guardian test ${i}`,
+        isBad
           ? "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\n[BAD DRAFT THAT GUARDIAN RUBBER-STAMPED]"
-          : "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nClean story.",
-      });
+          : "Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nClean story."
+      );
       if (isBad) badTaskIds.add(src.id);
       const delivered = deliverPassOn(src, brokenClock);
       if (!delivered || !("sent" in delivered)) continue;

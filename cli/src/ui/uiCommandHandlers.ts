@@ -11758,7 +11758,8 @@ if (command === "/workers") {
     const action = args[0];
     const workerName = args[1] && !args[1].startsWith("--") ? stripSurroundingQuotes(args[1]) : undefined;
     const capability = args[2] && !args[2].startsWith("--") ? stripSurroundingQuotes(args[2]).toLowerCase() : undefined;
-    const actor = getUiFlagValue(args, "--as")?.trim() ?? "";
+    const positionalActor = args[3] && !args[3].startsWith("--") ? stripSurroundingQuotes(args[3]).trim() : "";
+    const actor = getUiFlagValue(args, "--as")?.trim() || positionalActor;
     const enterpriseRef = getUiFlagValue(args, "--enterprise")?.trim();
     const enterpriseId = enterpriseRef ? getEnterpriseByIdOrName(enterpriseRef)?.id : undefined;
 
@@ -11768,7 +11769,7 @@ if (command === "/workers") {
           actor: "Arturo",
           label: "Usage",
           body: [
-            `Use /workers ${action} "<worker-name>" email-read --as "<your name>"`,
+            `Use /workers ${action} "<worker-name>" email-read "<your name>"`,
             "",
             "Currently email-read is the explicit opt-in data permission managed here.",
           ].join("\n"),
