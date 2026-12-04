@@ -1,5 +1,9 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
 import {
+  grantEmailReadPermission,
+  revokeEmailReadPermission,
+} from "../runtime/emailReadGate";
+import {
   describeFunctionOversight,
   getFunctionOversightRule,
   parseAuditSamplePercent,
@@ -1721,7 +1725,7 @@ export function handleUiAddAiWorker(
   const unknownFlags =
     findUnknownUiFlags(
       args,
-      ["--archetype", "--refine"]
+      ["--archetype", "--refine", "--email-read"]
     );
 
   if (unknownFlags.length > 0) {
@@ -1732,11 +1736,26 @@ export function handleUiAddAiWorker(
         body: [
           `/add-ai-worker does not accept ${unknownFlags.join(", ")}.`,
           "",
-          '/add-ai-worker "<name>" --archetype <archetype> [--refine "<specialization>"]',
+          '/add-ai-worker "<name>" --archetype <archetype> [--email-read] [--refine "<specialization>"]',
         ].join("\n"),
       },
     ];
   }
+
+  // Every AI Worker belongs to one and only one archetype (Maker-vs-Checker separation).
+  const archetypeFlagCount = args.filter((token) => token === "--archetype").length;
+  if (archetypeFlagCount > 1) {
+    return [
+      {
+        actor: "Arturo",
+        label: "One archetype per Worker",
+        body: "Each AI Worker belongs to one and only one archetype. Register separate Workers if you need multiple roles.",
+      },
+    ];
+  }
+
+  const emailReadGranted = args.includes("--email-read");
+  const registrationArgs = args.filter((token) => token !== "--email-read");
 
   const {
     name,
@@ -1744,7 +1763,17 @@ export function handleUiAddAiWorker(
     refinement,
     usesFlagSyntax,
     archetypeInferred,
-  } = parseAiWorkerRegistrationArgs(args);
+  } = parseAiWorkerRegistrationArgs(registrationArgs);
+
+  if (archetypeRaw && /[,;/]/.test(archetypeRaw)) {
+    return [
+      {
+        actor: "Arturo",
+        label: "One archetype per Worker",
+        body: `Each AI Worker belongs to one and only one archetype ("${archetypeRaw}" names more than one). Register separate Workers instead.`,
+      },
+    ];
+  }
 
   if (
     !name ||
@@ -1753,7 +1782,7 @@ export function handleUiAddAiWorker(
     return [
       createWorkerRegistrationUsageEntry(
         "/add-ai-worker",
-        '/add-ai-worker "<name>" --archetype <archetype> [--refine "<specialization>"]'
+        '/add-ai-worker "<name>" --archetype <archetype> [--email-read] [--refine "<specialization>"]'
       ),
     ];
   }
@@ -1792,7 +1821,8 @@ export function handleUiAddAiWorker(
       name,
       archetype as AgentArchetype,
       resolvedModel,
-      refinement
+      refinement,
+      emailReadGranted ? ["email-read"] : []
     );
   const assignedJobs = assignQueuedJobsToWorker(worker);
 
@@ -11724,6 +11754,47 @@ if (command === "/governance") {
   }
 
 if (command === "/workers") {
+  if (args[0] === "grant" || args[0] === "revoke") {
+    const action = args[0];
+    const workerName = args[1] && !args[1].startsWith("--") ? stripSurroundingQuotes(args[1]) : undefined;
+    const capability = args[2] && !args[2].startsWith("--") ? stripSurroundingQuotes(args[2]).toLowerCase() : undefined;
+    const actor = getUiFlagValue(args, "--as")?.trim() ?? "";
+    const enterpriseRef = getUiFlagValue(args, "--enterprise")?.trim();
+    const enterpriseId = enterpriseRef ? getEnterpriseByIdOrName(enterpriseRef)?.id : undefined;
+
+    if (!workerName || capability !== "email-read") {
+      return [
+        {
+          actor: "Arturo",
+          label: "Usage",
+          body: [
+            `Use /workers ${action} "<worker-name>" email-read --as "<your name>"`,
+            "",
+            "Currently email-read is the explicit opt-in data permission managed here.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    const outcome =
+      action === "grant"
+        ? grantEmailReadPermission({ workerName, grantedBy: actor, enterpriseId })
+        : revokeEmailReadPermission({ workerName, revokedBy: actor, enterpriseId });
+    if (!outcome.ok) {
+      return [{ actor: "Arturo", label: "Permission not changed", body: outcome.reason }];
+    }
+    return [
+      {
+        actor: "Arturo",
+        label: action === "grant" ? "Permission granted" : "Permission revoked",
+        body:
+          action === "grant"
+            ? `${actor} granted email-read to ${outcome.worker.displayName ?? outcome.worker.name}. Only Workers holding email-read may read supplied email Artefacts.`
+            : `${actor} revoked email-read from ${outcome.worker.displayName ?? outcome.worker.name}. They can no longer read supplied email Artefacts.`,
+      },
+    ];
+  }
+
   if (
     args[0] ===
     "remove"

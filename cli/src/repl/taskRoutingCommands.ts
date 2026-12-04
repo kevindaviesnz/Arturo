@@ -1,4 +1,8 @@
 import { chainDepthOf, MAX_CHAIN_DEPTH } from "../runtime/followUpChain";
+import {
+  findEmailInputArtefactRefs,
+  refuseEmailReadWithoutPermission,
+} from "../runtime/emailReadGate";
 import { refuseWebStepRequest, type WebSearchRefusalCode } from "../runtime/webSearchSwitch";
 import { refuseUnacceptedHandOver } from "../runtime/resultSignOff";
 import { recordPassOnChoice, refusePassOnChoice } from "../runtime/passOnRules";
@@ -1196,6 +1200,14 @@ export function createTask(
     return refuse(`${lockedEarly} Nothing was started.`);
   }
 
+  const artefactContext =
+    parseTaskArtefactContext(
+      parsed.options
+    );
+  if (!artefactContext.ok) {
+    return refuse(artefactContext.message);
+  }
+
   const inferredCapabilities =
     inferTaskCapabilities(
       parsed.options.request
@@ -1210,6 +1222,12 @@ export function createTask(
     inferredCapabilities.push(
       "web-research"
     );
+  }
+  if (
+    findEmailInputArtefactRefs(artefactContext.inputArtefactRefs).length > 0 &&
+    !inferredCapabilities.includes("email-read")
+  ) {
+    inferredCapabilities.push("email-read");
   }
   const capabilities =
     inferredCapabilities.length > 0
@@ -1226,6 +1244,14 @@ export function createTask(
     return refuse(workerResolution.message);
   }
 
+  const emailRefusal = refuseEmailReadWithoutPermission(
+    workerResolution.worker,
+    artefactContext.inputArtefactRefs
+  );
+  if (emailRefusal) {
+    return refuse(emailRefusal);
+  }
+
   // When the Function is team-staffed and no single Worker covers everything the
   // Task needs, it is routed to the best-covering Worker. Say so plainly, and
   // record it on the Task, so a partial capability match is never mistaken for a
@@ -1234,14 +1260,6 @@ export function createTask(
     workerResolution.unmetCapabilities.length > 0
       ? ` Best-available coverage: ${workerResolution.worker.name} does not hold ${workerResolution.unmetCapabilities.join(", ")}; that Worker archetype is staffed on this Function by a team. Add a Worker whose archetype covers it if the Task depends on it.`
       : "";
-
-  const artefactContext =
-    parseTaskArtefactContext(
-      parsed.options
-    );
-  if (!artefactContext.ok) {
-    return refuse(artefactContext.message);
-  }
 
   // The locks on named work, and the rule for when a law practice's Task must
   // belong to a matter, checked in code before anything is queued, so the

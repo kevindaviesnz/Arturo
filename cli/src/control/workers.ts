@@ -194,6 +194,10 @@ const workers: Record<
  *
  * PURE: No side effects.
  */
+const EXPLICIT_OPT_IN_CAPABILITIES: ReadonlySet<WorkerCapability> = new Set([
+  "email-read",
+]);
+
 function normalizeWorkerCapabilities<I, O>(
   worker: Worker<I, O>
 ): Worker<I, O> {
@@ -209,6 +213,14 @@ function normalizeWorkerCapabilities<I, O>(
     getArchetypeCapabilities(
       worker.archetype
     );
+
+  // Preserve explicitly granted opt-in data permissions (e.g. email-read)
+  // while still preventing arbitrary capability escalation on AI Workers.
+  for (const cap of worker.capabilities ?? []) {
+    if (EXPLICIT_OPT_IN_CAPABILITIES.has(cap) && !capabilities.includes(cap)) {
+      capabilities.push(cap);
+    }
+  }
 
   if (
     worker.kind === "human" &&
@@ -320,8 +332,15 @@ export function registerAiWorker(
   archetype: AgentArchetype = "assistant",
   model = process.env.ARTURO_LLM_MODEL ??
     "llama3.2:latest",
-  refinement?: string
+  refinement?: string,
+  extraCapabilities: readonly WorkerCapability[] = []
 ): Worker<any, any> {
+  const capabilities = [
+    ...new Set([
+      ...resolveRegisteredWorkerCapabilities(archetype),
+      ...extraCapabilities,
+    ]),
+  ];
   const worker: Worker<any, any> = {
     name,
 
@@ -341,10 +360,7 @@ export function registerAiWorker(
       refinement?.trim() ||
       undefined,
 
-    capabilities:
-      resolveRegisteredWorkerCapabilities(
-        archetype
-      ),
+    capabilities,
 
     run: function* (
       input: any
@@ -358,6 +374,38 @@ export function registerAiWorker(
   );
 
   return worker;
+}
+
+/**
+ * Adds one explicit capability to an existing registered Worker without
+ * changing its single archetype. SIDE EFFECT: Persists the updated Worker.
+ */
+export function grantWorkerCapability(
+  workerName: string,
+  capability: WorkerCapability
+): Worker<any, any> | undefined {
+  const existing = getWorker(workerName);
+  if (!existing) return undefined;
+  const capabilities = [...new Set([...(existing.capabilities ?? []), capability])];
+  const updated: Worker<any, any> = { ...existing, capabilities };
+  addWorker(updated);
+  return updated;
+}
+
+/**
+ * Removes one explicit capability from an existing registered Worker without
+ * changing its single archetype. SIDE EFFECT: Persists the updated Worker.
+ */
+export function revokeWorkerCapability(
+  workerName: string,
+  capability: WorkerCapability
+): Worker<any, any> | undefined {
+  const existing = getWorker(workerName);
+  if (!existing) return undefined;
+  const capabilities = (existing.capabilities ?? []).filter((cap) => cap !== capability);
+  const updated: Worker<any, any> = { ...existing, capabilities };
+  addWorker(updated);
+  return updated;
 }
 
 

@@ -142,7 +142,7 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
   "/memory": ["add", "list", "inspect"],
   "/event": ["publish", "rule"],
   "/schedule": ["create", "list", "pause", "resume", "remove"],
-  "/workers": ["list", "inspect", "remove"],
+  "/workers": ["list", "inspect", "grant", "revoke", "remove"],
   "/chat": ["with", "status", "end", "history", "clear"],
   "/help": ["full", "all"],
   "/sign-off-rule": [

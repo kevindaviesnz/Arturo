@@ -1,4 +1,5 @@
 import { describeHandedWork } from "./resultSignOff";
+import { refuseEmailReadWithoutPermission } from "./emailReadGate";
 import { lockRequestOf, refuseWorkUnderLocks } from "../work/workLocks";
 import { recordWorkSend } from "../work/workSendLog";
 import { recordProviderSend, recordSearchSend, repeatOnNamedWorkRefusal, runOf, wouldRepeatSend } from "./providerSendLog";
@@ -671,6 +672,18 @@ export async function executeWorkerJob(
     const externalToolContext:
       string[] =
       [];
+
+    // Fail-closed execution gate: if this Task carries an email Artefact,
+    // verify live right before calling the model that the Worker still holds
+    // explicit `email-read` permission (covers revoked permissions and direct
+    // job queueing).
+    const emailReadRefusal = refuseEmailReadWithoutPermission(
+      worker,
+      executionJob.inputArtefactRefs
+    );
+    if (emailReadRefusal) {
+      throw new Error(`[EMAIL READ] ${emailReadRefusal}`);
+    }
 
     if (
       jobRequestsWebResearch(

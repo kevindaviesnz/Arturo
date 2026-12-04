@@ -23,9 +23,28 @@ Gmail label (read-only IMAP)
 - **No mailbox credentials inside Arturo.** Your email address and Google App
   Password live only in the external bridge terminal's environment variables,
   never in Arturo's database or `.env`.
-- **Inbound mail is untrusted data.** The intake bridge strips HTML/scripts,
-  attaches an untrusted-input provenance header, and writes Markdown files into
-  your watched folder. Arturo wraps supplied Artefacts as data, not instructions.
+- **Inbound mail is untrusted data, readable only by authorised Workers.** The
+  intake bridge strips HTML/scripts, attaches an untrusted-input provenance
+  header, and writes Markdown files into your watched folder. Arturo registers
+  incoming email files as `kind: "email"` Artefacts and refuses (fail-closed)
+  to route or execute them on any Worker that does not explicitly hold the
+  `email-read` permission. Grant `email-read` only to a dedicated intake Worker
+  (such as an `assistant` Mail Desk Worker):
+
+```text
+/add-ai-worker "Mail Desk" --archetype assistant --email-read
+```
+
+  Or grant/revoke it later (human signer required):
+
+```text
+/workers grant "Mail Desk" email-read --as "Your Name"
+/workers revoke "Mail Desk" email-read --as "Your Name"
+```
+
+  Downstream Workers (writers, fact-checkers, editors) never need `email-read`
+  and never see raw inbox payloads or sender PII, while Arturo still traces
+  reply threading metadata automatically at human sign-off.
 - **Only human-signed-off results leave Arturo.** Unsigned drafts and AI-only
   acceptances are **never** written to `~/Arturo signed-off/`. Only a real
   human `/task signoff` exports there.

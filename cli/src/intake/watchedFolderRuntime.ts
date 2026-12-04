@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { formatArtefactReference } from "../artefacts/artefact";
+import { formatArtefactReference, type ArtefactKind } from "../artefacts/artefact";
+import { parseEmailIntakeHeader } from "../runtime/signedOffExport";
 import { createArtefact } from "../artefacts/artefactStore";
 import { createTask } from "../repl/taskRoutingCommands";
 import { listJobs } from "../runtime/jobQueue";
@@ -264,6 +265,26 @@ function takeInEntries(
  *
  * SIDE EFFECT: Creates an Artefact and a Task; writes the runtime database.
  */
+function inferWatchedFileArtefactKind(filePath: string): ArtefactKind {
+  if (path.extname(filePath).toLowerCase() === ".eml") return "email";
+  try {
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile()) return "other";
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const buf = Buffer.alloc(4096);
+      const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+      const head = buf.subarray(0, bytes).toString("utf8");
+      if (parseEmailIntakeHeader(head, "intake")) return "email";
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    // Non-readable or binary file falls back to "other".
+  }
+  return "other";
+}
+
 function takeInFile(
   watched: WatchedFolder,
   entry: FolderEntry,
@@ -281,11 +302,13 @@ function takeInFile(
   };
 
   try {
+    const fullPath = path.join(watched.folder, entry.name);
+    const kind = inferWatchedFileArtefactKind(fullPath);
     const artefact = createArtefact({
       enterpriseId: watched.enterpriseId,
       name: entry.name,
-      kind: "other",
-      file: path.join(watched.folder, entry.name),
+      kind,
+      file: fullPath,
       createdBy: watched.setUpBy,
       notes: `Taken in automatically from the watched folder ${watched.folder} (${watched.id}). ${watched.setUpBy} set the watch up; nobody looked at this file before it was registered.`,
       now,

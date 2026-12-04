@@ -4,6 +4,7 @@ export const ARTEFACT_KINDS = [
   "specification",
   "price-list",
   "costing",
+  "email",
   "other",
 ] as const;
 
