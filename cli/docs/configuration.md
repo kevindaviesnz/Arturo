@@ -111,3 +111,20 @@ question that names the cost.
 
 See [Model routing](../../docs/Model_Routing.md) for the local-first policy,
 approved aliases, and the session call cap.
+
+## Email workflows (inbound and signed-off outbound)
+
+Arturo does not store mailbox passwords or connect AI Workers directly to email.
+Instead, it works with two decoupled, zero-dependency bridges under
+`examples/email-intake-bridge/` and `examples/email-outbound-bridge/`:
+
+- **Inbound:** connect a read-only IMAP bridge to a local folder watched by
+  `/artefact watch`.
+- **Outbound:** when a person signs off a finished Task (`/task signoff`),
+  Arturo saves a signed-off Markdown package under `~/Arturo signed-off/`
+  (override with `ARTURO_SIGNED_OFF_DIRECTORY`, or disable with
+  `ARTURO_EXPORT_SIGNED_OFF=0`). Unsigned drafts and AI-only acceptances are
+  never exported there. The outbound bridge watches that folder and saves
+  threaded replies to `[Gmail]/Drafts` by default.
+
+See [Using email with Arturo](./email.md) for the full setup guide.

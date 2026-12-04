@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createSlashCommandCompleter, resolvePromptBadge } from "./uiPromptState";
+import {
+  createSlashCommandCompleter,
+  resolvePromptBadge,
+  resolvePromptPresentation,
+} from "./uiPromptState";
 
 describe("resolvePromptBadge", () => {
   it("returns undefined for the default idle prompt", () => {
@@ -37,6 +41,35 @@ describe("resolvePromptBadge", () => {
       "chat:Legal Researcher"
     );
     expect(resolvePromptBadge({ guidedFlowOpen: true })).toBe("guided");
+    expect(resolvePromptBadge({ guidedFlowOpen: true, guidedModule: "task signoff" })).toBe("task signoff");
+  });
+
+  it("classifies idle, module, chat, and security presentations cleanly", () => {
+    expect(resolvePromptPresentation({})).toEqual({ mode: "idle" });
+    expect(resolvePromptPresentation({ signedInUser: "Sammy Editor" })).toEqual({
+      mode: "idle",
+      badge: "Sammy Editor",
+    });
+    expect(resolvePromptPresentation({ guidedFlowOpen: true, guidedModule: "watch" })).toEqual({
+      mode: "module",
+      badge: "watch",
+      hint: "Esc to exit",
+    });
+    expect(resolvePromptPresentation({ activeChatWorker: "Nature Fact Checker" })).toEqual({
+      mode: "chat",
+      badge: "chat: Nature Fact Checker",
+      hint: "/chat end to leave",
+    });
+    expect(resolvePromptPresentation({ resetPending: true })).toEqual({
+      mode: "security",
+      badge: "reset",
+      hint: "Esc to cancel",
+    });
+    expect(resolvePromptPresentation({ ownerPromptKind: "password" })).toEqual({
+      mode: "security",
+      badge: "password (hidden)",
+      hint: "Esc to cancel",
+    });
   });
 });
 

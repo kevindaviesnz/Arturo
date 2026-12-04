@@ -8,10 +8,22 @@
 
 export type OwnerPromptKind = "password" | "recovery-code" | "invite-code" | "owner-name";
 
+/** Semantic visual mode for the terminal prompt and active-module output cards. */
+export type PromptMode = "idle" | "module" | "chat" | "security";
+
+export type PromptPresentation = {
+  readonly mode: PromptMode;
+  readonly badge?: string;
+  readonly hint?: string;
+};
+
 export type PromptContext = {
   readonly ownerPromptKind?: OwnerPromptKind;
   readonly setupActive?: boolean;
   readonly guidedFlowOpen?: boolean;
+  /** Specific active guided module label (e.g. "task", "watch", "staff", "model"). */
+  readonly guidedModule?: string;
+  readonly resetPending?: boolean;
   readonly activeChatWorker?: string;
   readonly signedInUser?: string;
 };
@@ -30,11 +42,59 @@ export function resolvePromptBadge(context: PromptContext): string | undefined {
   if (context.ownerPromptKind === "invite-code") return "invite code (hidden)";
   if (context.ownerPromptKind === "password") return "password (hidden)";
   if (context.ownerPromptKind === "owner-name") return "sign-in";
+  if (context.resetPending) return "reset";
   if (context.setupActive) return "setup";
   if (context.activeChatWorker?.trim()) return `chat:${context.activeChatWorker.trim()}`;
+  if (context.guidedModule?.trim()) return context.guidedModule.trim();
   if (context.guidedFlowOpen) return "guided";
   if (context.signedInUser?.trim()) return context.signedInUser.trim();
   return undefined;
+}
+
+/**
+ * Resolves the full visual presentation (semantic mode, badge label, and exit
+ * hint) so entering any guided module, Worker Chat, or security prompt gives
+ * unmistakable visual feedback (colour, background pill, and left accent rail).
+ *
+ * PURE: No side effects.
+ */
+export function resolvePromptPresentation(context: PromptContext): PromptPresentation {
+  if (context.ownerPromptKind === "recovery-code") {
+    return { mode: "security", badge: "recovery code (hidden)", hint: "Esc to cancel" };
+  }
+  if (context.ownerPromptKind === "invite-code") {
+    return { mode: "security", badge: "invite code (hidden)", hint: "Esc to cancel" };
+  }
+  if (context.ownerPromptKind === "password") {
+    return { mode: "security", badge: "password (hidden)", hint: "Esc to cancel" };
+  }
+  if (context.ownerPromptKind === "owner-name") {
+    return { mode: "security", badge: "sign-in", hint: "Esc to cancel" };
+  }
+  if (context.resetPending) {
+    return { mode: "security", badge: "reset", hint: "Esc to cancel" };
+  }
+  if (context.setupActive) {
+    return { mode: "module", badge: "setup", hint: "Esc to pause" };
+  }
+  if (context.activeChatWorker?.trim()) {
+    return {
+      mode: "chat",
+      badge: `chat: ${context.activeChatWorker.trim()}`,
+      hint: "/chat end to leave",
+    };
+  }
+  const moduleLabel = context.guidedModule?.trim();
+  if (moduleLabel) {
+    return { mode: "module", badge: moduleLabel, hint: "Esc to exit" };
+  }
+  if (context.guidedFlowOpen) {
+    return { mode: "module", badge: "guided", hint: "Esc to exit" };
+  }
+  if (context.signedInUser?.trim()) {
+    return { mode: "idle", badge: context.signedInUser.trim() };
+  }
+  return { mode: "idle" };
 }
 
 /** First-level subcommands offered by Tab completion after a multi-action slash command. */
@@ -51,10 +111,10 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
     "email",
   ],
   "/function": ["create", "update", "inspect", "list", "start"],
-  "/task": ["create", "inspect", "signoff", "setaside", "reply", "retry"],
+  "/task": ["create", "inspect", "signoff", "setaside", "reply", "retry", "bundle", "stop-route"],
   "/client": ["add", "inspect", "update", "list"],
   "/work": ["open", "list", "inspect", "no-ai", "allow-ai", "cancel"],
-  "/artefact": ["record", "inspect", "review", "list"],
+  "/artefact": ["record", "inspect", "review", "list", "watch"],
   "/memory": ["add", "list", "inspect"],
   "/event": ["publish", "rule"],
   "/schedule": ["create", "list", "pause", "resume", "remove"],

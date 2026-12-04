@@ -66,6 +66,7 @@ See [Model Routing](./docs/Model_Routing.md) for local-first routing, approved m
 
 - [`cli/README.md`](./cli/README.md) — installing, running, and developing the CLI;
 - [`cli/docs/README.md`](./cli/docs/README.md) — current CLI documentation and command reference;
+- [`cli/docs/email.md`](./cli/docs/email.md) — connecting Gmail/IMAP via decoupled inbound and human-signed-off outbound bridges;
 - [`cli/docs/scenarios/README.md`](./cli/docs/scenarios/README.md) — scenario exercise index; and
 - [`docs/README.md`](./docs/README.md) — conceptual chapters and architecture guide.
 
@@ -86,6 +87,7 @@ The CLI supports:
 - governed public Web Search through Brave Search or an operator-controlled SearXNG service, with explicit Worker authority, source-domain controls, process-local call limits, and captured evidence Artefacts;
 - deterministic Governance policies around model-generated work, with HMAC integrity checks for persisted policy rules and rule order;
 - separate signed **go-ahead approval** (`/approve`) and **result sign-off** (`/task signoff` / `/task setaside`), plus `/task reply` for conversational clarification loops;
+- human-only signed-off export (`~/Arturo signed-off/`) and decoupled zero-dependency email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) for read-only IMAP intake and Gmail Drafts replies without storing mailbox credentials in Arturo;
 - fail-closed AI Worker execution guard for host filesystem/process capabilities pending a production sandbox;
 - evidence labels that distinguish unverified model synthesis from stronger provenance;
 - read-only Worker Chat (`/chat`);

@@ -115,6 +115,10 @@ given at a business, each new Task waits for one (see `/approvals`).
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
 | `/owner-password` | Set the owner's sign-in password at this terminal, typed hidden. Needs the current password if one is set, or a code from `--code`. |
 | `/owner-change` | Hand the business to a new owner: the current owner signs in, gives a reason and an email for the notice; after a 12-hour wait the new owner completes it. Anyone who can sign off may cancel. |
+| `/invite` | Owner only. Issue a one-time invite code so a registered Human Worker can sign in with their own password. |
+| `/sign-in` | Sign in to this terminal as a registered person, or redeem an invite code with `--code`. |
+| `/sign-out` | End the active signed-in terminal session. |
+| `/whoami` | Show who is signed in to this terminal and what permissions they hold. |
 | `/sign-off-rule` | Say who may sign off a business function's work: only a person, or a person or an AI worker the owner has given a grant. |
 | `/help` | Show the command overview or detailed help for one command. |
 | `/exit` | Stop the native terminal interface. |

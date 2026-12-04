@@ -1,5 +1,7 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
 import { stopRoute } from "../runtime/resultPassOn";
+import { readResultSignOffStanding } from "../runtime/resultSignOff";
+import { readResultSetAsideStanding } from "../runtime/resultSetAside";
 import { setAsideTaskResult } from "../task/taskSetAside";
 import { addClient, CLIENT_ADD_USAGE, describeClients, flagValue, resolveEnterprise, setUpBusiness } from "../clients/clientCommands";
 import { startSetupFlow, replyToSetup, isSetupFlowActive, clearSetupFlow, runSetupScript, setupFlowHasSavedEnterprise, commandContinuesSetup } from "../setup/setupFlow";
@@ -4073,8 +4075,20 @@ type CommandMenuState =
   | { readonly kind: "function"; readonly stage: "edit-pick"; readonly names: readonly string[] }
   | { readonly kind: "function"; readonly stage: "edit-field"; readonly name: string }
   | { readonly kind: "function"; readonly stage: "edit-value"; readonly name: string; readonly field: string }
+  | { readonly kind: "function"; readonly stage: "edit-passon-target"; readonly name: string; readonly targets: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-passon-gate"; readonly name: string; readonly target: string }
+  | { readonly kind: "function"; readonly stage: "edit-passon-as"; readonly name: string; readonly target: string | "off"; readonly gate: boolean; readonly names: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-handoff-person"; readonly name: string; readonly people: readonly string[] }
+  | { readonly kind: "function"; readonly stage: "edit-handoff-task"; readonly name: string; readonly person: string }
   | { readonly kind: "task"; readonly stage: "choose" }
   | { readonly kind: "task"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-who"; readonly id: string; readonly names: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "setaside-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "setaside-reason"; readonly id: string; readonly as?: string }
+  | { readonly kind: "task"; readonly stage: "setaside-who"; readonly id: string; readonly reason: string; readonly names: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "reply-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "reply-text"; readonly id: string }
   | { readonly kind: "task"; readonly stage: "create-desc" }
   | { readonly kind: "task"; readonly stage: "create-fn-pick"; readonly request: string; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "create-evidence"; readonly request: string; readonly functionName: string | undefined; readonly options: readonly TaskEvidenceKind[] }
@@ -4185,7 +4199,8 @@ type CommandMenuState =
   | { readonly kind: "run"; readonly stage: "start-file"; readonly name: string; readonly autoWorkers: boolean; readonly references: readonly string[] }
   | { readonly kind: "run"; readonly stage: "context"; readonly name: string; readonly autoWorkers: boolean; readonly inputArtefact: string | undefined }
   | { readonly kind: "startfunctions"; readonly stage: "confirm"; readonly enterpriseName: string | undefined }
-  | { readonly kind: "startfunctions"; readonly stage: "enterprise"; readonly names: readonly string[] };
+  | { readonly kind: "startfunctions"; readonly stage: "enterprise"; readonly names: readonly string[] }
+  | { readonly kind: "invite"; readonly stage: "pick"; readonly people: readonly string[] };
 
 let commandMenu: CommandMenuState | undefined;
 
@@ -4695,6 +4710,47 @@ export function isCommandMenuActive(): boolean {
   return commandMenu !== undefined || isSetupFlowActive() || isTaskWorkTypeActive() || isLaterStaffActive();
 }
 
+/** Returns the short human-readable module label for the open guided menu, if any. */
+export function activeCommandMenuModule(): string | undefined {
+  if (isLaterStaffActive()) return "staff";
+  if (isTaskWorkTypeActive()) return "task";
+  if (isSetupFlowActive()) return "setup";
+  if (!commandMenu) return undefined;
+  if (commandMenu.kind === "artefact" && commandMenu.stage.startsWith("watch-")) {
+    return "watch";
+  }
+  if (commandMenu.kind === "task") {
+    if (commandMenu.stage.startsWith("signoff-")) return "task signoff";
+    if (commandMenu.stage.startsWith("setaside-")) return "task setaside";
+    if (commandMenu.stage.startsWith("reply-")) return "task reply";
+    return "task";
+  }
+  const labels: Readonly<Record<CommandMenuState["kind"], string>> = {
+    enterprise: "business",
+    function: "function",
+    task: "task",
+    schedule: "schedule",
+    retry: "pick",
+    decision: "approval",
+    artefact: "artefact",
+    aiworker: "ai worker",
+    refine: "refine worker",
+    suggest: "suggest",
+    humantask: "human task",
+    governance: "governance",
+    event: "event",
+    memory: "memory",
+    health: "health",
+    typepick: "work type",
+    delegation: "delegation",
+    workflow: "workflow",
+    run: "workflow run",
+    startfunctions: "functions",
+    invite: "invite",
+  };
+  return labels[commandMenu.kind];
+}
+
 /** What each guided flow is collecting, for the line that says it was dropped. */
 const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   enterprise: "setting up a business",
@@ -4711,6 +4767,7 @@ const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   memory: "saving something to memory",
   health: "checking a Function's health",
   decision: "signing work off",
+  invite: "inviting a team member",
   retry: "picking a name",
 };
 
@@ -4909,6 +4966,8 @@ function askFunctionEditField(name: string): WorkStreamEntry {
       ...FUNCTION_EDIT_FIELDS.map(
         (field, index) => `  ${index + 1}. ${field.label}`
       ),
+      `  ${FUNCTION_EDIT_FIELDS.length + 1}. AI review pass-on (check results with another Function)`,
+      `  ${FUNCTION_EDIT_FIELDS.length + 2}. Hand off signed-off results to a person`,
       "",
       "Reply with a number, or ESC to go back.",
     ].join("\n"),
@@ -4950,11 +5009,143 @@ export function startTaskMenu(): readonly WorkStreamEntry[] {
         // task's full record, which the menu never had a route to at all.
         "  2. Look at one task in full",
         "  3. See all your tasks",
+        "  4. Sign off a finished task",
+        "  5. Set a finished task aside",
         "",
         "Reply with a number, or ESC to go back.",
       ].join("\n"),
     },
   ];
+}
+
+/** Completed Tasks that have not yet been signed off or set aside by a person. */
+function unsignedCompletedTasks() {
+  return listJobs()
+    .filter((job) => {
+      if (job.status !== "completed") return false;
+      if (readResultSignOffStanding(job).state === "signed") return false;
+      if (readResultSetAsideStanding(job).state === "set_aside") return false;
+      return true;
+    })
+    .reverse();
+}
+
+/** Eligible human signer names for a Task (or any registered humans if none match yet). */
+function signerNamesForTask(taskId: string): string[] {
+  const fromApprovers = approverNamesForJob(taskId);
+  if (fromApprovers.length > 0) return [...fromApprovers];
+  return listWorkers()
+    .filter((worker) => worker.kind === "human")
+    .map((worker) => worker.displayName?.trim() || worker.name);
+}
+
+/** Starts the guided /task signoff module (asks for task if omitted, then signer). */
+export function startTaskSignOffMenu(taskId?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    const names = signerNamesForTask(taskId);
+    if (names.length === 0) {
+      return [
+        {
+          actor: "Arturo",
+          label: "No people registered",
+          body: "No Human Workers are registered to sign off work yet. Add a person with /staff first.",
+        },
+      ];
+    }
+    commandMenu = { kind: "task", stage: "signoff-who", id: taskId, names };
+    return pickList(`Who is signing off ${taskId}?`, names);
+  }
+  const candidates = unsignedCompletedTasks().slice(0, 12);
+  if (candidates.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Nothing waiting for sign-off",
+        body: "There are no completed, unsigned Tasks right now.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "signoff-pick", ids: candidates.map((task) => task.id) };
+  return pickList(
+    "Which finished task are you signing off?",
+    candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /task setaside module (task -> reason -> signer). */
+export function startTaskSetAsideMenu(taskId?: string, as?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    commandMenu = { kind: "task", stage: "setaside-reason", id: taskId, ...(as ? { as } : {}) };
+    return [
+      {
+        actor: "Arturo",
+        label: `Why are you setting ${taskId} aside?`,
+        body: "Type a short reason (recorded in the audit log), or ESC to go back.",
+      },
+    ];
+  }
+  const candidates = unsignedCompletedTasks().slice(0, 12);
+  if (candidates.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Nothing to set aside",
+        body: "There are no completed, unsigned Tasks to set aside right now.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "setaside-pick", ids: candidates.map((task) => task.id) };
+  return pickList(
+    "Which finished task are you setting aside?",
+    candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /task reply module (task -> reply text). */
+export function startTaskReplyMenu(taskId?: string): readonly WorkStreamEntry[] {
+  if (taskId) {
+    commandMenu = { kind: "task", stage: "reply-text", id: taskId };
+    return [
+      {
+        actor: "Arturo",
+        label: `Reply to ${taskId}`,
+        body: "Type your clarification or follow-up instructions, or ESC to go back.",
+      },
+    ];
+  }
+  const recent = listJobs().slice(-12).reverse();
+  if (recent.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No tasks yet",
+        body: "There are no Tasks to reply to yet.",
+      },
+    ];
+  }
+  commandMenu = { kind: "task", stage: "reply-pick", ids: recent.map((task) => task.id) };
+  return pickList(
+    "Which task are you replying to?",
+    recent.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
+  );
+}
+
+/** Starts the guided /invite module (lists registered Human Workers to invite). */
+export function startInviteMenu(): readonly WorkStreamEntry[] {
+  const people = listWorkers()
+    .filter((worker) => worker.kind === "human")
+    .map((worker) => worker.displayName?.trim() || worker.name);
+  if (people.length === 0) {
+    return [
+      {
+        actor: "Arturo",
+        label: "No people to invite",
+        body: "No Human Workers are registered yet. Add the person first with /staff (option 2: Add a person).",
+      },
+    ];
+  }
+  commandMenu = { kind: "invite", stage: "pick", people };
+  return pickList("Who would you like to invite to sign in?", people);
 }
 
 /** Starts the interactive /schedule menu. */
@@ -6649,8 +6840,26 @@ export async function handleCommandMenuReply(
 
     if (state.stage === "edit-field") {
       const index = menuNumber(trimmed);
-      if (!index || index < 1 || index > FUNCTION_EDIT_FIELDS.length) {
+      const passOnChoice = FUNCTION_EDIT_FIELDS.length + 1;
+      const handOffChoice = FUNCTION_EDIT_FIELDS.length + 2;
+      if (!index || index < 1 || index > handOffChoice) {
         return [askFunctionEditField(state.name)];
+      }
+      if (index === passOnChoice) {
+        const others = listBusinessFunctionDefinitions()
+          .map((fn) => fn.label)
+          .filter((label) => label.toLowerCase() !== state.name.toLowerCase());
+        const targets = [...others, "Turn pass-on off"];
+        commandMenu = { kind: "function", stage: "edit-passon-target", name: state.name, targets };
+        return pickList(`Which Function should review "${state.name}" results?`, targets);
+      }
+      if (index === handOffChoice) {
+        const people = listWorkers()
+          .filter((worker) => worker.kind === "human")
+          .map((worker) => worker.displayName?.trim() || worker.name);
+        const choices = [...people, "Turn hand-off off"];
+        commandMenu = { kind: "function", stage: "edit-handoff-person", name: state.name, people: choices };
+        return pickList(`Who should receive signed-off "${state.name}" results?`, choices);
       }
       const field = FUNCTION_EDIT_FIELDS[index - 1];
       commandMenu = { kind: "function", stage: "edit-value", name: state.name, field: field.flag };
@@ -6661,6 +6870,137 @@ export async function handleCommandMenuReply(
           body: field.body(state.name),
         },
       ];
+    }
+
+    if (state.stage === "edit-passon-target") {
+      const index = menuPick(trimmed, state.targets);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Which Function should review "${state.name}" results?`,
+            body: `Please reply with a number from 1 to ${state.targets.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.targets[index - 1];
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (picked === "Turn pass-on off") {
+        if (names.length === 0) {
+          clearCommandMenu();
+          return handleUiFunctionCommand(["update", state.name, "--pass-on", "off"]);
+        }
+        commandMenu = { kind: "function", stage: "edit-passon-as", name: state.name, target: "off", gate: false, names };
+        return pickList("Who is updating this pass-on rule?", names);
+      }
+      commandMenu = { kind: "function", stage: "edit-passon-gate", name: state.name, target: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: "Add an automatic PASS/REJECT review gate?",
+          body: [
+            `Results from "${state.name}" will be checked by "${picked}".`,
+            "",
+            "  1. No — keep both results for a person to review",
+            "  2. Yes — let the reviewer issue VERDICT: PASS or VERDICT: REJECT (low-risk only)",
+            "",
+            "Reply 1 or 2, or ESC to go back.",
+          ].join("\n"),
+        },
+      ];
+    }
+
+    if (state.stage === "edit-passon-gate") {
+      const choice = menuNumber(trimmed);
+      if (choice !== 1 && choice !== 2) {
+        return [
+          { actor: "Arturo", label: "Add an automatic PASS/REJECT review gate?", body: "Please reply 1 or 2, or ESC to go back." },
+        ];
+      }
+      const gate = choice === 2;
+      const names = listWorkers()
+        .filter((worker) => worker.kind === "human")
+        .map((worker) => worker.displayName?.trim() || worker.name);
+      if (names.length === 0) {
+        clearCommandMenu();
+        return handleUiFunctionCommand([
+          "update",
+          state.name,
+          "--pass-on-to",
+          state.target,
+          ...(gate ? ["--gate"] : []),
+        ]);
+      }
+      commandMenu = { kind: "function", stage: "edit-passon-as", name: state.name, target: state.target, gate, names };
+      return pickList("Who is setting this pass-on rule?", names);
+    }
+
+    if (state.stage === "edit-passon-as") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Who is setting this pass-on rule?",
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { name, target, gate } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand(
+        target === "off"
+          ? ["update", name, "--pass-on", "off", "--as", signer]
+          : ["update", name, "--pass-on-to", target, ...(gate ? ["--gate"] : []), "--as", signer]
+      );
+    }
+
+    if (state.stage === "edit-handoff-person") {
+      const index = menuPick(trimmed, state.people);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who should receive signed-off "${state.name}" results?`,
+            body: `Please reply with a number from 1 to ${state.people.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const picked = state.people[index - 1];
+      if (picked === "Turn hand-off off") {
+        const { name } = state;
+        clearCommandMenu();
+        return handleUiFunctionCommand(["update", name, "--hand-off", "off"]);
+      }
+      commandMenu = { kind: "function", stage: "edit-handoff-task", name: state.name, person: picked };
+      return [
+        {
+          actor: "Arturo",
+          label: `What should ${picked} do with each signed-off result?`,
+          body: "Type a one-line instruction for the Human Task Arturo will create, or ESC to go back.",
+        },
+      ];
+    }
+
+    if (state.stage === "edit-handoff-task") {
+      if (!trimmed) {
+        return [
+          { actor: "Arturo", label: "Instruction needed", body: "Please type what they should do, or ESC to go back." },
+        ];
+      }
+      const { name, person } = state;
+      clearCommandMenu();
+      return handleUiFunctionCommand([
+        "update",
+        name,
+        "--hand-off-to",
+        person,
+        "--hand-off-task",
+        stripSurroundingQuotes(trimmed),
+      ]);
     }
 
     if (state.stage === "edit-value") {
@@ -6820,8 +7160,164 @@ export async function handleCommandMenuReply(
         const tasks = listJobs();
         return [createNumberedJobsListEntry(tasks, tasks.length)];
       }
+      if (choice === 4) {
+        clearCommandMenu();
+        return startTaskSignOffMenu();
+      }
+      if (choice === 5) {
+        clearCommandMenu();
+        return startTaskSetAsideMenu();
+      }
       return [
-        { actor: "Arturo", label: "Please select an option:", body: "Please reply 1, 2, or 3 — or ESC to go back." },
+        { actor: "Arturo", label: "Please select an option:", body: "Please reply 1, 2, 3, 4, or 5 — or ESC to go back." },
+      ];
+    }
+
+    if (state.stage === "signoff-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which finished task are you signing off?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskSignOffMenu(id);
+    }
+
+    if (state.stage === "signoff-who") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who is signing off ${state.id}?`,
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const taskId = state.id;
+      clearCommandMenu();
+      const signArgs = [taskId, "--as", signer];
+      return promptIfPasswordRequired(
+        signer,
+        signOffTaskResult(signArgs),
+        (password) => signOffTaskResult(signArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+      );
+    }
+
+    if (state.stage === "setaside-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which finished task are you setting aside?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskSetAsideMenu(id);
+    }
+
+    if (state.stage === "setaside-reason") {
+      if (!trimmed) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Why are you setting ${state.id} aside?`,
+            body: "Please type a short reason, or ESC to go back.",
+          },
+        ];
+      }
+      const reason = stripSurroundingQuotes(trimmed);
+      if (state.as) {
+        const taskId = state.id;
+        const signer = state.as;
+        clearCommandMenu();
+        const setAsideArgs = [taskId, "--reason", reason, "--as", signer];
+        return promptIfPasswordRequired(
+          signer,
+          setAsideTaskResult(setAsideArgs),
+          (password) => setAsideTaskResult(setAsideArgs, { password }),
+          (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
+        );
+      }
+      const names = signerNamesForTask(state.id);
+      if (names.length === 0) {
+        clearCommandMenu();
+        return [{ actor: "Arturo", label: "No people registered", body: "Add a Human Worker with /staff first." }];
+      }
+      commandMenu = { kind: "task", stage: "setaside-who", id: state.id, reason, names };
+      return pickList(`Who is setting ${state.id} aside?`, names);
+    }
+
+    if (state.stage === "setaside-who") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Who is setting ${state.id} aside?`,
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to go back.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1];
+      const { id, reason } = state;
+      clearCommandMenu();
+      const setAsideArgs = [id, "--reason", reason, "--as", signer];
+      return promptIfPasswordRequired(
+        signer,
+        setAsideTaskResult(setAsideArgs),
+        (password) => setAsideTaskResult(setAsideArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
+      );
+    }
+
+    if (state.stage === "reply-pick") {
+      const index = menuPick(trimmed, state.ids);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which task are you replying to?",
+            body: `Please reply with a number from 1 to ${state.ids.length} (or a Task ID), or ESC to go back.`,
+          },
+        ];
+      }
+      const id = state.ids[index - 1];
+      clearCommandMenu();
+      return startTaskReplyMenu(id);
+    }
+
+    if (state.stage === "reply-text") {
+      if (!trimmed) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Reply to ${state.id}`,
+            body: "Please type your reply, or ESC to go back.",
+          },
+        ];
+      }
+      const taskId = state.id;
+      clearCommandMenu();
+      const outcome = replyToTask({ taskId, reply: stripSurroundingQuotes(trimmed) });
+      return [
+        {
+          actor: "Arturo",
+          label: outcome.created ? "Task created" : "Task reply",
+          body: outcome.message,
+        },
       ];
     }
 
@@ -8310,6 +8806,23 @@ export async function handleCommandMenuReply(
     );
   }
 
+  // --- Invite menu (/invite) ---
+  if (state.kind === "invite") {
+    const index = menuPick(trimmed, state.people);
+    if (!index) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Who would you like to invite to sign in?",
+          body: `Please reply with a number from 1 to ${state.people.length}, or ESC to go back.`,
+        },
+      ];
+    }
+    const person = state.people[index - 1];
+    clearCommandMenu();
+    return handleInviteCommand([person]);
+  }
+
   // --- Human Task flows (/create-human-task, /complete-human-task, /block-task, /revise-task) ---
   if (state.kind === "humantask") {
     // Two questions, not four. "Why does a person need to do it?" left a
@@ -9545,6 +10058,9 @@ export async function handleUiCommand(
   const args = access.args;
 
   if (command === "/invite") {
+    if (args.length === 0 && isInteractiveSession()) {
+      return startInviteMenu();
+    }
     return handleInviteCommand(args);
   }
 
@@ -9636,6 +10152,12 @@ export async function handleUiCommand(
       const taskId = subcommandArgs[0];
       const replyText = subcommandArgs[1];
       const askedBy = getUiFlagValue(subcommandArgs, "--as");
+      if ((!taskId || taskId.startsWith("--")) && isInteractiveSession()) {
+        return startTaskReplyMenu();
+      }
+      if (taskId && !taskId.startsWith("--") && (!replyText || replyText.startsWith("--")) && isInteractiveSession()) {
+        return startTaskReplyMenu(taskId);
+      }
       if (!taskId || !replyText || taskId.startsWith("--") || replyText.startsWith("--")) {
         return [
           {
@@ -9656,8 +10178,21 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "setaside") {
+      const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
+      const reason = getUiFlagValue(subcommandArgs, "--reason")?.trim();
+      const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
+      if (isInteractiveSession() && (!taskId || !reason)) {
+        return startTaskSetAsideMenu(taskId, as);
+      }
+      if (isInteractiveSession() && taskId && reason && !as) {
+        const names = signerNamesForTask(taskId);
+        if (names.length > 0) {
+          commandMenu = { kind: "task", stage: "setaside-who", id: taskId, reason, names };
+          return pickList(`Who is setting ${taskId} aside?`, names);
+        }
+      }
       return promptIfPasswordRequired(
-        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        as,
         setAsideTaskResult(subcommandArgs),
         (password) => setAsideTaskResult(subcommandArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
@@ -9695,8 +10230,13 @@ export async function handleUiCommand(
     }
 
     if (subcommand === "signoff") {
+      const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
+      const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
+      if (isInteractiveSession() && (!taskId || !as)) {
+        return startTaskSignOffMenu(taskId);
+      }
       return promptIfPasswordRequired(
-        getUiFlagValue(subcommandArgs, "--as")?.trim(),
+        as,
         signOffTaskResult(subcommandArgs),
         (password) => signOffTaskResult(subcommandArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],

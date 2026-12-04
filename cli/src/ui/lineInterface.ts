@@ -1,7 +1,13 @@
 import "dotenv/config";
 import readline from "node:readline";
 import { type WorkStreamEntry } from "./uiState";
-import { classifyUiLine, isGuidedFlowOpen, routeUiLine } from "./uiLineRouter";
+import {
+  activeGuidedModuleName,
+  classifyUiLine,
+  isGuidedFlowOpen,
+  isResetModulePending,
+  routeUiLine,
+} from "./uiLineRouter";
 import { BOT_USAGE, parseBotArguments, type BotRunMode } from "../bot/botArgs";
 import { createReadlineBotTerminal } from "../bot/botTerminal";
 import { startBotRun } from "../bot/startBotRun";
@@ -17,7 +23,11 @@ import { describeActivity, startActivityIndicator } from "./uiActivityIndicator"
 import { activeOwnerPromptKind, isOwnerSignInSecret } from "./uiOwnerSignIn";
 import { getActiveTerminalUserName } from "./uiUserSession";
 import { UI_PRIMARY_COMMANDS } from "./uiCommandHelp";
-import { createSlashCommandCompleter, resolvePromptBadge } from "./uiPromptState";
+import {
+  createSlashCommandCompleter,
+  resolvePromptPresentation,
+  type PromptPresentation,
+} from "./uiPromptState";
 import { isSetupFlowActive } from "../setup/setupFlow";
 import { getActiveWorkerChat } from "../chat/workerChat";
 import { dropFromReadlineHistory, maskEcho, treatSubmittedLine } from "./uiSecretLine";
@@ -47,6 +57,11 @@ export type LineInterfacePalette = {
   readonly lime: string;
   readonly mint: string;
   readonly cyan: string;
+  readonly amber: string;
+  readonly violet: string;
+  readonly modulePill: string;
+  readonly chatPill: string;
+  readonly securityPill: string;
   readonly text: string;
   readonly muted: string;
   readonly border: string;
@@ -114,6 +129,11 @@ export function createLineInterfacePalette(
       lime: "\u001b[38;2;184;255;88m",
       mint: "\u001b[38;2;94;239;190m",
       cyan: "\u001b[38;2;103;220;229m",
+      amber: "\u001b[38;2;255;196;77m",
+      violet: "\u001b[38;2;186;148;255m",
+      modulePill: "\u001b[48;2;235;168;46m\u001b[38;2;20;18;14m",
+      chatPill: "\u001b[48;2;130;92;220m\u001b[38;2;250;248;255m",
+      securityPill: "\u001b[48;2;215;66;86m\u001b[38;2;255;250;250m",
       red: "\u001b[38;2;255;107;125m",
     };
   }
@@ -124,6 +144,11 @@ export function createLineInterfacePalette(
       lime: "\u001b[38;2;79;101;0m",
       mint: "\u001b[38;2;0;105;87m",
       cyan: "\u001b[38;2;0;101;112m",
+      amber: "\u001b[38;2;154;92;0m",
+      violet: "\u001b[38;2;102;51;180m",
+      modulePill: "\u001b[48;2;180;108;0m\u001b[38;2;255;255;255m",
+      chatPill: "\u001b[48;2;108;62;196m\u001b[38;2;255;255;255m",
+      securityPill: "\u001b[48;2;180;35;59m\u001b[38;2;255;255;255m",
       red: "\u001b[38;2;180;35;59m",
     };
   }
@@ -134,6 +159,11 @@ export function createLineInterfacePalette(
     lime: "\u001b[38;2;112;121;0m",
     mint: "\u001b[38;2;0;132;109m",
     cyan: "\u001b[38;2;0;128;137m",
+    amber: "\u001b[38;2;196;126;0m",
+    violet: "\u001b[38;2;134;88;214m",
+    modulePill: "\u001b[48;2;214;142;18m\u001b[38;2;20;18;14m",
+    chatPill: "\u001b[48;2;118;76;204m\u001b[38;2;255;255;255m",
+    securityPill: "\u001b[48;2;196;52;72m\u001b[38;2;255;255;255m",
     red: "\u001b[38;2;190;70;87m",
   };
 }
@@ -790,9 +820,46 @@ function renderBodyLine(
   );
 }
 
+/** Formats the readline prompt with a colour pill and accent matching the active mode. PURE. */
+export function formatPromptDisplay(
+  presentation: PromptPresentation,
+  palette: LineInterfacePalette = ansi,
+  enableColour = useColour
+): string {
+  const wrap = (value: string, ...codes: string[]): string =>
+    enableColour ? `\u0001${codes.join("")}\u0002${value}\u0001${palette.reset}\u0002` : value;
+  const inputTone = enableColour ? `\u0001${palette.text}\u0002` : "";
+
+  if (presentation.mode === "idle") {
+    const badgePart = presentation.badge ? ` ${wrap(`[${presentation.badge}]`, palette.muted)}` : "";
+    return `\n${wrap("arturo", palette.bold, palette.mint)}${badgePart} ${wrap("›", palette.bold, palette.mint)} ${inputTone}`;
+  }
+
+  const label = (presentation.badge ?? presentation.mode).toUpperCase();
+  const accent =
+    presentation.mode === "security"
+      ? palette.red
+      : presentation.mode === "chat"
+        ? palette.violet
+        : palette.amber;
+  const pill =
+    presentation.mode === "security"
+      ? palette.securityPill
+      : presentation.mode === "chat"
+        ? palette.chatPill
+        : palette.modulePill;
+  const pillText = enableColour ? wrap(` ${label} `, palette.bold, pill) : `[${label}]`;
+  const hintPart = presentation.hint ? ` ${wrap(`(${presentation.hint})`, palette.muted)}` : "";
+
+  return `\n${wrap("arturo", palette.bold, accent)} ${pillText}${hintPart} ${wrap("›", palette.bold, accent)} ${inputTone}`;
+}
+
 /** Formats one entry exactly as it appears in terminal scrollback. */
 export function formatLineInterfaceDisplayEntry(
-  entry: WorkStreamEntry
+  entry: WorkStreamEntry,
+  presentation?: PromptPresentation,
+  enableColour = useColour,
+  palette: LineInterfacePalette = ansi
 ): string {
   const plain = formatLineInterfaceEntry(entry);
   const [heading] = plain.split("\n");
@@ -813,15 +880,41 @@ export function formatLineInterfaceDisplayEntry(
       body,
       verbatim
     );
+  const paint = (value: string, ...codes: string[]): string =>
+    enableColour ? `${codes.join("")}${value}${palette.reset}` : value;
+
+  const inActiveMode = Boolean(presentation && presentation.mode !== "idle");
+  const modeAccent =
+    presentation?.mode === "security"
+      ? palette.red
+      : presentation?.mode === "chat"
+        ? palette.violet
+        : palette.amber;
+  const modePill =
+    presentation?.mode === "security"
+      ? palette.securityPill
+      : presentation?.mode === "chat"
+        ? palette.chatPill
+        : palette.modulePill;
+
+  const renderedBody = body.map((line, index) =>
+    renderBodyLine(line, valueColumn, verbatim[index])
+  );
+
+  if (inActiveMode && enableColour && presentation) {
+    const rail = paint("┃", modeAccent);
+    const pillLabel = (presentation.badge ?? presentation.mode).toUpperCase();
+    const headingLine = `${rail} ${paint(` ${pillLabel} `, palette.bold, modePill)} ${paint(
+      heading.replace(/^[◆×]\s*/, ""),
+      palette.bold,
+      failed ? palette.red : modeAccent
+    )}`;
+    return [headingLine, ...renderedBody.map((line) => `${rail} ${line}`)].join("\n");
+  }
+
   return [
-    colour(heading, ansi.bold, failed ? ansi.red : ansi.cyan),
-    ...body.map(
-      (line, index) => renderBodyLine(
-        line,
-        valueColumn,
-        verbatim[index]
-      )
-    ),
+    paint(heading, palette.bold, failed ? palette.red : palette.cyan),
+    ...renderedBody,
   ].join("\n");
 }
 
@@ -861,20 +954,21 @@ export function startLineInterface(
   if (writeToOutput) {
     writable._writeToOutput = (text: string) => writeToOutput(maskEcho(text, isOwnerSignInSecret() && !text.includes("arturo")));
   }
-  // Show a short context badge when a secret prompt, setup wizard, active chat,
-  // or guided menu is open, keeping the default idle prompt uncluttered.
-  const refreshPrompt = (): void => {
-    const badge = resolvePromptBadge({
+  // Show a distinct coloured pill badge + exit hint whenever a guided module,
+  // Worker Chat, or security/reset prompt is open so the operator always sees
+  // at a glance whether they are inside a module or back at the top-level shell.
+  const currentPresentation = (): PromptPresentation =>
+    resolvePromptPresentation({
       ownerPromptKind: activeOwnerPromptKind(),
       setupActive: isSetupFlowActive(),
       guidedFlowOpen: isGuidedFlowOpen(),
+      guidedModule: activeGuidedModuleName(),
+      resetPending: isResetModulePending(),
       activeChatWorker: getActiveWorkerChat(),
       signedInUser: getActiveTerminalUserName(),
     });
-    const badgePart = badge ? ` ${promptColour(`[${badge}]`, ansi.muted)}` : "";
-    rl.setPrompt(
-      `\n${promptColour("arturo", ansi.bold, ansi.mint)}${badgePart} ${promptColour("›", ansi.bold, ansi.mint)} ${promptInputColour(ansi.text)}`
-    );
+  const refreshPrompt = (): void => {
+    rl.setPrompt(formatPromptDisplay(currentPresentation(), ansi, useColour));
   };
   refreshPrompt();
   registerBackgroundOutputRepl(rl, process.stdout);
@@ -1003,7 +1097,7 @@ export function startLineInterface(
       void (async () => {
         const { entries } = await routeUiLine("cancel");
         process.stdout.write(
-          `\n${entries.map(formatLineInterfaceDisplayEntry).join("\n\n")}\n\n`
+          `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry)).join("\n\n")}\n\n`
         );
         refreshPrompt();
         rl.prompt();
@@ -1066,7 +1160,10 @@ export function startLineInterface(
       // command but could not answer a guided-menu question.
       const { entries } = await routeUiLine(submitted);
       activity.stop();
-      process.stdout.write(`\n${entries.map(formatLineInterfaceDisplayEntry).join("\n\n")}\n\n`);
+      const presentation = currentPresentation();
+      process.stdout.write(
+        `\n${entries.map((entry) => formatLineInterfaceDisplayEntry(entry, presentation)).join("\n\n")}\n\n`
+      );
       botTerminal?.notifyTurnComplete(treated.shownAs, entries);
     } catch (error) {
       activity.stop();

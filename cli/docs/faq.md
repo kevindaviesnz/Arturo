@@ -47,6 +47,24 @@ review before relying on a result.
 No. Current Worker Chat is read-only. It can produce text but cannot send
 email, approve work, change Arturo records, or run tools.
 
+## How do I connect Arturo to Gmail or email?
+
+Use the decoupled inbound and outbound bridges instead of giving AI Workers
+direct inbox access:
+
+1. Run `examples/email-intake-bridge/bridge.mjs` against a dedicated Gmail
+   label (read-only TLS IMAP) to drop incoming emails into a folder watched by
+   `/artefact watch`.
+2. Let your Functions and Workers process the incoming Artefact.
+3. When a person signs off the finished result (`/task signoff`), Arturo exports
+   a signed-off copy (with reply threading headers traced back to the original
+   email) into `~/Arturo signed-off/<business>/<function>/`.
+4. Run `examples/email-outbound-bridge/bridge.mjs` against that final Function's
+   folder to save threaded replies safely into **`[Gmail]/Drafts`** so you can
+   review and click Send.
+
+See [Using email with Arturo](./email.md) for step-by-step instructions.
+
 ## How do I remove a Worker?
 
 Use:

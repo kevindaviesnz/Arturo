@@ -1,0 +1,225 @@
+# Using email with Arturo
+
+Arturo can process incoming emails and prepare threaded replies without ever
+holding your mailbox password or letting an AI Worker connect to your inbox.
+
+Instead of giving AI Workers direct mail access, Arturo uses **two small,
+zero-dependency bridges** outside the Arturo process, separated by two plain
+folders on your computer:
+
+```text
+Gmail label (read-only IMAP)
+  → examples/email-intake-bridge
+  → ~/Arturo submissions/               (untrusted inbound files)
+  → /artefact watch  →  Arturo Functions & Workers
+  → human /task signoff                 (explicit human gate)
+  → ~/Arturo signed-off/<business>/<function>/
+  → examples/email-outbound-bridge
+  → [Gmail]/Drafts                      (safe default — human clicks Send)
+```
+
+## Security boundary
+
+- **No mailbox credentials inside Arturo.** Your email address and Google App
+  Password live only in the external bridge terminal's environment variables,
+  never in Arturo's database or `.env`.
+- **Inbound mail is untrusted data.** The intake bridge strips HTML/scripts,
+  attaches an untrusted-input provenance header, and writes Markdown files into
+  your watched folder. Arturo wraps supplied Artefacts as data, not instructions.
+- **Only human-signed-off results leave Arturo.** Unsigned drafts and AI-only
+  acceptances are **never** written to `~/Arturo signed-off/`. Only a real
+  human `/task signoff` exports there.
+- **Drafts by default.** The outbound bridge saves threaded replies into
+  `[Gmail]/Drafts` so a person reads the message and clicks Send. Automatic SMTP
+  sending requires both `--send` and `EMAIL_OUTBOUND_ALLOW_SEND=true`.
+
+## Prerequisites
+
+1. A working Arturo setup (`npm run ui` from `cli/`) with at least one
+   Business Function and Worker ready to handle incoming files.
+2. For Gmail (or any IMAP/SMTP mailbox):
+   - **2-Step Verification** turned on for your Google account.
+   - A 16-character **Google App Password** created at
+     `myaccount.google.com/apppasswords` (for example named `Arturo Bridge`).
+   - A dedicated Gmail label (for example `Submissions`) with a Gmail filter so
+     only emails you choose enter the pipeline.
+   - IMAP enabled in Gmail Settings → Forwarding and POP/IMAP.
+
+No extra `npm install` packages are needed — both bridges use built-in Node.js
+`node:tls` only.
+
+## 1. Test offline first (optional)
+
+Before connecting a live mailbox, you can test the watched-folder intake with
+the bundled `.eml` fixture.
+
+In Arturo, watch a submissions folder for your entry Function:
+
+```text
+/artefact watch "$HOME/Arturo submissions" --function "Story Writing" --task "Polish this submitted draft while keeping the author's plot and characters intact."
+```
+
+In a second terminal from the repository root, feed the sample email file into
+that folder:
+
+```zsh
+node examples/email-intake-bridge/bridge.mjs \
+  --from-eml examples/email-intake-bridge/sample-submission.eml \
+  --out "$HOME/Arturo submissions"
+```
+
+Verify in Arturo with `/artefacts` and `/tasks` that the file was registered as
+an Artefact and queued for your Function.
+
+## 2. Connect live inbound email (read-only IMAP)
+
+In a second terminal from the repository root, export your bridge settings
+(substitute your own Gmail address, 16-character App Password, and label):
+
+```zsh
+export EMAIL_BRIDGE_USER="you@gmail.com"
+export EMAIL_BRIDGE_PASSWORD="xxxx xxxx xxxx xxxx"
+export EMAIL_BRIDGE_MAILBOX="Submissions"
+export EMAIL_BRIDGE_OUT_DIR="$HOME/Arturo submissions"
+```
+
+Optional deterministic filters (all checked before any file is written):
+
+- `EMAIL_BRIDGE_ALLOWLIST` — comma-separated allowed sender addresses or
+  `@domain.com` suffixes.
+- `EMAIL_BRIDGE_SUBJECT_PREFIX` — only ingest emails whose subject starts with
+  this prefix (for example `[Story]`).
+- `EMAIL_BRIDGE_HOST` / `EMAIL_BRIDGE_PORT` — defaults to `imap.gmail.com` /
+  `993`.
+
+First, verify your TLS login and mark any existing messages in the label as
+already seen so old mail is not re-ingested:
+
+```zsh
+node examples/email-intake-bridge/bridge.mjs --seed-existing
+```
+
+Then start polling (read-only `EXAMINE` — the bridge never marks mail read,
+moves, or deletes anything):
+
+```zsh
+node examples/email-intake-bridge/bridge.mjs --watch 30
+```
+
+Send a test email that matches your Gmail label. Within 30 seconds the bridge
+writes a Markdown file into `~/Arturo submissions/`, and Arturo's
+`/artefact watch` picks it up automatically.
+
+### Verify inbound delivery
+
+- Run `/governance` or `/overview` in Arturo to confirm your watched folder is
+  active.
+- Run `/tasks` to see the Task created for the incoming email (and any
+  downstream pass-on steps).
+- Run `/task inspect <task-id>` to read the AI Worker's result. Remember:
+  completed AI output is **unverified model synthesis** until a person reads and
+  signs it off.
+
+## 3. Sign off finished work and save a Gmail Draft
+
+When you are satisfied with a finished result, sign it off in Arturo (for a
+multi-step route, sign upstream Tasks in order first):
+
+```text
+/task signoff <task-id> --as "Your Name"
+```
+
+When a person signs off a Task, Arturo automatically:
+
+1. Verifies that a real human sign-off is recorded on the Task.
+2. Walks backward along `sourceTaskId` (up to 12 steps) to trace whether the
+   chain started from an email-intake Artefact, and preserves `Reply-To-From`,
+   `Original-Subject`, and `In-Reply-To`.
+3. Writes a private Markdown package to:
+
+```text
+~/Arturo signed-off/<business>/<function>/<YYYY-MM-DD> <task-id>.md
+```
+
+Arturo prints the exact path (`Signed-off copy saved to ...`) in the sign-off
+confirmation.
+
+### Preview and create the threaded Gmail Draft
+
+Point the outbound bridge at the **final Function's** folder inside
+`~/Arturo signed-off/` so intermediate step sign-offs are kept for audit without
+becoming separate email replies.
+
+First preview with `--dry-run` (writes nothing to Gmail):
+
+```zsh
+node examples/email-outbound-bridge/bridge.mjs \
+  --dir "$HOME/Arturo signed-off/<Business-Name>/<Final-Function>" \
+  --dry-run
+```
+
+If the recipient and `Re: <subject>` look right, run without `--dry-run` to
+append the threaded reply to **`[Gmail]/Drafts`**:
+
+```zsh
+node examples/email-outbound-bridge/bridge.mjs \
+  --dir "$HOME/Arturo signed-off/<Business-Name>/<Final-Function>"
+```
+
+Or keep it watching continuously:
+
+```zsh
+node examples/email-outbound-bridge/bridge.mjs \
+  --dir "$HOME/Arturo signed-off/<Business-Name>/<Final-Function>" \
+  --watch 30
+```
+
+Open Gmail's **Drafts** folder to review the threaded reply and click **Send**
+yourself. Each `(filePath, resultSha256)` pair is recorded in
+`~/.arturo-email-outbound-state.json` (`0600`) so the same signed-off Task is
+never drafted twice.
+
+## 4. Optional: direct SMTP sending
+
+Only enable direct sending when you have already tested Draft mode and want
+signed-off files to send automatically over TLS SMTP (port 465). You can also
+restrict recipients with `EMAIL_OUTBOUND_TO_ALLOWLIST`:
+
+```zsh
+EMAIL_OUTBOUND_ALLOW_SEND=true \
+EMAIL_OUTBOUND_TO_ALLOWLIST="you@gmail.com,@example.com" \
+node examples/email-outbound-bridge/bridge.mjs \
+  --dir "$HOME/Arturo signed-off/<Business-Name>/<Final-Function>" \
+  --send
+```
+
+Without both `--send` and `EMAIL_OUTBOUND_ALLOW_SEND=true`, the outbound bridge
+refuses to send and stays in Drafts-only mode.
+
+## Settings reference
+
+| Variable | Where | Purpose |
+| --- | --- | --- |
+| `ARTURO_SIGNED_OFF_DIRECTORY` | Arturo | Override `~/Arturo signed-off` export folder |
+| `ARTURO_EXPORT_SIGNED_OFF` | Arturo | Set to `0` / `false` / `off` to disable signed-off file export |
+| `EMAIL_BRIDGE_USER` | Bridges | Mailbox login address |
+| `EMAIL_BRIDGE_PASSWORD` | Bridges | Mailbox password or Google App Password |
+| `EMAIL_BRIDGE_MAILBOX` | Intake bridge | IMAP folder or Gmail label to read (default `Submissions`) |
+| `EMAIL_BRIDGE_OUT_DIR` | Intake bridge | Destination folder watched by `/artefact watch` |
+| `EMAIL_BRIDGE_ALLOWLIST` | Intake bridge | Optional comma-separated allowed senders / `@domains` |
+| `EMAIL_BRIDGE_SUBJECT_PREFIX` | Intake bridge | Optional required subject prefix |
+| `EMAIL_OUTBOUND_DRAFTS_MAILBOX` | Outbound bridge | Drafts mailbox name (default `[Gmail]/Drafts`) |
+| `EMAIL_OUTBOUND_TO_ALLOWLIST` | Outbound bridge | Optional comma-separated allowed reply recipients / `@domains` |
+| `EMAIL_OUTBOUND_ALLOW_SEND` | Outbound bridge | Must be `true` together with `--send` to send via TLS SMTP |
+
+## What this does not claim
+
+- Receiving an email does not verify the sender's real-world identity or make
+  the message safe instructions — inbound mail is always treated as untrusted
+  data.
+- Signing off a Task and saving a Gmail Draft does not prove model output is
+  factually, legally, or professionally correct; it records that a named person
+  reviewed and accepted the result.
+- Both bridges live in [`examples/email-intake-bridge/`](../../examples/email-intake-bridge/README.md)
+  and [`examples/email-outbound-bridge/`](../../examples/email-outbound-bridge/README.md)
+  as standalone reference integrations you own and control.

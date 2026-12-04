@@ -14,7 +14,8 @@ If the product ideas are new to you, read
 5. [Tutorial index](./tutorial.md) — focused exercises using supported commands.
 6. [Scenario guide](./scenarios/README.md) — realistic synthetic operating scenarios.
 7. [Configuration](./configuration.md) — optional settings: web access, Web Search, network, headless.
-8. [CLI FAQ](./faq.md) — primary versus advanced kernel commands.
+8. [Using email with Arturo](./email.md) — connect Gmail/IMAP via decoupled inbound and human-signed-off outbound bridges.
+9. [CLI FAQ](./faq.md) — primary versus advanced kernel commands.
 
 The running terminal gives the most accurate command help:
 

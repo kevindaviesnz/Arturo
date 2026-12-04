@@ -5,6 +5,7 @@ import {
   formatLineInterfaceDisplayEntry,
   formatLineInterfaceEntry,
   formatLineInterfaceText,
+  formatPromptDisplay,
   resolveLineInterfaceTheme,
 } from "./lineInterface";
 
@@ -148,5 +149,30 @@ describe("lineInterface", () => {
         "adaptive"
       ).text
     ).toBe("\u001b[39m");
+  });
+
+  it("renders a distinct background pill and left accent rail when inside a module", () => {
+    const dark = createLineInterfacePalette("dark");
+    const modulePresentation = { mode: "module" as const, badge: "task signoff", hint: "Esc to exit" };
+
+    const colouredPrompt = formatPromptDisplay(modulePresentation, dark, true);
+    expect(colouredPrompt).toContain(dark.modulePill);
+    expect(colouredPrompt).toContain(" TASK SIGNOFF ");
+    expect(colouredPrompt).toContain("(Esc to exit)");
+
+    const plainPrompt = formatPromptDisplay(modulePresentation, dark, false);
+    expect(plainPrompt).toContain("[TASK SIGNOFF]");
+    expect(plainPrompt).not.toContain("\u001b[");
+
+    const moduleCard = formatLineInterfaceDisplayEntry(
+      { actor: "Arturo", label: "Who is signing off task-25?", body: "  1. Kevin Davies" },
+      modulePresentation,
+      true,
+      dark
+    );
+    expect(moduleCard).toContain("┃");
+    expect(moduleCard).toContain(dark.modulePill);
+    expect(moduleCard).toContain(" TASK SIGNOFF ");
+    expect(moduleCard).toContain("Who is signing off task-25?");
   });
 });

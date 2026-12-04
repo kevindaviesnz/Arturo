@@ -6,6 +6,7 @@ import {
   clearPendingResetConfirmation,
   isResetConfirmationPending,
   abandonCommandMenu,
+  activeCommandMenuModule,
   isCommandMenuActive,
   handleCommandMenuReply,
   isNextReviewActive,
@@ -134,6 +135,28 @@ export function isGuidedFlowOpen(): boolean {
     isNextReviewActive() ||
     isResetConfirmationPending()
   );
+}
+
+/**
+ * Returns the short human-readable module name for whichever guided flow is
+ * currently open (e.g. "task", "task signoff", "watch", "staff", "model"),
+ * matching the exact precedence chain used by `routeUiLine`.
+ */
+export function activeGuidedModuleName(): string | undefined {
+  if (isUserSignInOpen()) return "sign-in";
+  if (isAddHumanWorkerFlowActive()) return "add person";
+  const menuModule = activeCommandMenuModule();
+  if (menuModule) return menuModule;
+  if (isModelMenuActive()) return "model";
+  if (isStaffReviewActive()) return "staff";
+  if (isNextReviewActive()) return "next";
+  if (isResetConfirmationPending()) return "reset";
+  return undefined;
+}
+
+/** Whether a destructive /reset confirmation is waiting on the operator. */
+export function isResetModulePending(): boolean {
+  return isResetConfirmationPending();
 }
 
 /**
