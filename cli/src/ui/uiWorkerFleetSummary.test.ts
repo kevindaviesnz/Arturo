@@ -13,6 +13,8 @@ import {
 import { refuseBotSignOff } from "../bot/botDriver";
 import { enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
+import { signInSandboxOwner } from "../scenarios/sandboxSession";
+import { clearTerminalUserSession, getActiveTerminalUserName } from "./uiUserSession";
 import { handleCommandMenuReply, handleUiCommand, startTaskSignOffMenu } from "./uiCommandHandlers";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
 import {
@@ -27,6 +29,7 @@ import path from "node:path";
 
 describe("Fleet-scale /workers summary and /overview triage UX", () => {
   afterEach(() => {
+    clearTerminalUserSession();
     resetClaimsFleetStores();
   });
 
@@ -213,5 +216,24 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
 
     // Bot mode refuses /signoff identically to /task signoff
     expect(refuseBotSignOff("/signoff task-1")).toContain("Bot mode never signs a result off");
+
+    // Sandbox owner auto-sign-in makes bare /signoff use the logged-in user directly (checked, no signer picker)
+    const session = signInSandboxOwner({
+      enterpriseId: seeded.enterprise.id,
+      ownerName: "Dana Chen",
+      email: "dana.chen@southerncross.example",
+    });
+    expect(session.ok).toBe(true);
+    expect(getActiveTerminalUserName()).toBe("Dana Chen");
+
+    const barePick = startTaskSignOffMenu();
+    expect(barePick[0]!.label).toContain("Which finished task");
+    const autoPreview = await handleCommandMenuReply("1");
+    expect(autoPreview![0]!.body).toContain("as Dana Chen?");
+    expect(autoPreview![0]!.body).not.toContain("Sign-in is off");
+    const autoSigned = await handleCommandMenuReply("yes");
+    expect(autoSigned![0]!.label).toBe("Result signed off");
+    expect(autoSigned![0]!.body).toContain("Dana Chen");
+    expect(autoSigned![0]!.body).not.toContain("(not checked)");
   });
 });

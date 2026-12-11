@@ -67,10 +67,10 @@ async function main(): Promise<void> {
         `  Step 1:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
         `  Step 2:    ${liveReceipt.steps[1]?.summary ?? "completed"}`,
         "",
-        "Inspect your saved evidence file in cli/.data/patch-tuesday:",
-        "  ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui",
+        "Open your saved live Patch Tuesday sandbox (signed in as Kahu Wiremu):",
+        "  npm run try:patch-tuesday -- --keep",
         "",
-        "Inside Arturo, try: /overview  /files  /file inspect artefact-2  /governance",
+        "Inside Arturo, try: /overview  /files  /file read artefact-2  /signoff",
       ].join("\n")
     );
     return;

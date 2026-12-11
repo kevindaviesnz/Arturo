@@ -166,7 +166,7 @@ import {
 } from "./uiState";
 import { createUiOverviewEntries, createWhatsWaitingEntries } from "./uiOverviewEntries";
 import { openFileInDesktopAppEntry, readFileContentEntry } from "./uiFileViewer";
-import { getActiveTerminalUserName } from "./uiUserSession";
+import { getActiveTerminalAccount, getActiveTerminalUserName } from "./uiUserSession";
 import { withoutEvidenceBanner } from "../runtime/taskExecutor";
 import { formatWeeklyEmailAcceptances } from "../staffing/emailAcceptance";
 import { runOffTerminalCommand } from "../offterminal/offTerminalCommands";
@@ -5271,6 +5271,17 @@ function signerNamesForTask(taskId: string): string[] {
     .map((worker) => worker.displayName?.trim() || worker.name);
 }
 
+function isVerifiedActiveSessionFor(signer: string | undefined): boolean {
+  if (!signer?.trim()) return false;
+  const account = getActiveTerminalAccount();
+  if (!account) return false;
+  const target = signer.trim().toLowerCase();
+  return (
+    account.workerName.trim().toLowerCase() === target ||
+    account.displayName.trim().toLowerCase() === target
+  );
+}
+
 const SIGNOFF_PREVIEW_MAX_LINES = 14;
 const SIGNOFF_PREVIEW_MAX_CHARS = 1000;
 const SIGNOFF_ANSI_PATTERN =
@@ -7840,10 +7851,11 @@ export async function handleCommandMenuReply(
         ];
       }
       const signArgs = [state.id, "--as", state.signer];
+      const verifiedHere = isVerifiedActiveSessionFor(state.signer);
       clearCommandMenu();
       return promptIfPasswordRequired(
         state.signer,
-        signOffTaskResult(signArgs),
+        signOffTaskResult(signArgs, verifiedHere ? { alreadyChecked: true } : {}),
         (password) => signOffTaskResult(signArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
       );
@@ -11131,9 +11143,10 @@ export async function handleUiCommand(
       const effectiveArgs = taskId && effectiveAs && !as
         ? [...subcommandArgs, "--as", effectiveAs]
         : subcommandArgs;
+      const verifiedHere = isVerifiedActiveSessionFor(effectiveAs);
       return promptIfPasswordRequired(
         effectiveAs,
-        signOffTaskResult(effectiveArgs),
+        signOffTaskResult(effectiveArgs, verifiedHere ? { alreadyChecked: true } : {}),
         (password) => signOffTaskResult(effectiveArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
       );
@@ -11283,9 +11296,10 @@ export async function handleUiCommand(
       }];
     }
     const effectiveArgs = !as ? [...args, "--as", effectiveAs] : args;
+    const verifiedHere = isVerifiedActiveSessionFor(effectiveAs);
     return promptIfPasswordRequired(
       effectiveAs,
-      signOffTaskResult(effectiveArgs),
+      signOffTaskResult(effectiveArgs, verifiedHere ? { alreadyChecked: true } : {}),
       (password) => signOffTaskResult(effectiveArgs, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
     );

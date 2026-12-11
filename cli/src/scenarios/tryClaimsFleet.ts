@@ -27,6 +27,12 @@ async function main(): Promise<void> {
 
   const { seedInspectableClaimsFleetSnapshot } = await import("./claimsFleetSeed");
   const snapshot = seedInspectableClaimsFleetSnapshot(path.join(sandboxDir, "fixtures"));
+  const { signInSandboxOwner } = await import("./sandboxSession");
+  const signedIn = signInSandboxOwner({
+    enterpriseId: snapshot.seeded.enterprise.id,
+    ownerName: "Dana Chen",
+    email: "dana.chen@southerncross.example",
+  });
 
   const { checkOllamaAvailability } = await import("../llm/ollamaStatus");
   const { describeModelReadiness } = await import("../demo/tryArturo");
@@ -35,10 +41,13 @@ async function main(): Promise<void> {
     [
       `Done: ${snapshot.seeded.humanWorkerCount} Humans, ${snapshot.seeded.aiWorkerCount} AI Workers, 5 Business Functions (${snapshot.openHumanTasks} open Human Tasks).`,
       "Claims Assessment has a tripped circuit breaker for triage; Intake and Correspondence stay running.",
+      ...(signedIn.ok
+        ? [`Signed in as ${signedIn.ownerName} (Owner · sandbox password: ${signedIn.password}).`]
+        : []),
       "",
       describeModelReadiness(await checkOllamaAvailability()),
       "",
-      "Try:  /overview  ·  /governance  ·  /workers  ·  /workers all  ·  /human-tasks",
+      "Try:  /overview  ·  /signoff  ·  /governance  ·  /workers  ·  /human-tasks",
       "",
     ].join("\n")
   );
