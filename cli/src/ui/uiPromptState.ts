@@ -160,6 +160,7 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
   "/web-search": ["off"],
   "/enterprise": ["create", "inspect", "list", "update"],
   "/governance": ["policy"],
+  "/procedure": ["list", "inspect"],
   "/assistant": ["create", "assign"],
 };
 

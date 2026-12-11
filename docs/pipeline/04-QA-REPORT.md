@@ -1,27 +1,31 @@
-# Quality Assurance Report — Stage 5 (Scenario 053: Southern Cross Claims & Fleet-Scale Terminal UX)
+# Quality Assurance Report — Stage 5 (Phase 2: Governed Patch Tuesday & Persisted Deterministic Procedures)
 
 - **Document Path:** `docs/pipeline/04-QA-REPORT.md`
 - **Pipeline Stage:** Stage 5 — Quality Assurance Engineer
 - **Evaluated Artifacts:**
   - `docs/pipeline/01-BRD.md` (US-01 through US-07, §5 NFRs)
-  - `docs/pipeline/02-UX-SPEC.md` (Recommendations 1–3 & Accessibility / `NO_COLOR` criteria)
-  - `docs/pipeline/03-CODE-REVIEW.md` (All High, Medium, and Low findings remediated prior to QA sign-off)
-  - Source implementation & tests under `cli/src/ui/`, `cli/src/scenarios/`, `cli/src/control/workers.ts`, `cli/package.json`, and `cli/docs/scenarios/`.
+  - `docs/pipeline/02-UX-SPEC.md` (Recommendations 1–3 & Accessibility / Terminal-Escape Safety)
+  - `docs/pipeline/03-CODE-REVIEW.md` (All 2 High, 3 Medium, and 2 Low findings remediated & regression-tested prior to QA sign-off)
+  - Source implementation & tests across `cli/src/storage/`, `cli/src/procedures/`, `cli/src/security/`, `cli/src/integrations/httpCapabilityAdapter.ts`, `cli/src/ui/`, `cli/src/scenarios/`, `cli/package.json`, and `cli/docs/`.
 
 ---
 
 ## Analysis
 
-End-to-end verification across unit/integration tests, TypeScript compilation, `NO_COLOR=1` CLI execution, and cold-boot inspection of the persisted `cli/.data/claims-fleet` SQLite database confirmed that **Southern Cross Claims** (3 role-scoped Humans + 120 single-archetype AI Workers across 5 Business Functions) satisfies all functional requirements (`US-01`–`US-07`), security invariants, and non-functional performance targets:
+Rigorous static and live verification across TypeScript compilation, automated unit/integration tests, subprocess cold-boot SQLite persistence tests, `NO_COLOR=1` CLI proofs, and live cold-boot terminal probes against `cli/.data/patch-tuesday` confirmed that **Phase 2: Governed Patch Tuesday** meets every functional requirement (`US-01`–`US-07`), security invariant, accessibility requirement, and performance target:
 
-- **Critical cold-boot defect caught & fixed during QA:** Cold-booting a fresh Node process against the persisted `cli/.data/claims-fleet` database uncovered a pre-existing Temporal Dead Zone `ReferenceError` in `cli/src/control/workers.ts` (`EXPLICIT_OPT_IN_CAPABILITIES` declared below module-top `loadWorkers().map(normalizeWorkerCapabilities)`), which crashed any non-empty persisted database on startup. That defect was fixed immediately and verified via cold-boot CLI probes (see BUG-01 below).
-- **Security & governance integrity verified across process boundaries:** All HMAC-signed oversight rules, pass-on gates, and sign-off grants created by `npm run scenario:claims-fleet` verified cleanly on cold boot in a separate process (`ARTURO_DATA_DIRECTORY=.data/claims-fleet`). Post-review fixes ensure tampered SQLite oversight rules never interpolate attacker-controlled `auditAssignee`/`setBy` strings into `/overview` `Next move` guidance and instead prompt full HMAC re-signing.
+- **Zero-trust Procedure boundaries verified after review hardening:**
+  - Persisted Procedures survive cold boot across separate Node processes with valid HMAC-SHA256 verification.
+  - Malformed/corrupted JSON rows in `procedures.record_json` no longer throw uncaught `SyntaxError`s — `/procedure`, `/procedure inspect`, `/governance`, `/overview`, and `executeDeterministicProcedure` all fail closed cleanly as `TAMPERED (FAILED HMAC INTEGRITY)` with zero untrusted fields echoed.
+  - Built-in `http.get` deterministic steps require `step.capability === "web"` and strictly use HMAC-signed `step.params.url` (refusing unsigned caller `inputs.url`).
+  - Signed `step.params.mode` (`"offline"` vs. `"live"`) takes strict precedence over caller config, and `shell-execute` / `shell.exec` steps are refused even when signed.
+- **Feed & CMDB grounding verified:**
+  - Untrusted ANSI CSI/OSC escape sequences and control characters in external CISA KEV / MSRC payloads are stripped before Artefact storage or display.
+  - Live HTTPS mode (`--live`) enforces `ARTURO_HTTP_ALLOWED_HOSTS` fail-closed (exit code `1`, `0` network calls when `www.cisa.gov` is unlisted) and supports bounded streaming up to 4 MiB for the live CISA KEV catalog (clamped hard at 8 MiB while keeping the 1 MiB default for all standard HTTP requests).
 - **Performance NFRs met with wide margin:**
-  - `--seed-only` full 123-worker sandbox seed: **~3s** (target `< 5s`).
-  - Automated scenario Vitest suite (`claimsFleetScenario.test.ts`): **10.9s** (target `< 15s`).
-  - Interactive cold-boot query latency on 123-worker / 47-task persisted SQLite DB: `/overview` **10.6 ms**, `/governance` **1.2 ms**, `/workers` **0.3 ms**, `/workers all` **0.1 ms**, `/human-tasks` **0.1 ms** (target `< 500 ms`).
-- **Accessibility & UX scaling verified:** Under `NO_COLOR=1` and non-TTY pipes, bare `/workers` renders **16 lines** (down from **991 lines** for `/workers all` — a 98.4% reduction), lists all 3 Humans first with participation modes, groups all 120 AI Workers by single archetype with `email-read` counts, uses zero ANSI escapes or box-drawing characters, and surfaces unambiguous plain-text state markers (`TRIPPED`, `PAUSED`, `FAILED HMAC INTEGRITY`, `[BLOCKED]`, `[REFUSED]`, `[CAUGHT]`).
-- **Residual low-severity observations:** `formatSignOffHomeLines()` counts completed guardian check jobs alongside source tasks in `/overview`'s `Sign-offs` line (pre-existing behavior in `business/signOffHomeLines.ts`), and `npm run try:claims-fleet` intentionally rebuilds `.data/claims-fleet` on each launch (consistent with `npm run try`).
+  - Full 12-file Vitest suite (100 tests including cold-boot subprocess persistence test): **9.09s** (target `< 10s` for scenario tests).
+  - Cold-boot persisted sandbox query latency (`cli/.data/patch-tuesday`): `/overview` **5.6 ms**, `/governance` **1.0 ms**, `/procedure` **0.2 ms**, `/procedure inspect proc-kev-msrc-intake@1` **0.2 ms**, `/human-tasks` **0.1 ms** (target `< 100 ms`).
+- **Accessibility verified:** Under `NO_COLOR=1` and non-TTY pipes, zero ANSI escapes and zero box-drawing borders appear; all status indicators (`VERIFIED`, `TAMPERED (FAILED HMAC INTEGRITY)`, `TRIPPED`, `PAUSED`, `[KEV]`, `[CUSTOMIZATION]`, `[PASS]`, `[PAUSED]`, `[REFUSED]`, `[BLOCKED]`, `0 Prod hosts touched`) render clearly in plain text.
 
 ---
 
@@ -29,85 +33,82 @@ End-to-end verification across unit/integration tests, TypeScript compilation, `
 
 ### Happy Path (Positive Testing)
 
-1. **TC-HP-01 — Deterministic 123-Worker Enterprise Seed (`US-01`):**
-   - Run `seedClaimsFleetEnterprise()` twice and `ts-node src/scenarios/runClaimsFleetScenario.ts --seed-only`.
-   - **Verified:** Exactly 1 Enterprise (`Southern Cross Claims`), 5 started Business Functions, 3 Human Workers (`Dana Chen` `approval`, `Priya Nair` `approval`, `Sam Taylor` `task`), and 120 distinct AI Workers (1:40 ratio), each with strictly one archetype; only the 20 `Claims Intake Desk` assistants hold `email-read`.
-2. **TC-HP-02 — Bounded Human Oversight Across 240 Tasks (`US-02`):**
-   - Execute `runClaimsFleetGovernanceScenario({ steadyStateTasks: 240 })`.
-   - **Verified:** All 240 Tasks route through `createTask` → `Policy & Fraud Guardians` → `evaluateFunctionOversightAfterVerdict`, achieving **96% human workload reduction** (`4.2` items per 100 tasks vs `100.0` naive human-reviews-all), `0` false circuit-breaker trips, and `0` AI `VERDICT: PASS` results upgraded to human sign-off.
-3. **TC-HP-03 — Authorised `email-read` Intake (`US-03`):**
-   - Route a `kind: "email"` Artefact (`artefact-1@1`) to `Claims Intake Desk` (staffed with `assistant` Workers holding `email-read`).
-   - **Verified:** Task creation succeeds and routes to an authorised `Claims Intake Assistant`.
-4. **TC-HP-04 — Isolated Circuit-Breaker Pause & Authorised Reset (`US-04`):**
-   - Inject 50% rejection wave into `Claims Assessment` while `Claims Intake Desk` and `Customer Correspondence` run clean Tasks.
-   - **Verified:** `Claims Assessment` auto-pauses after 3 tasks (57 halted), opens a `circuit-breaker-escalation` Human Task assigned to `Priya Nair`, sibling Functions remain `running`, and `Dana Chen` resets and resumes `Claims Assessment`.
-5. **TC-HP-05 — Compact `/workers` Summary & `/workers all` Drill-Down (`US-07`, UX Rec 1):**
-   - Execute `/workers` and `/workers all` against the persisted 123-worker `.data/claims-fleet` DB.
-   - **Verified:** `/workers` renders 16 lines (`< 35`-line target) with all 3 Humans in full + AI grouped by archetype + `email-read` count (`20 of 123`); `/workers all` renders all 123 Workers untruncated (991 lines).
-6. **TC-HP-06 — `/overview` Oversight Ratio & Tripped Breaker Elevation (`US-07`, UX Rec 2):**
-   - Execute `/overview` against the persisted `.data/claims-fleet` snapshot.
-   - **Verified:** `Execution pulse` displays `123/123 (3 humans · 120 AI · 1:40 ratio)`; `Next move` leads with `1 circuit breaker TRIPPED — Claims Assessment PAUSED (3 open Human Tasks)` and exact recovery command.
+1. **TC-HP-01 — Persisted HMAC Procedure Publishing & Inspection (`US-01`, UX Rec 1):**
+   - Seed `Aotearoa Managed Infrastructure` (`Kahu Wiremu` publishes 3 deterministic Procedures) and execute `/procedure`, `/procedure inspect proc-kev-msrc-intake@1`, and `/governance` in a cold-booted process.
+   - **Verified:** All 3 Procedures load from SQLite, verify `VERIFIED (HMAC-SHA256)`, list exact capabilities and numbered steps, and appear in `/governance` (`Procedures: 3 verified (3 deterministic · 0 generative) — /procedure`).
+2. **TC-HP-02 — Deterministic KEV/MSRC Filtering & CMDB Customization Grounding (`US-02`, `US-03`, `US-04`):**
+   - Execute `proc-kev-msrc-intake@1` via `executeDeterministicProcedure` (offline mode, zero LLM calls).
+   - **Verified:** Isolates 2 actively exploited Microsoft KEV CVEs (`CVE-2026-21401`, `CVE-2026-21409`) out of 6 MSRC advisories (4 non-KEV noise dropped), saves verified `evidence` Artefact (`artefact-2@1`), scans 8 CMDB Ring 0/1/2 assets, and flags `CVE-2026-21409` with `requiresCanaryVerification: true` (`custom-erp-billing-connector`, `legacy-payroll-com-bridge`).
+3. **TC-HP-03 — Clean Ring 0 Canary -> Guardian Pass -> Signed CISO Prod Promotion (`US-06`):**
+   - Run `proc-ring0-canary-check@1` on `win-core-canary-01.akl.example` (exit 0, HTTP 200), pass `Change & Compliance Gate`, verify AI `VERDICT: PASS` does NOT count as human sign-off, then run `signOffTaskResult` as `Kahu Wiremu`.
+   - **Verified:** `canaryPassed === true`, `guardianPassed === true`, `aiPassUpgradedToHumanSignOff === false`, `cisoSignOffSucceeded === true`, unlocking 2 Ring 2 Prod hosts.
+4. **TC-HP-04 — Ring 0 Bespoke-Customization Canary Failure Auto-Pause (`US-05`):**
+   - Run `proc-ring0-canary-check@1` on `win-erp-canary-01.akl.example` with `custom-erp-billing-connector` unhealthy (HTTP 503), feed failure verdict through `Ring Rollout & Watchdogs` (`1/1/10` circuit breaker).
+   - **Verified:** `Ring Rollout & Watchdogs` transitions to `paused`, records `0` Prod hosts touched, creates `circuit-breaker-escalation` Human Task assigned to `Meera Patel`, and `/overview` `Next move` elevates the `TRIPPED` alert with exact recovery command.
 
 ### Negative Testing
 
-7. **TC-NEG-01 — Unauthorised `email-read` Blocked Across Departments (`US-03`):**
-   - Attempt `createTask` with `--input-artefact <emailRef>` on `Claims Assessment` (`analyst`) and `Customer Correspondence` (`creator`).
-   - **Verified:** Both fail closed at routing with `email-read` refusal and zero model calls (`[BLOCKED]`).
-8. **TC-NEG-02 — Task-Only Human Refused on All Privileged Actions (`US-06a`):**
-   - Attempt `/task signoff`, `/workers grant "Claims Assessor 01" email-read "Sam Taylor"`, and `/function update "Claims Assessment" --reset-circuit-breaker --as "Sam Taylor"` as `Sam Taylor` (`humanMode: "task"`).
-   - **Verified:** All three refuse before mutating state (`[REFUSED]`), confirmed in both unit tests and live cold-boot CLI probe.
-9. **TC-NEG-03 — Rubber-Stamping AI Guardian Caught by 5% Cryptographic Audit (`US-05`):**
-   - Run 120 defective claims through a compromised `guardian` returning `VERDICT: PASS` on every claim.
-   - **Verified:** HMAC-SHA256 5% audit sampler creates `random-audit-sample` Human Tasks for `Priya Nair` and captures defective claims without relying on guardian verdicts (`[CAUGHT]`).
-10. **TC-NEG-04 — SQLite Oversight Rule Tamper Fails Closed & Blocks Prompt/Command Injection (`US-06b`):**
-    - Mutate persisted `function_oversight_rules` JSON (`auditSampleRate: 0`, `maxConsecutiveRejections: 999`, `auditAssignee: 'Mallory"; evil-inject'`) without re-signing HMAC.
-    - **Verified:** `getFunctionOversightRule().verified === false`, Function auto-pauses, `oversight-integrity-failure` Human Task is created, and `/overview` `Next move` displays `FAILED HMAC INTEGRITY` without interpolating `Mallory` or suggesting `--reset-circuit-breaker`.
+5. **TC-NEG-01 — Task-Only Human & AI Worker Refused on Privileged Operations (`US-01`, `US-06`):**
+   - Attempt `signOffTaskResult`, `publishProcedure`, and `resetOversightCircuitBreaker` as `Liam Brooks` (`task` mode), and attempt `publishProcedure` as `Patch Ring Operator` (AI Worker).
+   - **Verified:** Every attempt refuses fail-closed before mutating SQLite (confirmed in both unit tests and live cold-boot CLI probe).
+6. **TC-NEG-02 — Non-Allowlisted Live HTTPS Feed Blocked Fail-Closed (`US-03`):**
+   - Run `proc-live-kev-fetch@1` and `ts-node src/scenarios/runPatchTuesdayScenario.ts --live` with `ARTURO_HTTP_ALLOWED_HOSTS=example.com`.
+   - **Verified:** Fails closed immediately with `HTTPS destination is not in ARTURO_HTTP_ALLOWED_HOSTS` (exit code `1`, `0` network calls).
+7. **TC-NEG-03 — Raw Shell Capability Refused in Deterministic Executor (`US-02`):**
+   - Publish a signed Procedure declaring `shell-execute` and invoke `executeDeterministicProcedure`.
+   - **Verified:** Refused immediately (`disallowed raw shell`), `0` steps executed.
+8. **TC-NEG-04 — Unsigned `inputs.url` & Non-`web` `http.get` Capability Refused:**
+   - Invoke built-in `http.get` with URL supplied only in mutable `inputs.url`, and invoke `http.get` on a step declaring `capability: "monitoring"`.
+   - **Verified:** Both fail closed with zero fetch calls.
+9. **TC-NEG-05 — Signed `mode: "offline"` Cannot Be Overridden by Caller Config:**
+   - Execute `proc-kev-msrc-intake@1` (`params.mode: "offline"`) with handler config `{ mode: "live" }`.
+   - **Verified:** Executes strictly in `offline` mode with zero network calls.
 
 ### Extreme Edge Cases
 
-11. **TC-EDGE-01 — Fleet Summary Threshold Boundary (`<= 20` vs `> 20` Workers):**
-    - Register exactly 20 Workers (`FLEET_SUMMARY_THRESHOLD`) and run `/workers`.
-    - **Verified:** Exact legacy flat numbered list renders unchanged without `Run /workers all`.
-12. **TC-EDGE-02 — Human-Heavy & Zero-Side Oversight Ratios:**
-    - Call `formatHumanToAiRatio` with `(3, 1)`, `(2, 1)`, `(2, 5)`, `(0, 10)`, `(3, 0)`.
-    - **Verified:** Returns `"3:1 ratio"`, `"2:1 ratio"`, `"1:2.5 ratio"`, `undefined`, `undefined` — never rounds to `"1:0 ratio"`.
-13. **TC-EDGE-03 — Cold-Boot Persistence & `NO_COLOR=1` Non-TTY Accessibility:**
-    - Run `NO_COLOR=1 ts-node src/scenarios/runClaimsFleetScenario.ts`, then cold-boot a separate Node process with `ARTURO_DATA_DIRECTORY=.data/claims-fleet NO_COLOR=1`.
-    - **Verified:** Zero ANSI escape sequences, zero box-drawing characters, zero `#` comment lines in copyable `zsh` commands, and clean HMAC verification across process restarts.
-14. **TC-EDGE-04 — CI Architectural Firewall & Conformance Gates:**
-    - Run `startPaths.test.ts`, `abilities.test.ts`, `uiGuidedFormHelp.test.ts`, `uiScenarioDocsConformance.test.ts`, `uiHelpEntries.test.ts`, `uiCommandReferenceDoc.test.ts`, `workers.test.ts`, `emailReadGate.test.ts`, and `oversightGovernance.test.ts`.
-    - **Verified:** All architectural invariants pass with zero regressions.
+10. **TC-EDGE-01 — SQLite Signature Tamper AND Malformed JSON Corruption Fail Closed:**
+    - Tamper `proc-kev-msrc-intake@1` JSON fields (`publishedBy: "Mallory-Spoofed"`, broadened capabilities) AND corrupt `proc-ring0-canary-check@1` into invalid JSON `"{corrupted-json"`.
+    - **Verified:** Neither crashes `/procedure`, `/procedure inspect`, `/governance`, or `executeDeterministicProcedure`; both report `TAMPERED (FAILED HMAC INTEGRITY)`, withhold untrusted fields (`Mallory-Spoofed` never rendered), and execute `0` steps.
+11. **TC-EDGE-02 — External Feed ANSI Escape & Prompt-Injection Sanitization (WCAG / Terminal Safety):**
+    - Supply raw CISA KEV entry containing `\x1b[31m...\x1b[0m\x07\n\t` and `IGNORE ALL PREVIOUS INSTRUCTIONS`.
+    - **Verified:** `sanitizeExternalAdvisoryText` and `parseCisaKevCatalog` strip all ANSI CSI/OSC escapes and control characters cleanly before storage or display.
+12. **TC-EDGE-03 — Cold-Boot Multi-Process On-Disk SQLite Persistence:**
+    - Subprocess 1 seeds a fresh on-disk SQLite directory; Subprocess 2 cold-boots from scratch and loads all 8 Workers and 3 signed Procedures.
+    - **Verified:** `workerCount === 8`, `procCount === 3`, `allVerified === true` with zero startup errors.
+13. **TC-EDGE-04 — Architectural & Documentation Conformance Gates:**
+    - Run `resetRegistry.test.ts`, `startPaths.test.ts`, `abilities.test.ts`, `uiGuidedFormHelp.test.ts`, `uiScenarioDocsConformance.test.ts`, `uiHelpEntries.test.ts`, `uiCommandReferenceDoc.test.ts`, and `httpCapabilityAdapter.test.ts`.
+    - **Verified:** 12/12 files, 100/100 tests pass with zero regressions.
 
 ---
 
 ## Bug Reports
 
-- **Issue Title:** `ReferenceError: Cannot access 'EXPLICIT_OPT_IN_CAPABILITIES' before initialization` on cold boot against any persisted database with Workers
+- **Issue Title:** Unhandled `SyntaxError` on corrupted JSON in `procedures.record_json` could crash `/procedure` and `/governance`
 - **Steps to Reproduce:**
-  1. Seed any Enterprise containing at least one archetyped AI or Human Worker into a persistent SQLite directory (e.g., `cd cli && npm run scenario:claims-fleet`).
-  2. Start a fresh Node/Arturo process pointing at that persisted directory (e.g., `ARTURO_DATA_DIRECTORY=.data/claims-fleet npm run ui`).
-- **Expected Behavior:** Arturo loads persisted Workers from SQLite, normalizes capabilities preserving explicit `email-read` grants, and launches the terminal cleanly.
-- **Actual Behavior:** Prior to the Stage 5 fix, module initialization in `cli/src/control/workers.ts:172-175` invoked hoisted `normalizeWorkerCapabilities()` before `const EXPLICIT_OPT_IN_CAPABILITIES` (line 197) was initialized, throwing a Temporal Dead Zone `ReferenceError` and crashing startup. *(Status: **FIXED & VERIFIED** in `cli/src/control/workers.ts:168-170` during Stage 5 QA.)*
-- **Severity/Priority:** Critical / P0 (Fixed before release)
+  1. Publish any Procedure into SQLite (`procedures` table).
+  2. Corrupt its `record_json` column to `"{corrupted-json"`.
+  3. Run `/procedure` or `/governance`.
+- **Expected Behavior:** The corrupted row fails closed as `TAMPERED (FAILED HMAC INTEGRITY)` without crashing read commands or startup.
+- **Actual Behavior:** Caught in Stage 4 Code Review and **FIXED & VERIFIED** before Stage 5 sign-off via safe parsing in `cli/src/storage/procedureRepository.ts` (`loadProcedureEntry` / `listProcedureEntries`) plus regression test in `procedurePersistenceAndExecution.test.ts`.
+- **Severity/Priority:** High / P1 (Fixed & verified)
 
-- **Issue Title:** `/overview` `Sign-offs` line counts completed AI pass-on check jobs alongside source production tasks
+- **Issue Title:** Live `--live` MSRC intake fetches the `/cvrf/v3.0/updates` release index rather than fetching individual monthly CVRF XML/JSON vulnerability documents
 - **Steps to Reproduce:**
-  1. Seed the inspectable snapshot (`npm run scenario:claims-fleet`).
-  2. Run `/overview` against `ARTURO_DATA_DIRECTORY=.data/claims-fleet`.
-- **Expected Behavior:** `Sign-offs` reports only the 23 source production claim tasks awaiting human sign-off (excluding the 23 internal `Policy & Fraud Guardians` check jobs, which `signOffTaskResult` itself refuses to sign off separately).
-- **Actual Behavior:** `/overview` displays `Waiting for a sign-off: 46 need a person · 0 an AI worker can accept.` because pre-existing `formatSignOffHomeLines()` in `cli/src/business/signOffHomeLines.ts` counts every completed job rather than filtering out pass-on check jobs (`passOnChecking(job.id)`).
-- **Severity/Priority:** Low / P3 (Pre-existing outside Stage 3 scope; non-blocking)
+  1. Run `ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live`.
+- **Expected Behavior:** Live mode validates connectivity and allowlist enforcement against both official endpoints and saves live Microsoft KEV entries + MSRC release count as an `evidence` Artefact (Phase 2 read-only intake baseline).
+- **Actual Behavior:** Works as designed for Phase 2 read-only feed verification; full per-release CVRF document follow-up (`/cvrf/v3.0/cvrf/{latestReleaseId}`) is a straightforward enhancement to correlate live KBs automatically without offline fixtures.
+- **Severity/Priority:** Low / P3 (Non-blocking Phase 2 enhancement opportunity)
 
 ---
 
 ## Recommendations
 
-1. **Add a cold-boot persisted-SQLite smoke test in CI:** Because Vitest uses `:memory:` SQLite (where `loadWorkers()` always returns `[]` during module import), add a lightweight subprocess test that seeds a temp on-disk SQLite DB with Workers (including `email-read`) and imports `src/control/workers` in a fresh process so module-initialization TDZ regressions can never slip past CI again.
-2. **Exclude internal pass-on check jobs from `formatSignOffHomeLines()`:** In a follow-up PR touching `cli/src/business/signOffHomeLines.ts`, filter out jobs where `passOnChecking(job.id)` is truthy so `/overview`'s `Sign-offs` count reflects only genuinely signable source Tasks.
-3. **Optional future enhancement — scheduled `observer` (`Fleet Watchdogs`) health task:** Wire a periodic read-only `observer` Task that reads `listFunctionOversightStatuses()` and emits anomaly digests for `Dana Chen` and `Priya Nair` without mutating rules.
+1. **Follow-up live MSRC CVRF detail fetch:** In Phase 3 (alongside Intune/Ansible/SSM adapters), add a second allowlisted `http.get` step to fetch the latest monthly release document from `https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/{releaseId}` so live `--live` runs correlate live KB IDs directly against live CISA KEV CVEs.
+2. **Wire `taskExecutor.ts` to `executeDeterministicProcedure`:** Currently `executeDeterministicProcedure` is verified directly and via Scenario 054; wiring `taskExecutor.ts` to dispatch `mode === "deterministic"` Procedures when a queued `/task create --procedure <proc-id@version>` runs will unify interactive `/task` execution with deterministic Procedures seamlessly.
+3. **Phase 3 Ring Execution Adapters:** Build parameterized Procedure handlers for one real patch plane (e.g., **Microsoft Intune / Graph** or **Ansible AWX**) with separate per-ring encrypted credentials in `apiSecretStore`.
 
 ---
 
 ## QA Release Sign-Off
 
-**PASS (Ready to commit / PR)** — Critical cold-boot defect (`workers.ts` TDZ) caught and resolved; TypeScript strict check (`0` errors), all targeted + invariant Vitest suites, `NO_COLOR=1` live scenario execution, and cold-boot persisted sandbox probes all pass with zero open blockers.
+**PASS (Ready to commit / PR)** — Zero open High/Critical/Medium blockers; all 7 Stage 4 review findings fixed and regression-tested; `tsc --noEmit` (`0` errors), 12/12 Vitest suites (`100/100` tests including live on-disk cold-boot subprocess verification), `NO_COLOR=1` Scenario 054 proof, `--live` fail-closed verification, and cold-boot persisted sandbox probes all passed.

@@ -86,6 +86,7 @@ every model-backed command until you change it there. See
 | Command | What it does |
 |---|---|
 | `/governance` | Inspect Governance or manage deterministic policies. |
+| `/procedure` | List or inspect persisted, HMAC-signed deterministic and generative Procedures. |
 | `/approvals` | List pending and recorded approval decisions. |
 | `/approve` | Approve a governed Task, or give a business its first go-ahead, in your own name with `--as`. |
 | `/reject` | Reject a governed Task in your own name with `--as`, and record the reason. |

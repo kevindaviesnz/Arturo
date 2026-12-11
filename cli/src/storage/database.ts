@@ -660,6 +660,11 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS procedures (
+      procedure_ref TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS saved_workflows (
       name TEXT PRIMARY KEY,
       record_json TEXT NOT NULL

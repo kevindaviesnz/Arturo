@@ -238,6 +238,13 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Run /capabilities and copy an exact ID.", "Use only the effect, risk, role, boundary, and scope values printed in Usage.", "Quote policy descriptions.", "All supplied matchers must match, so an extra wrong matcher can prevent the rule from firing.", "Remove test policies when the exercise is complete."],
     boundaries: ["Policies enforce declared metadata; they do not understand all real-world risk.", "A require-approval policy gates execution before output, not factual acceptance of the output."],
   },
+  "/procedure": {
+    whenToUse: ["To audit persisted, HMAC-signed deterministic or generative Procedures before approving Tasks that reference them.", "To verify that stored Procedure rows have not been tampered with in SQLite."],
+    workflow: ["Reads persisted Procedures from SQLite and verifies every HMAC-SHA256 integrity signature and exact version reference.", "/procedure and /procedure list print one line per Procedure with VERIFIED or TAMPERED status.", "/procedure inspect <proc-id@version> displays mode, required capabilities, publisher, and exact numbered deterministic steps (withholding untrusted fields if tampered)."],
+    verification: ["Run /procedure to confirm every Procedure shows VERIFIED.", "Run /procedure inspect <proc-id@version> and check its required capabilities against /workers before referencing it with /task create --procedure."],
+    failures: ["Use an exact proc-<id>@<version> reference (for example proc-kev-msrc-intake@1).", "If a Procedure shows TAMPERED, execution fails closed; publish a fresh signed version with an incremented @version suffix using an approval-capable Human Worker."],
+    boundaries: ["Listing and inspecting Procedures are read-only and never execute steps.", "Deterministic Procedures never run raw OS shells or bypass host allowlists."],
+  },
   "/approvals": {
     whenToUse: ["To see Tasks waiting for a Human decision.", "To review previously approved or rejected chains."],
     workflow: ["Reads approval chains and associated Tasks.", "Shows required decisions, current decisions, participant attribution, policy metadata, and exact next commands."],

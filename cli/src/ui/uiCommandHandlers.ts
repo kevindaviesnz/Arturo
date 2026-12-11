@@ -253,6 +253,11 @@ import {
 } from "./uiWorkerEntries";
 
 import {
+  readProcedureInspectionEntry,
+  readProcedureListEntries,
+} from "./uiProcedureEntries";
+
+import {
   formatWorkerRemoval,
 } from "../repl/workerInspectionCommands";
 
@@ -11892,6 +11897,13 @@ if (command === "/workers") {
 
   return readWorkerEntries();
 }
+
+  if (command === "/procedure") {
+    if (args[0] === "inspect") {
+      return [readProcedureInspectionEntry(args.slice(1))];
+    }
+    return readProcedureListEntries();
+  }
 
   if (command === "/archetypes") {
     return [

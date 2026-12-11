@@ -1,0 +1,100 @@
+/**
+ * CLI entrypoint for Scenario 054: Aotearoa Managed Infrastructure —
+ * Governed Patch Tuesday.
+ *
+ * Isolates all SQLite writes and signing keys inside `cli/.data/patch-tuesday`
+ * BEFORE dynamically importing `runtimeDatabase`.
+ *
+ * Usage from `cli/`:
+ *   npm run scenario:patch-tuesday
+ *   npm run scenario:patch-tuesday -- --live
+ */
+
+import "dotenv/config";
+import path from "node:path";
+
+import { prepareIsolatedPatchTuesdaySandbox } from "./patchTuesdaySandbox";
+
+async function main(): Promise<void> {
+  const args = new Set(process.argv.slice(2));
+  const liveMode = args.has("--live");
+  const sandboxDir = prepareIsolatedPatchTuesdaySandbox();
+
+  if (liveMode) {
+    const { seedPatchTuesdayEnterprise } = await import("./patchTuesdaySeed");
+    const { executeDeterministicProcedure } = await import("../procedures/procedureExecutor");
+    const { createPatchTuesdayProcedureHandlers } = await import("../security/patchTuesdayFeeds");
+
+    const seeded = seedPatchTuesdayEnterprise(path.join(sandboxDir, "fixtures"));
+    const handlers = createPatchTuesdayProcedureHandlers({
+      enterpriseId: seeded.enterprise.id,
+      evidenceDir: path.join(sandboxDir, "fixtures"),
+      createdBy: seeded.workers.intakeResearcher,
+      mode: "live",
+    });
+
+    const liveReceipt = await executeDeterministicProcedure({
+      procedureRef: seeded.procedureRefs.liveKevFetch,
+      workerCapabilities: ["web"],
+      handlers,
+    });
+    if (!liveReceipt.ok) {
+      console.log(
+        [
+          "LIVE PATCH TUESDAY INTAKE — BLOCKED (FAIL-CLOSED)",
+          `  Reason: ${liveReceipt.failureReason}`,
+          "",
+          "To allow live read-only feeds, run with explicit host allowlist:",
+          "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+        ].join("\n")
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(
+      [
+        "LIVE PATCH TUESDAY INTAKE — VERIFIED",
+        `  Procedure: ${liveReceipt.procedureRef}`,
+        `  Result:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
+        "",
+        "Inspect saved evidence Artefact in cli/.data/patch-tuesday:",
+        "  ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui",
+      ].join("\n")
+    );
+    return;
+  }
+
+  const {
+    formatPatchTuesdayReport,
+    runPatchTuesdayGovernanceScenario,
+    seedInspectablePatchTuesdaySnapshot,
+  } = await import("./patchTuesdayScenario");
+
+  const report = await runPatchTuesdayGovernanceScenario();
+  await seedInspectablePatchTuesdaySnapshot(path.join(sandboxDir, "fixtures"));
+
+  console.log(formatPatchTuesdayReport(report, { includeSandboxLaunch: true }));
+
+  const allPassed =
+    report.intake.ansiEscapesSanitized &&
+    report.cleanCanaryFlow.canaryPassed &&
+    report.cleanCanaryFlow.guardianPassed &&
+    !report.cleanCanaryFlow.aiPassUpgradedToHumanSignOff &&
+    report.cleanCanaryFlow.cisoSignOffSucceeded &&
+    report.stressTests.customizationCanaryCircuitBreaker.passed &&
+    report.stressTests.humanRoleBoundaries.passed &&
+    report.stressTests.allowlistFailClosed.passed &&
+    report.stressTests.procedureHmacTamperDetection.passed;
+
+  if (!allPassed) {
+    process.exitCode = 1;
+  }
+}
+
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

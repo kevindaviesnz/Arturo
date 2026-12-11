@@ -1,71 +1,65 @@
 ```markdown
-# Code Review Report — Stage 4 (Scenario 053: Southern Cross Claims & Fleet-Scale Terminal UX)
+# Code Review Report — Stage 4 (Phase 2: Governed Patch Tuesday & Persisted Deterministic Procedures)
 
 **Reviewed Files:**
-- `cli/src/ui/uiWorkerEntries.ts`
-- `cli/src/ui/uiOverviewEntries.ts`
+- `cli/src/storage/database.ts`
+- `cli/src/storage/procedureRepository.ts`
+- `cli/src/reset/resetRegistry.ts`
+- `cli/src/procedures/procedure.ts`
+- `cli/src/procedures/procedureStore.ts`
+- `cli/src/procedures/procedureResolution.ts`
+- `cli/src/procedures/procedureExecutor.ts`
+- `cli/src/ui/uiProcedureEntries.ts`
+- `cli/src/ui/uiGovernanceSummary.ts`
 - `cli/src/ui/uiCommandHandlers.ts`
 - `cli/src/ui/uiCommandHelp.ts`
+- `cli/src/ui/uiCommandLongHelp.ts`
 - `cli/src/ui/uiPromptState.ts`
-- `cli/src/scenarios/claimsFleetSeed.ts`
-- `cli/src/scenarios/claimsFleetScenario.ts`
-- `cli/src/scenarios/runClaimsFleetScenario.ts`
-- `cli/src/scenarios/tryClaimsFleet.ts`
-- `cli/src/ui/uiWorkerFleetSummary.test.ts`
-- `cli/src/scenarios/claimsFleetScenario.test.ts`
-- `cli/package.json`
+- `cli/src/security/patchTuesdayFeeds.ts`
+- `cli/src/scenarios/patchTuesdaySandbox.ts`
+- `cli/src/scenarios/patchTuesdaySeed.ts`
+- `cli/src/scenarios/patchTuesdayScenario.ts`
+- `cli/src/scenarios/runPatchTuesdayScenario.ts`
+- `cli/src/scenarios/tryPatchTuesday.ts`
+- `cli/src/procedures/procedurePersistenceAndExecution.test.ts`
+- `cli/src/scenarios/patchTuesdayScenario.test.ts`
 
 ---
 
 ## Findings
 
-- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:128-144` (`createUiOverviewEntries`)
+- **Line/Function:** `cli/src/storage/procedureRepository.ts:37-64` (`loadProcedureRecord`, `listProcedureRecords`)
 - **Severity:** High
 - **Category:** Security Vulnerabilities
-- **Explanation:** `trippedOversight` includes both legitimately tripped breakers (`item.state.tripped`) and rules that failed HMAC verification (`!item.verified`). When `!item.verified`, the `Next move` block reads `rule.auditAssignee` and `rule.setBy` directly from the unverified/tampered SQLite JSON payload and interpolates it into a suggested CLI recovery command (`--as "${firstAssignee}"`). Worse, it labels a tampered rule identically to a normal tripped circuit breaker and suggests `--reset-circuit-breaker`, which does not re-sign a corrupted oversight rule and trusts untrusted tampered fields.
+- **Explanation:** Both repository readers call `JSON.parse(row.record_json)` without error handling. If an attacker or storage fault corrupts a single `procedures.record_json` row into malformed JSON, `loadProcedureRecord` and `listProcedureRecords` throw an uncaught `SyntaxError`, crashing `resolveProcedureForExecution`, `/procedure`, `/governance`, `/overview`, and terminal startup (`formatStartupGovernanceLine`) instead of failing closed and reporting the corrupted row as `TAMPERED`.
 
-- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:40-43` (`createUiOverviewEntries`) and `cli/src/ui/uiWorkerEntries.ts:249-252` (`formatFleetWorkerSummary`)
+- **Line/Function:** `cli/src/procedures/procedureExecutor.ts:80-110` (`executeDeterministicHttpGet`)
+- **Severity:** High
+- **Category:** Security Vulnerabilities
+- **Explanation:** Two trust-boundary gaps exist in the built-in `http.get` deterministic step handler: (1) when `ctx.step.params?.url` is absent, lines 86-88 fall back to mutable caller input `ctx.inputs.url`, allowing an unsigned Task payload to steer a signed deterministic Procedure to an arbitrary allowlisted URL outside the HMAC contract; and (2) the handler does not enforce `ctx.step.capability === "web"`, so a Procedure declaring a non-network capability alongside `action: "http.get"` could invoke outbound HTTPS without requiring the Worker to hold `web`.
+
+- **Line/Function:** `cli/src/security/patchTuesdayFeeds.ts:710-713` (`createPatchTuesdayProcedureHandlers`)
 - **Severity:** Medium
-- **Category:** Maintainability
-- **Explanation:** Both functions compute the human-to-AI oversight ratio via `1:${Math.round(aiWorkers / humanWorkers)}`. Whenever `aiWorkers < humanWorkers / 2` (for example, 3 humans and 1 AI worker), `Math.round(1 / 3)` evaluates to `0` and displays a misleading `1:0 ratio`. In addition, the human/AI counting and ratio formatting logic is duplicated across both files.
+- **Category:** Security Vulnerabilities
+- **Explanation:** The `kev-msrc-intake` handler selects live mode via `ctx.step.params?.mode === "live" || config.mode === "live"`. This allows caller configuration (`config.mode = "live"`) to override a signed Procedure whose HMAC-bound `step.params.mode` explicitly specifies `"offline"`, weakening Procedure-by-reference determinism.
 
-- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:197-209` (`resetClaimsFleetStores`)
+- **Line/Function:** `cli/src/security/patchTuesdayFeeds.ts:441-485` (`fetchLiveKevAndMsrcFeeds`)
 - **Severity:** Medium
-- **Category:** Maintainability
-- **Explanation:** `resetClaimsFleetStores` clears 11 stores but does not clear `organisationIdentity`, `companySignIn`, `approvalChains`, or `runtimeEvents`. Because `runClaimsFleetGovernanceScenario` calls `seedClaimsFleetEnterprise` five times in one process, orphaned identity/sign-off rows and runtime events from previous iterations accumulate in SQLite across runs instead of resetting cleanly.
+- **Category:** Performance & Efficiency
+- **Explanation:** `fetchLiveKevAndMsrcFeeds` routes `CISA_KEV_FEED_URL` through `executeHttpCapabilityRuntime`, which enforces `MAX_HTTP_RESPONSE_BYTES = 1024 * 1024` (1 MiB in `httpCapabilityAdapter.ts:470`). Assuming the live CISA KEV JSON catalog exceeds 1 MiB (worst-case operational assumption without live network access in this static review), live `--live` runs against `www.cisa.gov` would fail with `HttpResponseLimitError` unless the response size limit or feed handling accounts for the live catalog size.
 
-- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:56` (`CLAIMS_FLEET_DATA_DIRECTORY`), `cli/src/scenarios/runClaimsFleetScenario.ts:17-36` (`main`), and `cli/src/scenarios/tryClaimsFleet.ts:16-26` (`main`)
-- **Severity:** Medium
-- **Category:** Maintainability
-- **Explanation:** `CLAIMS_FLEET_DATA_DIRECTORY` is exported from `claimsFleetSeed.ts` but never imported anywhere (dead export), while `runClaimsFleetScenario.ts` and `tryClaimsFleet.ts` duplicate `CLI_DIR`, `SANDBOX_DIR`, directory recreation, and the four `process.env` sandbox-isolation assignments verbatim.
-
-- **Line/Function:** `cli/src/scenarios/claimsFleetScenario.ts:121-571` (`runClaimsFleetGovernanceScenario`)
-- **Severity:** Medium
-- **Category:** Testability
-- **Explanation:** `runClaimsFleetGovernanceScenario` is a 450-line monolithic function that couples topology checks, steady-state simulation, and all five stress tests into a single body with repeated pass-on/verdict boilerplate and unexplained magic numbers (`0.05`, `0.01`, `0.99`, `0.5`, `30`, `424242`, `1_700_600_000_000`). Individual stress tests cannot be unit-tested or reused independently without running the full ~12-second sequence.
-
-- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:464` (`seedInspectableClaimsFleetSnapshot` docblock)
+- **Line/Function:** `cli/src/scenarios/patchTuesdaySeed.ts:456-480` (`createPatchTuesdayCompletedTask`)
 - **Severity:** Medium
 - **Category:** Documentation & Comments
-- **Explanation:** The docblock states the function seeds "20 completed steady-state claim tasks across Intake, Assessment, Correspondence", which contradicts the implementation at lines 485-488 where the 20 steady-state tasks run only on `intake` and `correspondence` (with `assessment` running only the 3 rejected drift tasks at lines 517-539).
+- **Explanation:** `createPatchTuesdayCompletedTask` still accepts `workerName?: string` in its input signature and documents "optional Worker attribution" in its JSDoc header (line 452), but the implementation ignores `input.workerName` completely (dead parameter and inaccurate doc header contradicting actual behavior).
 
-- **Line/Function:** `cli/src/ui/uiWorkerEntries.ts:193-201` (`formatChapterWorkerItem`), `cli/src/scenarios/claimsFleetSeed.ts:223-227, 385-391, 417-422, 470-474`, and `cli/src/scenarios/claimsFleetScenario.ts:121-124, 580-583`
-- **Severity:** Medium
-- **Category:** Documentation & Comments
-- **Explanation:** `formatChapterWorkerItem`'s JSDoc omits the newly added `activeJobCount` parameter, making its doc header incomplete. Exported functions in `claimsFleetSeed.ts` and `claimsFleetScenario.ts` omit parameter, return, and `SIDE EFFECT` annotations (SQLite writes, temp file creation/deletion) despite the repository's JSDoc convention used across `uiWorkerEntries.ts` and `oversightGovernance.ts`.
-
-- **Line/Function:** `cli/src/scenarios/claimsFleetScenario.ts:151-194, 325-353, 406-430` (`runClaimsFleetGovernanceScenario`)
+- **Line/Function:** `cli/src/ui/uiProcedureEntries.ts:115-117` (`readProcedureInspectionEntry`)
 - **Severity:** Low
 - **Category:** Performance & Efficiency
-- **Explanation:** Executing ~420 Tasks through `createClaimsFleetCompletedTask` → `createTask` against 123 registered Workers takes ~12 seconds in Vitest (still within the 15-second NFR, though close to the ceiling). The cost comes from repeatedly resolving staffed Workers across 120 AI records per Task creation.
+- **Explanation:** Inspecting a single exact-version Procedure calls `listProcedureStatuses()`, which loads, parses, and HMAC-verifies every row in `procedures` before calling `.find(...)`, instead of querying and verifying only the requested `normalizedRef`.
 
-- **Line/Function:** `cli/src/ui/uiWorkerEntries.ts:157-178` (`countUiCurrentWorkerJobs`)
+- **Line/Function:** `cli/src/ui/uiProcedureEntries.ts:79` (`readProcedureInspectionEntry`) and `cli/src/procedures/procedureExecutor.ts:75-82` (`executeDeterministicHttpGet`)
 - **Severity:** Low
-- **Category:** Maintainability
-- **Explanation:** `countUiCurrentWorkerJobs` retains a duplicated inline array literal of active job statuses instead of reusing the `ACTIVE_JOB_STATUSES` set introduced at line 30.
-
-- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:1-5`
-- **Severity:** Low
-- **Category:** Coding Conventions
-- **Explanation:** `isWorkerAvailableForNewTask` (line 1) and `listWorkers` (line 5) are imported in two separate statements from the same module (`../control/workers`), and the file lacks a module-level header comment.
+- **Category:** Documentation & Comments
+- **Explanation:** `uiProcedureEntries.ts:79` contains a malformed reference placeholder typo (`proc-<id@version>` instead of `proc-<id>@<version>`), and `executeDeterministicHttpGet` in `procedureExecutor.ts:75-82` omits parameter, return, and side-effect annotations inconsistent with the surrounding JSDoc style in the same file.
 ```
