@@ -57,7 +57,7 @@ describe("Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesda
   it("proves end-to-end Patch Tuesday governance and passes all four security stress tests", async () => {
     const report = await runPatchTuesdayGovernanceScenario();
 
-    // Deterministic KEV + MSRC intake + CMDB customization grounding
+    // Deterministic KEV + MSRC intake + CMDB customization grounding + live taskExecutor run
     expect(report.intake.stepsExecuted).toBe(2);
     expect(report.intake.totalMsrcAdvisories).toBe(6);
     expect(report.intake.prioritizedKevCount).toBe(2);
@@ -67,17 +67,22 @@ describe("Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesda
     expect(report.intake.customizationRiskPatches).toBe(1);
     expect(report.intake.customizationsAtRisk).toContain("custom-erp-billing-connector");
     expect(report.intake.evidenceArtefactRef).toMatch(/^artefact-\d+@1$/);
+    expect(report.intake.taskExecutorProcedureCompleted).toBe(true);
 
-    // Clean canary -> Guardian pass -> CISO signed promotion
+    // Clean canary (AWX) -> Guardian pass -> Prod refused pre-signoff -> CISO signed Intune Prod dispatch
+    expect(report.cleanCanaryFlow.awxCanaryDispatched).toBe(true);
     expect(report.cleanCanaryFlow.canaryPassed).toBe(true);
     expect(report.cleanCanaryFlow.guardianPassed).toBe(true);
     expect(report.cleanCanaryFlow.aiPassUpgradedToHumanSignOff).toBe(false);
+    expect(report.cleanCanaryFlow.prodRefusedBeforeSignOff).toBe(true);
     expect(report.cleanCanaryFlow.cisoSignOffSucceeded).toBe(true);
+    expect(report.cleanCanaryFlow.intuneProdDispatchedAfterSignOff).toBe(true);
     expect(report.cleanCanaryFlow.prodHostsEligibleAfterSignOff).toBe(2);
 
-    // All 4 governance stress tests pass
+    // All 4 governance stress tests pass (including direct telemetry breaker + Ring 0 auto-rollback)
     expect(report.stressTests.customizationCanaryCircuitBreaker.passed).toBe(true);
     expect(report.stressTests.customizationCanaryCircuitBreaker.canaryProbeFailed).toBe(true);
+    expect(report.stressTests.customizationCanaryCircuitBreaker.automaticRollbackExecuted).toBe(true);
     expect(report.stressTests.customizationCanaryCircuitBreaker.rolloutFunctionPaused).toBe(true);
     expect(report.stressTests.customizationCanaryCircuitBreaker.prodHostsTouched).toBe(0);
     expect(
@@ -103,7 +108,9 @@ describe("Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesda
     expect(rendered).toContain("[KEV]");
     expect(rendered).toContain("[CUSTOMIZATION]");
     expect(rendered).toContain("[PASS]");
-    expect(rendered).toContain("[PAUSED]");
+    expect(rendered).toContain("[TELEMETRY PAUSED]");
+    expect(rendered).toContain("[ROLLBACK]");
+    expect(rendered).toContain("[LIVE DISPATCH]");
     expect(rendered).toContain("[REFUSED]");
     expect(rendered).toContain("[BLOCKED]");
     expect(rendered).toContain("ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui");

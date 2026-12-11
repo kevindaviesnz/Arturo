@@ -33,8 +33,8 @@ async function main(): Promise<void> {
 
   console.log(
     [
-      `Done: 3 Humans, 5 single-archetype AI Workers, 3 signed Procedures, ${snapshot.openHumanTasks} open Human Task(s).`,
-      "CVE-2026-21401 is signed off by Kahu Wiremu; CVE-2026-21409 tripped the Ring 0 canary breaker (0 Prod hosts touched).",
+      `Done: 3 Humans, 5 single-archetype AI Workers, 8 signed Procedures, ${snapshot.openHumanTasks} open Human Task(s).`,
+      "CVE-2026-21401 is signed off by Kahu Wiremu; CVE-2026-21409 tripped the telemetry breaker + Ring 0 rollback (0 Prod hosts touched).",
       "",
       describeModelReadiness(await checkOllamaAvailability()),
       "",

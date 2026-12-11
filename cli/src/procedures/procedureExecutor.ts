@@ -359,3 +359,44 @@ export async function executeDeterministicProcedure(input: {
     completedAt,
   };
 }
+
+/**
+ * Formats a deterministic Procedure execution receipt into a concise,
+ * borderless, `NO_COLOR`-safe plain-text summary suitable for `/task inspect`
+ * and audit logs.
+ *
+ * Params:
+ * - receipt: Completed or failed deterministic Procedure receipt.
+ *
+ * Returns:
+ * - Plain-text multiline receipt clearly stating `(0 LLM calls)`.
+ *
+ * PURE: No side effects.
+ */
+export function formatDeterministicProcedureReceipt(
+  receipt: DeterministicProcedureReceipt
+): string {
+  const statusLine = receipt.ok
+    ? `VERIFIED EVIDENCE — Deterministic Procedure ${receipt.procedureRef} (0 LLM calls)`
+    : `FAILED — Deterministic Procedure ${receipt.procedureRef} (0 LLM calls)`;
+  const lines: string[] = [statusLine, ""];
+
+  if (receipt.steps.length === 0 && receipt.failureReason) {
+    lines.push(`Refused: ${receipt.failureReason}`);
+    return lines.join("\n");
+  }
+
+  for (const step of receipt.steps) {
+    const tag = step.ok ? "[PASS]" : "[FAIL]";
+    const detail = step.ok ? step.summary ?? step.instruction : step.error ?? "Step failed";
+    lines.push(
+      `${step.stepIndex + 1}. ${tag} ${step.action} [${step.capability}] — ${detail}`
+    );
+  }
+
+  if (!receipt.ok && receipt.failureReason) {
+    lines.push("", `Failure: ${receipt.failureReason}`);
+  }
+
+  return lines.join("\n");
+}

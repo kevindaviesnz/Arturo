@@ -28,10 +28,10 @@ describe("Persisted HMAC Procedures, deterministic execution, and /procedure CLI
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-proc-test-"));
     const seeded = seedPatchTuesdayEnterprise(tmpDir);
 
-    // 1. All 3 seeded Procedures are VERIFIED in `/procedure` and `/governance`
+    // 1. All 8 seeded Procedures are VERIFIED in `/procedure` and `/governance`
     const listEntries = await handleUiCommand("/procedure", []);
     expect(listEntries).toHaveLength(1);
-    expect(listEntries[0]!.body).toContain("3 total (3 verified)");
+    expect(listEntries[0]!.body).toContain("8 total (8 verified)");
     expect(listEntries[0]!.body).toContain("proc-kev-msrc-intake@1 · deterministic · VERIFIED");
     expect(listEntries[0]!.body).toContain("published by Kahu Wiremu");
     expect(listEntries[0]!.body).not.toMatch(/\x1b\[/);
@@ -42,7 +42,7 @@ describe("Persisted HMAC Procedures, deterministic execution, and /procedure CLI
     expect(inspectEntries[0]!.body).toContain("2. cmdb-correlate [analysis]");
 
     const govLines = formatLiveGovernancePostureLines().join("\n");
-    expect(govLines).toContain("Procedures:        3 verified (3 deterministic");
+    expect(govLines).toContain("Procedures:        8 verified (8 deterministic");
 
     // 2. Task-only human and AI Workers are refused from publishing Procedures
     const opsAttempt = publishProcedure({
@@ -303,7 +303,7 @@ describe("Persisted HMAC Procedures, deterministic execution, and /procedure CLI
       allVerified: boolean;
     };
     expect(parsed.workerCount).toBe(8);
-    expect(parsed.procCount).toBe(3);
+    expect(parsed.procCount).toBe(8);
     expect(parsed.allVerified).toBe(true);
   }, 30_000);
 });

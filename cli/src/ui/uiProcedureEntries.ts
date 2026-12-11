@@ -149,6 +149,18 @@ export function readProcedureInspectionEntry(
     doc.workflow.forEach((step, index) => {
       const actionLabel = step.action ? `${step.action} [${step.capability}]` : step.capability;
       lines.push(`  ${index + 1}. ${actionLabel} — ${step.instruction}`);
+      if (step.params && typeof step.params === "object") {
+        const paramPairs = Object.entries(step.params)
+          .filter(
+            ([key, val]) =>
+              !/secret|token|password|apikey|api_key/i.test(key) &&
+              (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+          )
+          .map(([key, val]) => `${key}=${String(val)}`);
+        if (paramPairs.length > 0) {
+          lines.push(`     params: ${paramPairs.join(" · ")}`);
+        }
+      }
     });
   } else if (doc.mode === "generative" && doc.prompt) {
     lines.push("", "Generative prompt:", `  ${doc.prompt}`);

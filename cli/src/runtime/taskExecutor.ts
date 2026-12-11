@@ -95,12 +95,31 @@ import {
 } from "../procedures/procedureResolution";
 
 import {
+  executeDeterministicProcedure,
+  formatDeterministicProcedureReceipt,
+} from "../procedures/procedureExecutor";
+
+import {
+  createPatchTuesdayProcedureHandlers,
+} from "../security/patchTuesdayFeeds";
+
+import path from "node:path";
+
+import {
+  resolveRuntimeDataDirectory,
+} from "../storage/runtimeStoragePaths";
+
+import {
   getLocalApprovalSigningSecret,
 } from "./runtimeSecrets";
 
 import {
   getHumanTask,
 } from "./humanTaskStore";
+
+import {
+  isOversightCircuitBreakerTripped,
+} from "./oversightGovernance";
 
 export const UNVERIFIED_MODEL_OUTPUT_PREFIX = "Evidence status: UNVERIFIED MODEL SYNTHESIS\nExternal tools used: none\n\n";
 
@@ -812,10 +831,46 @@ export async function executeWorkerJob(
       }
 
       if (resolution.document.mode === "deterministic") {
-        return failJob(
-          executionJob.id,
-          `[PROCEDURE] Deterministic Procedure ${executionJob.procedureRef} is authorized (${resolution.document.workflow?.length ?? 0} step(s)) but step dispatch via the workflow engine is a follow-up. Use a generative Procedure or an explicit Workflow.`
+        if (
+          executionJob.businessFunctionId &&
+          isOversightCircuitBreakerTripped(executionJob.businessFunctionId)
+        ) {
+          return failJob(
+            executionJob.id,
+            `[PROCEDURE] Business Function "${executionJob.businessFunctionId}" has a tripped oversight circuit breaker — reset required before running ${executionJob.procedureRef}.`
+          );
+        }
+
+        const evidenceDir = path.join(
+          resolveRuntimeDataDirectory(),
+          "procedure-evidence"
         );
+        const builtInHandlers = executionJob.enterpriseId
+          ? createPatchTuesdayProcedureHandlers({
+              enterpriseId: executionJob.enterpriseId,
+              evidenceDir,
+              createdBy: worker.displayName ?? worker.name,
+              mode: "offline",
+            })
+          : {};
+
+        const receipt = await executeDeterministicProcedure({
+          procedureRef: executionJob.procedureRef,
+          workerCapabilities: worker.capabilities ?? [],
+          handlers: builtInHandlers,
+          secret: getLocalApprovalSigningSecret(),
+        });
+        assertWorkerExecutionActive(options.abortSignal);
+
+        if (!receipt.ok) {
+          return failJob(
+            executionJob.id,
+            `[PROCEDURE] ${receipt.failureReason ?? "Deterministic Procedure failed."}`
+          );
+        }
+
+        const formatted = formatDeterministicProcedureReceipt(receipt);
+        return completeJob(executionJob.id, formatted, formatted);
       }
 
       procedureContext =

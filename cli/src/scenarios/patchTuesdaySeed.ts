@@ -49,8 +49,13 @@ export const PATCH_TUESDAY_MISSION =
   "Close actively exploited Microsoft CVEs rapidly through deterministic Ring 0 verification and signed human production gates.";
 
 export const PROC_KEV_MSRC_INTAKE_REF = "proc-kev-msrc-intake@1";
+export const PROC_KEV_MSRC_INTAKE_V2_REF = "proc-kev-msrc-intake@2";
 export const PROC_RING0_CANARY_REF = "proc-ring0-canary-check@1";
 export const PROC_LIVE_KEV_FETCH_REF = "proc-live-kev-fetch@1";
+export const PROC_LIVE_KEV_FETCH_V2_REF = "proc-live-kev-fetch@2";
+export const PROC_INTUNE_PROD_DEPLOY_REF = "proc-intune-ring-deploy@1";
+export const PROC_AWX_CANARY_DEPLOY_REF = "proc-awx-ring-deploy@1";
+export const PROC_RING0_ROLLBACK_REF = "proc-ring0-rollback@1";
 
 export type PatchTuesdayHumanSpec = {
   readonly name: string;
@@ -106,8 +111,13 @@ export type SeededPatchTuesday = {
   readonly cmdbArtefactRef: string;
   readonly procedureRefs: {
     readonly kevMsrcIntake: string;
+    readonly kevMsrcIntakeV2: string;
     readonly ring0Canary: string;
     readonly liveKevFetch: string;
+    readonly liveKevFetchV2: string;
+    readonly intuneProdDeploy: string;
+    readonly awxCanaryDeploy: string;
+    readonly ring0Rollback: string;
   };
 };
 
@@ -311,7 +321,7 @@ export function seedPatchTuesdayEnterprise(
       createdBy: ownerName,
     }).reference;
 
-    // 5. Publish 3 HMAC-signed deterministic Procedures (signed by CISO Kahu Wiremu)
+    // 5. Publish 8 HMAC-signed deterministic Procedures (3 Phase 2 + 5 Phase 3, signed by CISO Kahu Wiremu)
     const pubIntake = publishProcedure({
       enterpriseId: enterprise.id,
       publishedBy: ownerName,
@@ -380,6 +390,124 @@ export function seedPatchTuesdayEnterprise(
     });
     if (!pubLive.ok) throw new Error(pubLive.reason);
 
+    // Phase 3 versioned Procedures (immutable @2 upgrades + parameterized Intune/AWX ring adapters)
+    const pubIntakeV2 = publishProcedure({
+      enterpriseId: enterprise.id,
+      publishedBy: ownerName,
+      document: {
+        procedureId: "proc-kev-msrc-intake",
+        version: 2,
+        mode: "deterministic",
+        requiredCapabilities: ["research"],
+        workflow: [
+          {
+            capability: "research",
+            action: "kev-msrc-intake",
+            instruction:
+              "Filter Microsoft MSRC advisories to CISA KEV exploited CVEs and persist verified evidence Artefact.",
+            params: { mode: "offline" },
+          },
+          {
+            capability: "research",
+            action: "cmdb-correlate",
+            instruction:
+              "Correlate KEV patches with CMDB Ring 0/1/2 inventory and flag bespoke customizations.",
+          },
+        ],
+      },
+    });
+    if (!pubIntakeV2.ok) throw new Error(pubIntakeV2.reason);
+
+    const pubLiveV2 = publishProcedure({
+      enterpriseId: enterprise.id,
+      publishedBy: ownerName,
+      document: {
+        procedureId: "proc-live-kev-fetch",
+        version: 2,
+        mode: "deterministic",
+        requiredCapabilities: ["web", "analysis"],
+        workflow: [
+          {
+            capability: "web",
+            action: "kev-msrc-intake",
+            instruction:
+              "Fetch live CISA KEV catalog + latest monthly Microsoft MSRC CVRF document and extract KEV-matched KBs.",
+            params: { mode: "live", includeCvrf: true },
+          },
+          {
+            capability: "analysis",
+            action: "cmdb-correlate",
+            instruction:
+              "Correlate live KEV-matched MSRC KBs against CMDB Ring 0/1/2 inventory and bespoke customizations.",
+          },
+        ],
+      },
+    });
+    if (!pubLiveV2.ok) throw new Error(pubLiveV2.reason);
+
+    const pubIntuneProd = publishProcedure({
+      enterpriseId: enterprise.id,
+      publishedBy: ownerName,
+      document: {
+        procedureId: "proc-intune-ring-deploy",
+        version: 1,
+        mode: "deterministic",
+        requiredCapabilities: ["execution"],
+        workflow: [
+          {
+            capability: "execution",
+            action: "patch-ring-dispatch",
+            instruction:
+              "Dispatch signed Microsoft Intune Graph quality-update profile to ring-2-prod using prod-scoped secret.",
+            params: { engine: "intune", ring: "ring-2-prod", dryRun: false },
+          },
+        ],
+      },
+    });
+    if (!pubIntuneProd.ok) throw new Error(pubIntuneProd.reason);
+
+    const pubAwxCanary = publishProcedure({
+      enterpriseId: enterprise.id,
+      publishedBy: ownerName,
+      document: {
+        procedureId: "proc-awx-ring-deploy",
+        version: 1,
+        mode: "deterministic",
+        requiredCapabilities: ["execution"],
+        workflow: [
+          {
+            capability: "execution",
+            action: "patch-ring-dispatch",
+            instruction:
+              "Dispatch parameterized Ansible AWX job template to ring-0-canary using canary-scoped secret.",
+            params: { engine: "ansible-awx", ring: "ring-0-canary", awxTemplateId: 42, dryRun: false },
+          },
+        ],
+      },
+    });
+    if (!pubAwxCanary.ok) throw new Error(pubAwxCanary.reason);
+
+    const pubRollback = publishProcedure({
+      enterpriseId: enterprise.id,
+      publishedBy: ownerName,
+      document: {
+        procedureId: "proc-ring0-rollback",
+        version: 1,
+        mode: "deterministic",
+        requiredCapabilities: ["execution"],
+        workflow: [
+          {
+            capability: "execution",
+            action: "patch-ring-rollback",
+            instruction:
+              "Execute automatic Ring 0 canary rollback via Microsoft Intune using canary-scoped secret.",
+            params: { engine: "intune", ring: "ring-0-canary", dryRun: false },
+          },
+        ],
+      },
+    });
+    if (!pubRollback.ok) throw new Error(pubRollback.reason);
+
     // 6. Wire signed pass-on gate + 1/1/10 canary circuit breaker on Ring Rollout & Watchdogs
     const passOn = setPassOn({
       enterpriseId: enterprise.id,
@@ -434,8 +562,13 @@ export function seedPatchTuesdayEnterprise(
     cmdbArtefactRef,
     procedureRefs: {
       kevMsrcIntake: PROC_KEV_MSRC_INTAKE_REF,
+      kevMsrcIntakeV2: PROC_KEV_MSRC_INTAKE_V2_REF,
       ring0Canary: PROC_RING0_CANARY_REF,
       liveKevFetch: PROC_LIVE_KEV_FETCH_REF,
+      liveKevFetchV2: PROC_LIVE_KEV_FETCH_V2_REF,
+      intuneProdDeploy: PROC_INTUNE_PROD_DEPLOY_REF,
+      awxCanaryDeploy: PROC_AWX_CANARY_DEPLOY_REF,
+      ring0Rollback: PROC_RING0_ROLLBACK_REF,
     },
   };
 }

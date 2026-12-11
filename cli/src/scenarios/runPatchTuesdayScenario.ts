@@ -34,14 +34,14 @@ async function main(): Promise<void> {
     });
 
     const liveReceipt = await executeDeterministicProcedure({
-      procedureRef: seeded.procedureRefs.liveKevFetch,
-      workerCapabilities: ["web"],
+      procedureRef: seeded.procedureRefs.liveKevFetchV2,
+      workerCapabilities: ["web", "analysis"],
       handlers,
     });
     if (!liveReceipt.ok) {
       console.log(
         [
-          "LIVE PATCH TUESDAY INTAKE — BLOCKED (FAIL-CLOSED)",
+          "LIVE PATCH TUESDAY CVRF INTAKE — BLOCKED (FAIL-CLOSED)",
           `  Reason: ${liveReceipt.failureReason}`,
           "",
           "To allow live read-only feeds, run with explicit host allowlist:",
@@ -54,9 +54,10 @@ async function main(): Promise<void> {
 
     console.log(
       [
-        "LIVE PATCH TUESDAY INTAKE — VERIFIED",
-        `  Procedure: ${liveReceipt.procedureRef}`,
-        `  Result:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
+        "LIVE PATCH TUESDAY CVRF INTAKE — VERIFIED",
+        `  Procedure: ${liveReceipt.procedureRef} (${liveReceipt.steps.length} deterministic steps · 0 LLM calls)`,
+        `  Step 1:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
+        `  Step 2:    ${liveReceipt.steps[1]?.summary ?? "completed"}`,
         "",
         "Inspect saved evidence Artefact in cli/.data/patch-tuesday:",
         "  ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui",
@@ -78,10 +79,14 @@ async function main(): Promise<void> {
 
   const allPassed =
     report.intake.ansiEscapesSanitized &&
+    report.intake.taskExecutorProcedureCompleted &&
+    report.cleanCanaryFlow.awxCanaryDispatched &&
     report.cleanCanaryFlow.canaryPassed &&
     report.cleanCanaryFlow.guardianPassed &&
     !report.cleanCanaryFlow.aiPassUpgradedToHumanSignOff &&
+    report.cleanCanaryFlow.prodRefusedBeforeSignOff &&
     report.cleanCanaryFlow.cisoSignOffSucceeded &&
+    report.cleanCanaryFlow.intuneProdDispatchedAfterSignOff &&
     report.stressTests.customizationCanaryCircuitBreaker.passed &&
     report.stressTests.humanRoleBoundaries.passed &&
     report.stressTests.allowlistFailClosed.passed &&
