@@ -14,6 +14,7 @@ import type { AgentArchetype } from "../agents/agentArchetype";
 import { clearArtefacts } from "../artefacts/artefactStore";
 import type { BusinessFunctionDefinition } from "../business/businessFunctionDefinition";
 import {
+  attachRuntimeToBusinessFunctionDefinition,
   clearBusinessFunctionDefinitions,
   createAndSaveBusinessFunctionDefinition,
 } from "../business/businessFunctionDefinitionStore";
@@ -312,6 +313,7 @@ export function seedPatchTuesdayEnterprise(
         })
       );
       startBusinessFunctionRuntime(fn.id);
+      attachRuntimeToBusinessFunctionDefinition(fn.id, fn.id);
     }
 
     // 4. Register synthetic CMDB + bespoke customization Artefact

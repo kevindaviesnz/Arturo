@@ -3166,7 +3166,7 @@ export function formatUiBusinessFunctionDetail(
     `  Updated:       ${formatUiTimestamp(definition.updatedAt)}`,
     "",
     "  Operating state:",
-    "    Not started",
+    `    Not started — run /function start "${definition.label}" to start it.`,
     "",
     "  Governance:",
     "    (none defined)",
