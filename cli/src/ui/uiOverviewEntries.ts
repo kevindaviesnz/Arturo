@@ -11,20 +11,14 @@ import { listJobs } from "../runtime/jobQueue";
 import { listWorkflowRuns } from "../runtime/workflowRunStore";
 import { listHumanTasks } from "../runtime/humanTaskStore";
 import { listApprovalChains } from "../runtime/approvalChainStore";
-import { listRuntimeEventStore } from "../runtime/runtimeEventStore";
-import { listAllOperationalMemory } from "../memory/operationalMemoryStore";
 import type { WorkStreamEntry } from "./uiState";
-import { formatHandBackCount, formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
+import { formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffHomeLines } from "../business/signOffHomeLines";
 import { listFunctionOversightStatuses } from "../runtime/oversightGovernance";
-import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
+import { formatCompactSafetyOverviewLines } from "./uiGovernanceSummary";
 import { formatHumanToAiRatio } from "./uiWorkerEntries";
 
-function percentage(part: number, total: number): string {
-  return total === 0 ? "—" : `${Math.round((part / total) * 100)}%`;
-}
-
-/** Builds a truthful, investor-friendly view of the current operating system. */
+/** Builds a concise, plain-English, action-first `/overview` for the business. */
 export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const enterprises = listEnterprises();
   const definitions = listBusinessFunctionDefinitions();
@@ -34,11 +28,9 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const runs = listWorkflowRuns();
   const tasks = listHumanTasks();
   const approvals = listApprovalChains();
-  const events = listRuntimeEventStore();
-  const memory = listAllOperationalMemory();
   const completedJobs = jobs.filter((job) => job.status === "completed").length;
   const activeRuntimes = runtimes.filter((runtime) => runtime.state === "running").length;
-  const waiting = approvals.filter((chain) => chain.status === "pending").length;
+  const waitingApprovals = approvals.filter((chain) => chain.status === "pending").length;
   const availableWorkers = workers.filter((worker) => isWorkerAvailableForNewTask(worker)).length;
   const humanWorkers = workers.filter((worker) => worker.kind === "human").length;
   const aiWorkers = workers.filter((worker) => worker.kind === "ai" || !worker.kind).length;
@@ -52,6 +44,9 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     (item) => item.verified && item.state.tripped
   );
   const openHumanTasks = tasks.filter((task) => task.status === "open").length;
+  const openHandBacks = listOpenHandBacks().length;
+  const handBackSection = formatHandBackWaitingSection();
+  const signOffLines = formatSignOffHomeLines();
 
   if (enterprises.length === 0) {
     return [
@@ -83,95 +78,135 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     ];
   }
 
+  // 1. Action-first triage: put anything needing a human at the very top.
+  const attentionLines: string[] = [];
+  if (tamperedOversight.length > 0) {
+    // Never interpolate untrusted fields (such as auditAssignee/setBy) from a tampered rule.
+    const labels = tamperedOversight.map(
+      (item) =>
+        definitions.find((def) => def.id === item.rule.functionId)?.label ??
+        "unknown Function"
+    );
+    const firstLabel = labels[0] ?? "Function";
+    attentionLines.push(
+      `[ALERT] ${tamperedOversight.length} safety rule${tamperedOversight.length === 1 ? "" : "s"} FAILED HMAC INTEGRITY — ${labels.join(", ")} PAUSED (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
+      "Check /human-tasks and /governance, then save a fresh safety rule:",
+      `  /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`
+    );
+  } else if (trippedOversight.length > 0) {
+    const labels = trippedOversight.map(
+      (item) =>
+        definitions.find((def) => def.id === item.rule.functionId)?.label ??
+        item.rule.functionId
+    );
+    const firstLabel = labels[0] ?? "Function";
+    const firstAssignee =
+      trippedOversight[0]!.rule.auditAssignee ??
+      trippedOversight[0]!.rule.setBy;
+    attentionLines.push(
+      `[ALERT] ${trippedOversight.length} circuit breaker${trippedOversight.length === 1 ? "" : "s"} TRIPPED — ${labels.join(", ")} PAUSED (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
+      "Check /human-tasks and /governance, then restart it when fixed:",
+      `  /function update "${firstLabel}" --reset-circuit-breaker --as "${firstAssignee}"`
+    );
+  }
+
+  if (waitingApprovals > 0) {
+    attentionLines.push(
+      `${waitingApprovals} approval${waitingApprovals === 1 ? "" : "s"} waiting for a person — run /approvals.`
+    );
+  }
+  if (openHumanTasks > 0 && tamperedOversight.length === 0 && trippedOversight.length === 0) {
+    attentionLines.push(
+      `${openHumanTasks} human task${openHumanTasks === 1 ? "" : "s"} waiting — run /human-tasks.`
+    );
+  }
+  if (handBackSection) {
+    attentionLines.push(handBackSection);
+  }
+  if (signOffLines.length > 0) {
+    attentionLines.push(...signOffLines);
+    if (tamperedOversight.length === 0 && trippedOversight.length === 0 && waitingApprovals === 0) {
+      attentionLines.push("Run /waiting to check what needs your sign-off.");
+    }
+  }
+
+  // 2. Compact business + work pulse (omit zero-value counters so nothing adds noise).
+  const businessLines: string[] = [];
+  for (const enterprise of enterprises) {
+    const owned = definitions.filter((definition) => definition.enterpriseId === enterprise.id);
+    const runningForEnt = owned.filter((def) =>
+      runtimes.some((rt) => rt.id === def.id && rt.state === "running")
+    ).length;
+    const areaPart =
+      owned.length > 0
+        ? `${runningForEnt}/${owned.length} areas running`
+        : "no areas set up yet";
+    businessLines.push(`${enterprise.name} · ${areaPart}`);
+    const mission = enterprise.mission || enterprise.description;
+    if (mission) {
+      businessLines.push(`  ${mission}`);
+    }
+  }
+
+  const workParts: string[] = [];
+  if (jobs.length > 0) {
+    workParts.push(`${completedJobs}/${jobs.length} tasks done`);
+  }
+  if (workers.length > 0) {
+    workParts.push(`${availableWorkers}/${workers.length} workers ready${workerRatioDetail}`);
+  }
+  if (runs.length > 0) {
+    workParts.push(`${runs.length} workflow${runs.length === 1 ? "" : "s"}`);
+  }
+  if (openHandBacks > 0) {
+    workParts.push(`${openHandBacks} handed back`);
+  }
+  if (workParts.length > 0) {
+    businessLines.push(`Work   ${workParts.join(" · ")}`);
+  }
+
+  // 3. Compact safety summary with automatic plain-text alerts for any exception.
+  const safetyLines = formatCompactSafetyOverviewLines();
+
+  // 4. Plain-English next step (only when nothing already filled `Needs you now`).
+  const nextStepBody =
+    attentionLines.length > 0
+      ? undefined
+      : definitions.length === 0
+        ? `Run /next "${enterprises[0]!.name}" to set up your first areas of work.`
+        : activeRuntimes === 0
+          ? 'Run /staff to build your team, then /suggest to see what they can do.'
+          : "Everything is running smoothly. Type what you want done in plain English, or run /timeline to see what happened.";
+
   return [
+    ...(attentionLines.length > 0
+      ? [
+          {
+            actor: "Arturo" as const,
+            label: "Needs you now",
+            body: attentionLines.join("\n"),
+          },
+        ]
+      : []),
     {
       actor: "Arturo",
-      label: "Enterprise overview",
-      body: [
-        `${enterprises.length} enterprise${enterprises.length === 1 ? "" : "s"}  ·  ${definitions.length} ongoing Functions  ·  ${activeRuntimes}/${runtimes.length} Functions running`,
-        "",
-        ...enterprises.map((enterprise) => {
-          const owned = definitions.filter((definition) => definition.enterpriseId === enterprise.id);
-          return `${enterprise.name}\n  ${enterprise.mission || enterprise.description || "Mission not yet defined"}\n  ${owned.length} Functions · ${enterprise.status}`;
-        }),
-      ].join("\n"),
-    },
-    {
-      actor: "Work",
-      label: "Execution pulse",
-      body: [
-        `Tasks completed      ${completedJobs}/${jobs.length} (${percentage(completedJobs, jobs.length)})`,
-        `Workflow runs        ${runs.length}`,
-        `Workers available    ${availableWorkers}/${workers.length}${workerRatioDetail}`,
-        `Human tasks          ${tasks.length}`,
-        `Approvals waiting    ${waiting}`,
-        ...(listOpenHandBacks().length ? [formatHandBackCount(listOpenHandBacks().length)] : []),
-      ].join("\n"),
+      label: "Your business",
+      body: businessLines.join("\n"),
     },
     {
       actor: "Governance",
-      label: "Trust layer",
-      body: [
-        ...formatLiveGovernancePostureLines(),
-        "",
-        `${events.length} durable operational events · ${memory.length} retained operational lessons · ${approvals.length} governed decision chain${approvals.length === 1 ? "" : "s"}`,
-        "Every action remains inspectable through /events, /timeline, /tasks, /memory, and /governance.",
-      ].join("\n"),
+      label: "Safety",
+      body: safetyLines.join("\n"),
     },
-    ...(formatHandBackWaitingSection()
-      ? [{
-          actor: "Arturo" as const,
-          label: "What's waiting",
-          body: formatHandBackWaitingSection() as string,
-        }]
+    ...(nextStepBody
+      ? [
+          {
+            actor: "Arturo" as const,
+            label: "Next step",
+            body: nextStepBody,
+          },
+        ]
       : []),
-    ...((): WorkStreamEntry[] => {
-      const signOff = formatSignOffHomeLines();
-      return signOff.length ? [{ actor: "Arturo", label: "Sign-offs", body: signOff.join("\n") }] : [];
-    })(),
-    {
-      actor: "Arturo",
-      label: "Next move",
-      body: tamperedOversight.length > 0
-        ? (() => {
-            // Never interpolate untrusted fields (such as auditAssignee/setBy) from a tampered rule.
-            const labels = tamperedOversight.map(
-              (item) =>
-                definitions.find((def) => def.id === item.rule.functionId)?.label ??
-                "unknown Function"
-            );
-            const firstLabel = labels[0] ?? "Function";
-            return [
-              `${tamperedOversight.length} oversight rule${tamperedOversight.length === 1 ? "" : "s"} FAILED HMAC INTEGRITY — ${labels.join(", ")} PAUSED (${openHumanTasks} open Human Task${openHumanTasks === 1 ? "" : "s"}).`,
-              `Inspect with /human-tasks and /governance, then re-sign oversight as an authorised human:`,
-              `  /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`,
-            ].join("\n");
-          })()
-        : trippedOversight.length > 0
-          ? (() => {
-              const labels = trippedOversight.map(
-                (item) =>
-                  definitions.find((def) => def.id === item.rule.functionId)?.label ??
-                  item.rule.functionId
-              );
-              const firstLabel = labels[0] ?? "Function";
-              const firstAssignee =
-                trippedOversight[0]!.rule.auditAssignee ??
-                trippedOversight[0]!.rule.setBy;
-              return [
-                `${trippedOversight.length} circuit breaker${trippedOversight.length === 1 ? "" : "s"} TRIPPED — ${labels.join(", ")} PAUSED (${openHumanTasks} open Human Task${openHumanTasks === 1 ? "" : "s"}).`,
-                `Inspect with /human-tasks and /governance, then reset when resolved:`,
-                `  /function update "${firstLabel}" --reset-circuit-breaker --as "${firstAssignee}"`,
-              ].join("\n");
-            })()
-          : waiting > 0
-            ? "A human decision is waiting. Use /approvals to inspect the governance gate."
-            : definitions.length === 0
-              ? `Use /next "${enterprises[0].name}" to design the first Functions.`
-              : activeRuntimes === 0
-                ? 'Use /staff to staff the Functions, then /suggest to see what they could do, or /function start "<function-name>" to let one run on its own.'
-                : "The operating model is live. Enter a plain-English objective or inspect /timeline for execution evidence.",
-    },
   ];
 }
 

@@ -88,25 +88,26 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(allEntries[0]!.body).toContain("Fleet Watchdog 10");
   });
 
-  it("surfaces human-to-AI ratio in /overview and elevates TRIPPED circuit breakers into Next move", () => {
+  it("surfaces human-to-AI ratio in /overview and puts TRIPPED circuit breakers first in Needs you now", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-overview-fleet-"));
     try {
       seedInspectableClaimsFleetSnapshot(tmpDir);
       const overview = createUiOverviewEntries();
 
-      const pulse = overview.find((entry) => entry.label === "Execution pulse");
-      expect(pulse).toBeDefined();
-      expect(pulse!.body).toContain("123/123 (3 humans · 120 AI · 1:40 ratio)");
-
-      const nextMove = overview.find((entry) => entry.label === "Next move");
-      expect(nextMove).toBeDefined();
-      expect(nextMove!.body).toContain("1 circuit breaker TRIPPED");
-      expect(nextMove!.body).toContain("Claims Assessment PAUSED");
-      expect(nextMove!.body).toContain("/human-tasks");
-      expect(nextMove!.body).toContain(
+      // Action-first: Needs you now is the very first card when a breaker is tripped
+      expect(overview[0]!.label).toBe("Needs you now");
+      expect(overview[0]!.body).toContain("[ALERT] 1 circuit breaker TRIPPED");
+      expect(overview[0]!.body).toContain("Claims Assessment PAUSED");
+      expect(overview[0]!.body).toContain("/human-tasks");
+      expect(overview[0]!.body).toContain(
         '/function update "Claims Assessment" --reset-circuit-breaker --as "Priya Nair"'
       );
-      expect(nextMove!.body).not.toMatch(/\x1b\[/);
+      expect(overview[0]!.body).not.toMatch(/\x1b\[/);
+
+      const business = overview.find((entry) => entry.label === "Your business");
+      expect(business).toBeDefined();
+      expect(business!.body).toContain("123/123 workers ready (3 humans · 120 AI · 1:40 ratio)");
+      expect(business!.body).not.toContain("Workflow runs");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -121,7 +122,7 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(formatHumanToAiRatio(3, 0)).toBeUndefined();
   });
 
-  it("refuses to interpolate tampered oversight rule fields into /overview Next move", () => {
+  it("refuses to interpolate tampered oversight rule fields into /overview Needs you now", () => {
     const seeded = seedClaimsFleetEnterprise();
     const fnId = seeded.functions.assessment.id;
     const raw = runtimeDb
@@ -137,13 +138,13 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
       .run(JSON.stringify(tampered), fnId);
 
     const overview = createUiOverviewEntries();
-    const nextMove = overview.find((entry) => entry.label === "Next move");
-    expect(nextMove).toBeDefined();
-    expect(nextMove!.body).toContain("FAILED HMAC INTEGRITY");
-    expect(nextMove!.body).toContain("Claims Assessment PAUSED");
-    expect(nextMove!.body).not.toContain("Mallory");
-    expect(nextMove!.body).not.toContain("evil-inject");
-    expect(nextMove!.body).not.toContain("--reset-circuit-breaker");
-    expect(nextMove!.body).toContain("--circuit-breaker");
+    const attention = overview[0];
+    expect(attention?.label).toBe("Needs you now");
+    expect(attention!.body).toContain("FAILED HMAC INTEGRITY");
+    expect(attention!.body).toContain("Claims Assessment PAUSED");
+    expect(attention!.body).not.toContain("Mallory");
+    expect(attention!.body).not.toContain("evil-inject");
+    expect(attention!.body).not.toContain("--reset-circuit-breaker");
+    expect(attention!.body).toContain("--circuit-breaker");
   });
 });

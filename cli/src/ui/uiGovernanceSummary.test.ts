@@ -18,6 +18,7 @@ import { clearPolicyRules } from "../storage/policyRepository";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
 import { startGovernanceMenu } from "./uiCommandHandlers";
 import {
+  formatCompactSafetyOverviewLines,
   formatLiveGovernancePostureLines,
   formatStartupGovernanceLine,
   formatTaskGovernanceReceipt,
@@ -103,9 +104,21 @@ describe("governance visibility surfaces", () => {
     expect(posture).toContain("Story Writing -> Editor (AI pass/reject gate)");
 
     const overview = createUiOverviewEntries();
-    const trustCard = overview.find((entry) => entry.label === "Trust layer");
-    expect(trustCard?.body).toContain("Owner: Kevin Davies");
-    expect(trustCard?.body).toContain("Sammy Editor");
+    const safetyCard = overview.find((entry) => entry.label === "Safety");
+    expect(safetyCard?.body).toContain("Owner: Kevin Davies");
+    expect(safetyCard?.body).toContain("Run /governance to see every safety rule.");
+    // Compact overview keeps total body lines tight and hides zero-count noise
+    const totalLines = overview.flatMap((entry) => entry.body.split("\n")).length;
+    expect(totalLines).toBeLessThanOrEqual(12);
+    expect(overview.map((entry) => entry.body).join("\n")).not.toContain("Custom policies");
+
+    // Non-nominal external access breaks out as an explicit plain-text [NOTE]
+    const openNetLines = formatCompactSafetyOverviewLines({
+      ARTURO_HTTP_ALLOWED_HOSTS: "www.cisa.gov",
+    }).join("\n");
+    expect(openNetLines).toContain("[NOTE] Internet access open");
+    expect(openNetLines).toContain("www.cisa.gov");
+    expect(openNetLines).not.toMatch(/\x1b\[/);
 
     const govMenu = startGovernanceMenu();
     expect(govMenu[0]!.body).toContain("Model boundary:");
