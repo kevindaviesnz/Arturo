@@ -165,6 +165,7 @@ import {
   WorkStreamEntry,
 } from "./uiState";
 import { createUiOverviewEntries, createWhatsWaitingEntries } from "./uiOverviewEntries";
+import { openFileInDesktopAppEntry, readFileContentEntry } from "./uiFileViewer";
 import { formatWeeklyEmailAcceptances } from "../staffing/emailAcceptance";
 import { runOffTerminalCommand } from "../offterminal/offTerminalCommands";
 import { runHostedRelayCommand } from "../offterminal/hostedRelayCommand";
@@ -11125,6 +11126,12 @@ export async function handleUiCommand(
       };
       return [askArtefactKind()];
     }
+    if (args[0] === "read") {
+      return [readFileContentEntry(args.slice(1))];
+    }
+    if (args[0] === "open") {
+      return [openFileInDesktopAppEntry(args.slice(1))];
+    }
     const captured = captureUiCommandOutput(
       command === "/file" ? "File" : "Artefact",
       () =>
@@ -11133,13 +11140,19 @@ export async function handleUiCommand(
         )
     );
     if (command === "/file") {
+      const targetId = args[0] === "inspect" ? args[1]?.trim() : undefined;
+      const cleaned = captured.body
+        .replace(/^Artefact:/, "File:")
+        .replace(/^No Artefacts found\.$/, "No saved files found.")
+        .replace(/^Artefacts\n/, "Saved files\n");
+      const withTip =
+        targetId && cleaned.startsWith("File:")
+          ? `${cleaned}\n\nNext step: run /file read ${targetId} to view it here, or /file open ${targetId} to open it on your computer.`
+          : cleaned;
       return [
         {
           ...captured,
-          body: captured.body
-            .replace(/^Artefact:/, "File:")
-            .replace(/^No Artefacts found\.$/, "No saved files found.")
-            .replace(/^Artefacts\n/, "Saved files\n"),
+          body: withTip,
         },
       ];
     }

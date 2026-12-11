@@ -491,6 +491,8 @@ const WORKER_ALLOWED_ARTEFACT_SUBCOMMANDS = new Set([
   "version",
   "inspect",
   "verify",
+  "read",
+  "open",
 ]);
 
 const WORKER_ALLOWED_SIGN_OFF_TASK_SUBCOMMANDS = new Set([
