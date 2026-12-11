@@ -144,21 +144,33 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     } else {
       const areaStatuses = owned.map((def) => {
         const rt = runtimes.find((r) => r.id === def.runtimeId || r.id === def.id);
+        const inFlight = jobs.filter(
+          (job) =>
+            job.businessFunctionId === def.id &&
+            (job.status === "running" || job.status === "queued")
+        ).length;
         const stateLabel =
-          rt?.state === "running"
-            ? "active"
-            : rt?.state === "paused"
-              ? "paused"
-              : "not started";
-        return { label: def.label, stateLabel };
+          rt?.state === "paused"
+            ? "paused"
+            : rt?.state === "running"
+              ? inFlight > 0
+                ? `working (${inFlight} task${inFlight === 1 ? "" : "s"})`
+                : "ready"
+              : "off";
+        const priority =
+          stateLabel === "paused"
+            ? 0
+            : stateLabel.startsWith("working")
+              ? 1
+              : stateLabel === "off"
+                ? 2
+                : 3;
+        return { label: def.label, stateLabel, priority };
       });
-      // Show paused/not-started areas first if truncated (> 6 areas).
+      // Show paused or busy areas first if truncated (> 6 areas).
       const ordered =
         areaStatuses.length > 6
-          ? [
-              ...areaStatuses.filter((a) => a.stateLabel !== "active"),
-              ...areaStatuses.filter((a) => a.stateLabel === "active"),
-            ]
+          ? [...areaStatuses].sort((a, b) => a.priority - b.priority)
           : areaStatuses;
       const visible = ordered.slice(0, 6);
       const hiddenCount = ordered.length - visible.length;
