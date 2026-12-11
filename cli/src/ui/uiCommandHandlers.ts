@@ -166,7 +166,11 @@ import {
 } from "./uiState";
 import { createUiOverviewEntries, createWhatsWaitingEntries } from "./uiOverviewEntries";
 import { openFileInDesktopAppEntry, readFileContentEntry } from "./uiFileViewer";
-import { getActiveTerminalAccount, getActiveTerminalUserName } from "./uiUserSession";
+import {
+  getActiveTerminalAccount,
+  getActiveTerminalUserName,
+  handleMeCommand,
+} from "./uiUserSession";
 import { withoutEvidenceBanner } from "../runtime/taskExecutor";
 import { formatWeeklyEmailAcceptances } from "../staffing/emailAcceptance";
 import { runOffTerminalCommand } from "../offterminal/offTerminalCommands";
@@ -10966,6 +10970,10 @@ export async function handleUiCommand(
 
   if (command === "/sign-out") {
     return handleSignOutCommand();
+  }
+
+  if (command === "/me") {
+    return handleMeCommand();
   }
 
   if (command === "/whoami") {

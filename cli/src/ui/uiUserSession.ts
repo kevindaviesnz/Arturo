@@ -231,7 +231,7 @@ function formatWorkerPermissionsSummary(account: Account): string {
   ];
   if (canGoAhead) allowed.push("/approvals", "/approve", "/reject");
   if (canSign) allowed.push("/signoff", "/task inspect", "/task signoff", "/task setaside");
-  allowed.push("/whoami", "/sign-out");
+  allowed.push("/me", "/whoami", "/sign-out");
 
   return [
     `Signed in as: ${account.workerName} (worker at ${business})`,
@@ -377,6 +377,67 @@ export function handleWhoAmICommand(): readonly WorkStreamEntry[] {
 }
 
 /**
+ * Plain-English "Your account" view (`/me`): shows who you are signed in as,
+ * your role, your permissions, and how to change your password or sign out.
+ *
+ * SIDE EFFECT: Verifies the active terminal session live.
+ */
+export function handleMeCommand(): readonly WorkStreamEntry[] {
+  const account = getActiveTerminalAccount();
+  if (!account) {
+    return [
+      entry(
+        "Your account",
+        [
+          "Status        Not signed in",
+          "",
+          "Account actions",
+          "  Sign in            /sign-in (or /sign-in --code with an invite code)",
+          "  Turn on sign-in    /owner-password",
+        ].join("\n")
+      ),
+    ];
+  }
+
+  const enterpriseId = primaryEnterpriseId(account);
+  const business = getEnterprise(enterpriseId)?.name ?? enterpriseId;
+  const owner = isAccountOwner(account);
+  const canGoAhead = enterpriseId ? mayGiveGoAhead(enterpriseId, account.workerName) : false;
+  const canSign = enterpriseId ? maySignOff(enterpriseId, account.workerName) : false;
+  const displayName = account.displayName || account.workerName;
+
+  const permissionsLine = owner
+    ? "Full owner access (approve tasks to start, sign off finished work, manage people and safety rules)"
+    : `Approve tasks to start: ${canGoAhead ? "Yes" : "No"} · Sign off finished work: ${canSign ? "Yes" : "No"}`;
+
+  const actionLines = owner
+    ? [
+        "  Change password    /owner-password",
+        '  Invite someone     /invite "<person>"',
+        "  Recover password   /owner-change recover",
+        "  Sign out           /sign-out",
+      ]
+    : [
+        `  Reset password     Ask the business owner for /invite "${displayName}", then run /sign-in --code`,
+        "  Sign out           /sign-out",
+      ];
+
+  return [
+    entry(
+      "Your account",
+      [
+        `Name          ${displayName}`,
+        `Role          ${owner ? "Owner" : "Team member"} at ${business}`,
+        `Permissions   ${permissionsLine}`,
+        "",
+        "Account actions",
+        ...actionLines,
+      ].join("\n")
+    ),
+  ];
+}
+
+/**
  * Tailored fallback for unclaimed plain text while a limited Human Worker is
  * signed in, listing only commands they are authorised to run instead of
  * owner/admin commands like /overview or /tasks.
@@ -474,6 +535,7 @@ export type SessionAccessResult =
   | { readonly allowed: false; readonly entries: readonly WorkStreamEntry[] };
 
 const ALWAYS_ALLOWED_FOR_WORKER = new Set([
+  "/me",
   "/whoami",
   "/sign-out",
   "/sign-in",

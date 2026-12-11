@@ -496,6 +496,16 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["If nobody is signed in, Arturo reports that cleanly without changing anything."],
     boundaries: ["Signing out does not delete any Human Tasks, artefacts, approvals, or audit history."],
   },
+  "/me": {
+    whenToUse: ["Like clicking 'Your account' — to check who you are signed in as, your role and permissions, and how to change your password or sign out."],
+    workflow: [
+      "Verifies your active terminal session live against the identity store.",
+      "Shows your name, role, business, what you can approve or sign off, and account actions (change password, invite someone, or sign out).",
+    ],
+    verification: ["Confirm the shown name and role match who is using the terminal."],
+    failures: ["If nobody is signed in, /me tells you plainly and shows /sign-in and /owner-password."],
+    boundaries: ["Read-only account summary; changes no state and makes no model calls."],
+  },
   "/whoami": {
     whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],
     workflow: [

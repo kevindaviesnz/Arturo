@@ -217,6 +217,12 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     // Bot mode refuses /signoff identically to /task signoff
     expect(refuseBotSignOff("/signoff task-1")).toContain("Bot mode never signs a result off");
 
+    // /me when signed out shows clear signed-out state and sign-in instructions
+    const meSignedOut = await handleUiCommand("/me", []);
+    expect(meSignedOut[0]!.label).toBe("Your account");
+    expect(meSignedOut[0]!.body).toContain("Not signed in");
+    expect(meSignedOut[0]!.body).toContain("/sign-in");
+
     // Sandbox owner auto-sign-in makes bare /signoff use the logged-in user directly (checked, no signer picker)
     const session = signInSandboxOwner({
       enterpriseId: seeded.enterprise.id,
@@ -225,6 +231,15 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     });
     expect(session.ok).toBe(true);
     expect(getActiveTerminalUserName()).toBe("Dana Chen");
+
+    // /me when signed in shows name, role, permissions, and password/sign-out instructions
+    const meSignedIn = await handleUiCommand("/me", []);
+    expect(meSignedIn[0]!.label).toBe("Your account");
+    expect(meSignedIn[0]!.body).toContain("Dana Chen");
+    expect(meSignedIn[0]!.body).toContain("Owner at Southern Cross Claims");
+    expect(meSignedIn[0]!.body).toContain("Change password    /owner-password");
+    expect(meSignedIn[0]!.body).toContain("Sign out           /sign-out");
+    expect(meSignedIn[0]!.body).not.toMatch(/\x1b\[/);
 
     const barePick = startTaskSignOffMenu();
     expect(barePick[0]!.label).toContain("Which finished task");
