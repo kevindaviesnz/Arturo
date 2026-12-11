@@ -546,13 +546,60 @@ export function evaluateCanaryHealthProbe(
   };
 }
 
+const MAX_MSRC_RATE_LIMIT_RETRIES = 2;
+const MAX_RETRY_AFTER_MS = 5_000;
+const BASE_RETRY_BACKOFF_MS = 1_500;
+
+function parseRetryAfterMs(headerValue: string | null | undefined, attempt: number): number {
+  if (headerValue) {
+    const seconds = Number(headerValue.trim());
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_AFTER_MS);
+    }
+  }
+  return Math.min(BASE_RETRY_BACKOFF_MS * attempt, MAX_RETRY_AFTER_MS);
+}
+
 /**
- * Shared internal helper that fetches the live CISA KEV catalog and MSRC
- * `/cvrf/v3.0/updates` index strictly through Arturo's allowlisted HTTPS runtime.
+ * Wraps an `HttpFetchFunction` with a polite `User-Agent`, optional extra headers,
+ * and bounded HTTP 429 rate-limit retry (still executed strictly inside Arturo's
+ * allowlisted HTTPS runtime).
+ */
+function createPoliteFeedFetch(
+  fetchFn: HttpFetchFunction,
+  extraHeaders: Readonly<Record<string, string>> = {},
+  sleepFn: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): HttpFetchFunction {
+  return async (url, fetchOpts) => {
+    const mergedOpts = {
+      ...fetchOpts,
+      headers: {
+        "user-agent": "Arturo-Security-Intake/0.5",
+        ...(fetchOpts.headers ?? {}),
+        ...extraHeaders,
+      },
+    };
+    let response = await fetchFn(url, mergedOpts);
+    for (let attempt = 1; attempt <= MAX_MSRC_RATE_LIMIT_RETRIES && response.status === 429; attempt += 1) {
+      const delayMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), attempt);
+      await sleepFn(delayMs);
+      response = await fetchFn(url, mergedOpts);
+    }
+    return response;
+  };
+}
+
+/**
+ * Shared internal helper that fetches the live CISA KEV catalog and (optionally)
+ * MSRC `/cvrf/v3.0/updates` index strictly through Arturo's allowlisted HTTPS runtime.
  */
 async function fetchRawKevAndMsrcUpdates(
   fetchFn: HttpFetchFunction,
-  cappedTimeout: number
+  cappedTimeout: number,
+  options: {
+    readonly skipMsrcUpdates?: boolean;
+    readonly sleepFn?: (ms: number) => Promise<void>;
+  } = {}
 ): Promise<
   | {
       readonly ok: true;
@@ -562,12 +609,13 @@ async function fetchRawKevAndMsrcUpdates(
     }
   | { readonly ok: false; readonly error: string }
 > {
+  const politeFetch = createPoliteFeedFetch(fetchFn, {}, options.sleepFn);
   const kevRes = await executeHttpCapabilityRuntime(
     {
       ...createHttpGetRequest(CISA_KEV_FEED_URL, cappedTimeout),
       maxResponseBytes: KEV_CATALOG_MAX_BYTES,
     },
-    fetchFn
+    politeFetch
   );
   if (!kevRes.ok) {
     return {
@@ -576,9 +624,18 @@ async function fetchRawKevAndMsrcUpdates(
     };
   }
 
+  if (options.skipMsrcUpdates) {
+    return {
+      ok: true,
+      kevBody: kevRes.body,
+      msrcUpdatesBody: undefined,
+      msrcUpdatesCount: 0,
+    };
+  }
+
   const msrcRes = await executeHttpCapabilityRuntime(
     createHttpGetRequest(MSRC_UPDATES_URL, cappedTimeout),
-    fetchFn
+    politeFetch
   );
   if (!msrcRes.ok) {
     return {
@@ -653,7 +710,11 @@ export async function fetchLiveKevAndMsrcFeeds(
  */
 export async function fetchLiveKevAndMsrcCvrf(
   fetchFn: HttpFetchFunction,
-  options: { readonly releaseId?: string; readonly timeoutMs?: number } = {}
+  options: {
+    readonly releaseId?: string;
+    readonly timeoutMs?: number;
+    readonly sleepFn?: (ms: number) => Promise<void>;
+  } = {}
 ): Promise<
   | {
       readonly ok: true;
@@ -675,7 +736,11 @@ export async function fetchLiveKevAndMsrcCvrf(
     };
   }
 
-  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedTimeout);
+  // Skip the /updates index call when caller provides a validated explicit releaseId (reduces MSRC 429 rate-limiting).
+  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedTimeout, {
+    skipMsrcUpdates: Boolean(options.releaseId),
+    ...(options.sleepFn ? { sleepFn: options.sleepFn } : {}),
+  });
   if (!rawFeeds.ok) {
     return rawFeeds;
   }
@@ -685,14 +750,11 @@ export async function fetchLiveKevAndMsrcCvrf(
     return { ok: false, error: "Could not resolve a valid MSRC monthly release ID from /updates." };
   }
 
-  const jsonAcceptFetch: HttpFetchFunction = (url, fetchOpts) =>
-    fetchFn(url, {
-      ...fetchOpts,
-      headers: {
-        ...(fetchOpts.headers ?? {}),
-        accept: "application/json",
-      },
-    });
+  const jsonAcceptFetch = createPoliteFeedFetch(
+    fetchFn,
+    { accept: "application/json" },
+    options.sleepFn
+  );
 
   const cvrfUrl = `${MSRC_CVRF_BASE_URL}/${releaseId}`;
   const cvrfRes = await executeHttpCapabilityRuntime(
@@ -962,7 +1024,11 @@ export function createPatchTuesdayProcedureHandlers(config: {
         const includeCvrf = ctx.step.params?.includeCvrf === true;
         if (includeCvrf) {
           const explicitRelease =
-            typeof ctx.step.params?.releaseId === "string" ? ctx.step.params.releaseId : undefined;
+            typeof ctx.step.params?.releaseId === "string"
+              ? ctx.step.params.releaseId
+              : typeof ctx.inputs.releaseId === "string"
+                ? ctx.inputs.releaseId
+                : undefined;
           const liveCvrf = await fetchLiveKevAndMsrcCvrf(ctx.fetchFn, {
             ...(explicitRelease ? { releaseId: explicitRelease } : {}),
           });

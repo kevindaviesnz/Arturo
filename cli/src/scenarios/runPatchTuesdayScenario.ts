@@ -16,8 +16,14 @@ import path from "node:path";
 import { prepareIsolatedPatchTuesdaySandbox } from "./patchTuesdaySandbox";
 
 async function main(): Promise<void> {
-  const args = new Set(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
   const liveMode = args.has("--live");
+  const releaseFlagIdx = argv.indexOf("--release");
+  const explicitReleaseId =
+    releaseFlagIdx >= 0 && typeof argv[releaseFlagIdx + 1] === "string"
+      ? argv[releaseFlagIdx + 1]!.trim()
+      : undefined;
   const sandboxDir = prepareIsolatedPatchTuesdaySandbox();
 
   if (liveMode) {
@@ -37,17 +43,33 @@ async function main(): Promise<void> {
       procedureRef: seeded.procedureRefs.liveKevFetchV2,
       workerCapabilities: ["web", "analysis"],
       handlers,
+      ...(explicitReleaseId ? { inputs: { releaseId: explicitReleaseId } } : {}),
     });
     if (!liveReceipt.ok) {
-      console.log(
-        [
-          "LIVE PATCH TUESDAY CVRF INTAKE — BLOCKED (FAIL-CLOSED)",
-          `  Reason: ${liveReceipt.failureReason}`,
-          "",
-          "To allow live read-only feeds, run with explicit host allowlist:",
-          "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
-        ].join("\n")
-      );
+      const reason = liveReceipt.failureReason ?? "Unknown failure";
+      const isAllowlistBlock = /ARTURO_HTTP_ALLOWED_HOSTS|allowlist/i.test(reason);
+      if (isAllowlistBlock) {
+        console.log(
+          [
+            "LIVE PATCH TUESDAY CVRF INTAKE — BLOCKED (FAIL-CLOSED)",
+            `  Reason: ${reason}`,
+            "",
+            "To allow live read-only feeds, run with explicit host allowlist:",
+            "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+          ].join("\n")
+        );
+      } else {
+        console.log(
+          [
+            "LIVE PATCH TUESDAY CVRF INTAKE — UPSTREAM FEED ERROR",
+            `  Reason: ${reason}`,
+            "",
+            "Microsoft MSRC rate-limits burst requests (HTTP 429). Wait a few seconds and retry,",
+            "or target a specific Patch Tuesday release directly to halve MSRC API calls:",
+            "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live --release 2026-Dec",
+          ].join("\n")
+        );
+      }
       process.exitCode = 1;
       return;
     }

@@ -159,6 +159,45 @@ describe("Phase 3 — Live MSRC CVRF KB correlation, Intune/AWX per-ring adapter
       expect(live.prioritized[0]!.kbIds).toEqual(["KB5071101"]);
       expect(live.filteredNonKevCount).toBe(1);
     }
+
+    // Recovers cleanly from a transient MSRC HTTP 429 rate-limit and skips /updates when releaseId is explicit
+    let msrcCvrfAttempts = 0;
+    let sawUpdatesCall = false;
+    const retryRes = await fetchLiveKevAndMsrcCvrf(
+      async (url) => {
+        if (url.endsWith("/updates")) {
+          sawUpdatesCall = true;
+          throw new Error("Should skip /updates when explicit releaseId is provided");
+        }
+        if (url.includes("known_exploited_vulnerabilities.json")) {
+          return {
+            status: 200,
+            text: async () => JSON.stringify({ vulnerabilities: [] }),
+            headers: { get: () => "application/json" },
+            body: null,
+          };
+        }
+        msrcCvrfAttempts += 1;
+        if (msrcCvrfAttempts === 1) {
+          return {
+            status: 429,
+            text: async () => "Too Many Requests",
+            headers: { get: (h) => (h.toLowerCase() === "retry-after" ? "1" : null) },
+            body: null,
+          };
+        }
+        return {
+          status: 200,
+          text: async () => JSON.stringify({ ProductTree: {}, Vulnerability: [] }),
+          headers: { get: () => "application/json" },
+          body: null,
+        };
+      },
+      { releaseId: "2026-Dec", sleepFn: async () => {} }
+    );
+    expect(retryRes.ok).toBe(true);
+    expect(sawUpdatesCall).toBe(false);
+    expect(msrcCvrfAttempts).toBe(2);
   });
 
   it("enforces per-ring secret separation, mandatory human sign-off for Prod, and zero secret leakage in Intune & AWX adapters", async () => {
