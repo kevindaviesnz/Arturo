@@ -273,6 +273,13 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Configure APPROVAL_SIGNING_SECRET correctly.", "Use a pending Task ID, not an Event or approval ID.", "If multiple approvals are required, one decision may not release the Task."],
     boundaries: ["Approval authorizes execution; it does not pre-approve unknown output.", "Do not approve your own request where separation of duties is required externally."],
   },
+  "/signoff": {
+    whenToUse: ["When a task has finished and a person needs to read the result and formally accept it."],
+    workflow: ["Lists finished unsigned tasks when no task ID is given.", "Displays a clean preview of the task result before signing.", "Uses your signed-in name automatically when sign-in is on, or lets you pick from allowed signers when sign-in is off.", "Records an HMAC-signed human sign-off once confirmed."],
+    verification: ["Run /overview to confirm the task has cleared from Needs you now.", "Run /task inspect <task-id> to view the recorded signer and timestamp."],
+    failures: ["Only people registered with sign-off permission can sign off work.", "In non-interactive terminals, pass /signoff <task-id> --as \"<your name>\" explicitly."],
+    boundaries: ["Signing off records that a person read and accepted the finished result — it does not independently prove factual perfection.", "AI workers and bot mode can never record a human sign-off."],
+  },
   "/reject": {
     whenToUse: ["When governed work should not execute in its current form.", "When evidence, authority, scope, or safeguards are insufficient."],
     workflow: ["Resolves the pending chain.", "Requires a non-empty reason.", "Signs and stores the rejection.", "Prevents the pending Task from proceeding under that chain."],

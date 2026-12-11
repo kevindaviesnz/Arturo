@@ -166,7 +166,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     }
     const firstId = approvalStartItems[0]!.id;
     attentionLines.push(
-      `  Check with /approvals, then approve with: /approve ${firstId}`
+      `  Run /approve ${firstId} to approve it (or /approvals to inspect).`
     );
   }
 
@@ -180,9 +180,8 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     if (extraSignOffs > 0) {
       attentionLines.push(`  +${extraSignOffs} more (run /waiting to see all)`);
     }
-    const firstId = signOffItems[0]!.id;
     attentionLines.push(
-      `  Check with /task inspect ${firstId}, then sign off with: /task signoff ${firstId}`
+      "  Run /signoff to read and sign off a finished task."
     );
   }
 

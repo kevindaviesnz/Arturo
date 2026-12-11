@@ -10,9 +10,10 @@ import {
   seedClaimsFleetEnterprise,
   seedInspectableClaimsFleetSnapshot,
 } from "../scenarios/claimsFleetSeed";
+import { refuseBotSignOff } from "../bot/botDriver";
 import { enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
-import { handleUiCommand, startTaskSignOffMenu } from "./uiCommandHandlers";
+import { handleCommandMenuReply, handleUiCommand, startTaskSignOffMenu } from "./uiCommandHandlers";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
 import {
   createWorkerEntries,
@@ -149,7 +150,7 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention!.body).toContain("--circuit-breaker");
   });
 
-  it("lists tasks waiting for approval to start and sign-off inline (capped at 5, sanitized, empty groups hidden)", () => {
+  it("lists tasks waiting for approval to start and sign-off inline (capped at 5, sanitized, empty groups hidden)", async () => {
     const seeded = seedClaimsFleetEnterprise();
     const fnId = seeded.functions.intake.id;
 
@@ -186,15 +187,31 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention!.body).toContain("Completed claim review #5");
     expect(attention!.body).not.toContain("Completed claim review #6");
     expect(attention!.body).toContain("+2 more (run /waiting to see all)");
-    expect(attention!.body).toContain("/task signoff");
+    expect(attention!.body).toContain("Run /signoff to read and sign off a finished task.");
     expect(attention!.body).not.toMatch(/\x1b\[/);
 
-    // Unknown --as on /task signoff fails closed with allowed signers rather than silently opening a picker
+    // Unknown --as on /signoff fails closed with allowed signers rather than silently opening a picker
     const unknownSigner = startTaskSignOffMenu(undefined, "kevin");
     expect(unknownSigner[0]!.label).toBe("Result not signed off");
     expect(unknownSigner[0]!.body).toContain('"kevin" is not listed as someone who can sign off work here.');
     expect(unknownSigner[0]!.body).toContain("Dana Chen");
     expect(unknownSigner[0]!.body).toContain("Priya Nair");
     expect(unknownSigner[0]!.body).not.toContain("Sam Taylor");
+
+    // Known signer via /signoff shows task result preview and confirms directly (never asks who is signing)
+    const picked = startTaskSignOffMenu(undefined, "Dana Chen");
+    expect(picked[0]!.label).toContain("Which finished task");
+    const preview = await handleCommandMenuReply("1");
+    expect(preview).toBeDefined();
+    expect(preview![0]!.body).toContain("Result 7");
+    expect(preview![0]!.body).toContain("AI model — nobody has checked it yet");
+    expect(preview![0]!.body).toContain("Sign off");
+    expect(preview![0]!.body).toContain("as Dana Chen?");
+    const signed = await handleCommandMenuReply("yes");
+    expect(signed).toBeDefined();
+    expect(signed![0]!.label).toBe("Result signed off");
+
+    // Bot mode refuses /signoff identically to /task signoff
+    expect(refuseBotSignOff("/signoff task-1")).toContain("Bot mode never signs a result off");
   });
 });

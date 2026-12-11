@@ -166,6 +166,8 @@ import {
 } from "./uiState";
 import { createUiOverviewEntries, createWhatsWaitingEntries } from "./uiOverviewEntries";
 import { openFileInDesktopAppEntry, readFileContentEntry } from "./uiFileViewer";
+import { getActiveTerminalUserName } from "./uiUserSession";
+import { withoutEvidenceBanner } from "../runtime/taskExecutor";
 import { formatWeeklyEmailAcceptances } from "../staffing/emailAcceptance";
 import { runOffTerminalCommand } from "../offterminal/offTerminalCommands";
 import { runHostedRelayCommand } from "../offterminal/hostedRelayCommand";
@@ -4218,6 +4220,7 @@ type CommandMenuState =
   | { readonly kind: "task"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
   | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[]; readonly as?: string }
   | { readonly kind: "task"; readonly stage: "signoff-who"; readonly id: string; readonly names: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-confirm"; readonly id: string; readonly signer: string }
   | { readonly kind: "task"; readonly stage: "setaside-pick"; readonly ids: readonly string[] }
   | { readonly kind: "task"; readonly stage: "setaside-reason"; readonly id: string; readonly as?: string }
   | { readonly kind: "task"; readonly stage: "setaside-who"; readonly id: string; readonly reason: string; readonly names: readonly string[] }
@@ -4903,7 +4906,7 @@ export function activeCommandMenuProgress(): { readonly current: number; readonl
   switch (commandMenu.kind) {
     case "task":
       if (commandMenu.stage === "signoff-pick") return { current: 1, total: 2 };
-      if (commandMenu.stage === "signoff-who") return { current: 2, total: 2 };
+      if (commandMenu.stage === "signoff-who" || commandMenu.stage === "signoff-confirm") return { current: 2, total: 2 };
       if (commandMenu.stage === "setaside-pick") return { current: 1, total: 3 };
       if (commandMenu.stage === "setaside-reason") return { current: 2, total: 3 };
       if (commandMenu.stage === "setaside-who") return { current: 3, total: 3 };
@@ -5268,9 +5271,55 @@ function signerNamesForTask(taskId: string): string[] {
     .map((worker) => worker.displayName?.trim() || worker.name);
 }
 
-/** Starts the guided /task signoff module (asks for task if omitted, then signer). */
+const SIGNOFF_PREVIEW_MAX_LINES = 14;
+const SIGNOFF_PREVIEW_MAX_CHARS = 1000;
+const SIGNOFF_ANSI_PATTERN =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+
+function formatSignOffTaskPreviewLines(taskId: string): readonly string[] {
+  const job = getJob(taskId);
+  if (!job) {
+    return [`Task ${taskId}`];
+  }
+  const cleanOutput = (withoutEvidenceBanner(job.output) ?? job.output ?? "(no output)")
+    .replace(/\r\n/g, "\n")
+    .replace(SIGNOFF_ANSI_PATTERN, "")
+    .trim();
+  const rawLines = cleanOutput.split("\n");
+  let preview = rawLines.slice(0, SIGNOFF_PREVIEW_MAX_LINES).join("\n");
+  let truncated = rawLines.length > SIGNOFF_PREVIEW_MAX_LINES;
+  if (preview.length > SIGNOFF_PREVIEW_MAX_CHARS) {
+    preview = `${preview.slice(0, SIGNOFF_PREVIEW_MAX_CHARS).trimEnd()}…`;
+    truncated = true;
+  }
+  const isVerifiedDeterministic = Boolean(job.output?.startsWith("VERIFIED EVIDENCE"));
+  const authorLine = isVerifiedDeterministic
+    ? `Produced by: ${job.selectedWorker ?? job.worker ?? "Arturo"} (deterministic checklist)`
+    : `Written by: ${job.selectedWorker ?? job.worker ?? "AI worker"} (AI model — nobody has checked it yet)`;
+  return [
+    `Task: ${job.id} — ${job.task}`,
+    authorLine,
+    "",
+    preview,
+    ...(truncated ? ["", `(Preview cut short — run /task inspect ${job.id} to read the full result.)`] : []),
+  ];
+}
+
+/** Starts the guided /signoff module (shows task result first; auto-uses logged-in signer). */
 export function startTaskSignOffMenu(taskId?: string, as?: string): readonly WorkStreamEntry[] {
-  const trimmedAs = as?.trim();
+  const loggedInUser = getActiveTerminalUserName()?.trim();
+  const explicitAs = as?.trim();
+  if (loggedInUser && explicitAs && loggedInUser.toLowerCase() !== explicitAs.toLowerCase()) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Result not signed off",
+        body: `You are signed in as ${loggedInUser} and cannot sign off as ${explicitAs}.`,
+      },
+    ];
+  }
+  const effectiveAs = explicitAs || loggedInUser;
+
   if (taskId) {
     const names = signerNamesForTask(taskId);
     if (names.length === 0) {
@@ -5282,30 +5331,50 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
         },
       ];
     }
-    if (trimmedAs) {
-      const matched = names.find((name) => name.toLowerCase() === trimmedAs.toLowerCase());
+    const previewLines = formatSignOffTaskPreviewLines(taskId);
+    if (effectiveAs) {
+      const matched = names.find((name) => name.toLowerCase() === effectiveAs.toLowerCase());
       if (!matched) {
         return [
           {
             actor: "Arturo",
             label: "Result not signed off",
             body: [
-              `"${trimmedAs}" is not listed as someone who can sign off work here.`,
+              `"${effectiveAs}" is not listed as someone who can sign off work here.`,
               `People who can sign off: ${names.join(", ")}.`,
             ].join("\n"),
           },
         ];
       }
-      const signArgs = [taskId, "--as", matched];
-      return promptIfPasswordRequired(
-        matched,
-        signOffTaskResult(signArgs),
-        (password) => signOffTaskResult(signArgs, { password }),
-        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
-      );
+      commandMenu = { kind: "task", stage: "signoff-confirm", id: taskId, signer: matched };
+      return [
+        {
+          actor: "Arturo",
+          label: `Review ${taskId} before signing off`,
+          body: [
+            ...previewLines,
+            "",
+            `Sign off ${taskId} as ${matched}? Reply yes to sign off, or ESC to cancel.`,
+          ].join("\n"),
+        },
+      ];
     }
     commandMenu = { kind: "task", stage: "signoff-who", id: taskId, names };
-    return pickList(`Who is signing off ${taskId}?`, names);
+    return [
+      {
+        actor: "Arturo",
+        label: `Review ${taskId} before signing off`,
+        body: [
+          ...previewLines,
+          "",
+          "Sign-in is off, so pick who is signing off (run /owner-password to lock this to the logged-in person):",
+          "",
+          ...names.map((name, index) => `${index + 1}. ${name}`),
+          "",
+          "Reply with a number, or ESC to cancel.",
+        ].join("\n"),
+      },
+    ];
   }
   const candidates = unsignedCompletedTasks().slice(0, 12);
   if (candidates.length === 0) {
@@ -5318,18 +5387,18 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
     ];
   }
   let validatedAs: string | undefined;
-  if (trimmedAs) {
+  if (effectiveAs) {
     const allowedNames = [
       ...new Set(candidates.flatMap((task) => signerNamesForTask(task.id))),
     ];
-    const matched = allowedNames.find((name) => name.toLowerCase() === trimmedAs.toLowerCase());
+    const matched = allowedNames.find((name) => name.toLowerCase() === effectiveAs.toLowerCase());
     if (!matched) {
       return [
         {
           actor: "Arturo",
           label: "Result not signed off",
           body: [
-            `"${trimmedAs}" is not listed as someone who can sign off work here.`,
+            `"${effectiveAs}" is not listed as someone who can sign off work here.`,
             allowedNames.length > 0
               ? `People who can sign off: ${allowedNames.join(", ")}.`
               : "No one is registered to sign off work yet. Add a person with /staff first.",
@@ -5345,10 +5414,17 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
     ids: candidates.map((task) => task.id),
     ...(validatedAs ? { as: validatedAs } : {}),
   };
-  return pickList(
-    "Which finished task are you signing off?",
-    candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
-  );
+  return [
+    {
+      actor: "Arturo",
+      label: "Which finished task do you want to sign off?",
+      body: [
+        ...candidates.map((task, index) => `${index + 1}. ${task.id} — ${describeTaskChoice(task)}`),
+        "",
+        "Reply with a number to read it before signing off, or ESC to cancel.",
+      ].join("\n"),
+    },
+  ];
 }
 
 /** Starts the guided /task setaside module (task -> reason -> signer). */
@@ -7746,6 +7822,31 @@ export async function handleCommandMenuReply(
       const id = state.ids[index - 1];
       clearCommandMenu();
       return startTaskSignOffMenu(id, state.as);
+    }
+
+    if (state.stage === "signoff-confirm") {
+      const answer = trimmed.toLowerCase();
+      if (answer === "no" || answer === "n" || answer === "cancel") {
+        clearCommandMenu();
+        return [{ actor: "Arturo", label: "Cancelled", body: `${state.id} was not signed off.` }];
+      }
+      if (answer !== "yes" && answer !== "y") {
+        return [
+          {
+            actor: "Arturo",
+            label: `Sign off ${state.id} as ${state.signer}?`,
+            body: `Reply yes to sign off ${state.id} as ${state.signer}, or no / ESC to cancel.`,
+          },
+        ];
+      }
+      const signArgs = [state.id, "--as", state.signer];
+      clearCommandMenu();
+      return promptIfPasswordRequired(
+        state.signer,
+        signOffTaskResult(signArgs),
+        (password) => signOffTaskResult(signArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+      );
     }
 
     if (state.stage === "signoff-who") {
@@ -11015,13 +11116,25 @@ export async function handleUiCommand(
     if (subcommand === "signoff") {
       const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
       const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
-      if (isInteractiveSession() && (!taskId || !as)) {
-        return startTaskSignOffMenu(taskId, as);
+      const loggedIn = getActiveTerminalUserName()?.trim();
+      if (loggedIn && as && loggedIn.toLowerCase() !== as.toLowerCase()) {
+        return [{
+          actor: "Arturo",
+          label: "Result not signed off",
+          body: `You are signed in as ${loggedIn} and cannot sign off as ${as}.`,
+        }];
       }
+      const effectiveAs = as || loggedIn;
+      if (isInteractiveSession() && (!taskId || !as)) {
+        return startTaskSignOffMenu(taskId, effectiveAs);
+      }
+      const effectiveArgs = taskId && effectiveAs && !as
+        ? [...subcommandArgs, "--as", effectiveAs]
+        : subcommandArgs;
       return promptIfPasswordRequired(
-        as,
-        signOffTaskResult(subcommandArgs),
-        (password) => signOffTaskResult(subcommandArgs, { password }),
+        effectiveAs,
+        signOffTaskResult(effectiveArgs),
+        (password) => signOffTaskResult(effectiveArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
       );
     }
@@ -11145,6 +11258,37 @@ export async function handleUiCommand(
         ? captured
         : { ...captured, label: "Human task not created" },
     ];
+  }
+
+  if (command === "/signoff") {
+    const taskId = args[0] && !args[0].startsWith("--") ? args[0] : undefined;
+    const as = getUiFlagValue(args, "--as")?.trim();
+    const loggedIn = getActiveTerminalUserName()?.trim();
+    if (loggedIn && as && loggedIn.toLowerCase() !== as.toLowerCase()) {
+      return [{
+        actor: "Arturo",
+        label: "Result not signed off",
+        body: `You are signed in as ${loggedIn} and cannot sign off as ${as}.`,
+      }];
+    }
+    const effectiveAs = as || loggedIn;
+    if (isInteractiveSession() && (!taskId || !as)) {
+      return startTaskSignOffMenu(taskId, effectiveAs);
+    }
+    if (!taskId || !effectiveAs) {
+      return [{
+        actor: "Arturo",
+        label: "Usage",
+        body: 'Use /signoff <task-id> --as "<your name>" (or run /signoff in an interactive terminal to pick from a list).',
+      }];
+    }
+    const effectiveArgs = !as ? [...args, "--as", effectiveAs] : args;
+    return promptIfPasswordRequired(
+      effectiveAs,
+      signOffTaskResult(effectiveArgs),
+      (password) => signOffTaskResult(effectiveArgs, { password }),
+      (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+    );
   }
 
   if (command === "/file" || command === "/artefact") {
