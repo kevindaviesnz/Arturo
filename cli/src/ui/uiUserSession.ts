@@ -230,8 +230,8 @@ function formatWorkerPermissionsSummary(account: Account): string {
     "/artefact add ...",
   ];
   if (canGoAhead) allowed.push("/approvals", "/approve", "/reject");
-  if (canSign) allowed.push("/task inspect", "/task signoff", "/task setaside");
-  allowed.push("/whoami", "/sign-out");
+  if (canSign) allowed.push("/signoff", "/resume", "/task inspect", "/task signoff", "/task setaside");
+  allowed.push("/me", "/whoami", "/sign-out");
 
   return [
     `Signed in as: ${account.workerName} (worker at ${business})`,
@@ -377,6 +377,67 @@ export function handleWhoAmICommand(): readonly WorkStreamEntry[] {
 }
 
 /**
+ * Plain-English "Your account" view (`/me`): shows who you are signed in as,
+ * your role, your permissions, and how to change your password or sign out.
+ *
+ * SIDE EFFECT: Verifies the active terminal session live.
+ */
+export function handleMeCommand(): readonly WorkStreamEntry[] {
+  const account = getActiveTerminalAccount();
+  if (!account) {
+    return [
+      entry(
+        "Your account",
+        [
+          "Status        Not signed in",
+          "",
+          "Account actions",
+          "  Sign in            /sign-in (or /sign-in --code with an invite code)",
+          "  Turn on sign-in    /owner-password",
+        ].join("\n")
+      ),
+    ];
+  }
+
+  const enterpriseId = primaryEnterpriseId(account);
+  const business = getEnterprise(enterpriseId)?.name ?? enterpriseId;
+  const owner = isAccountOwner(account);
+  const canGoAhead = enterpriseId ? mayGiveGoAhead(enterpriseId, account.workerName) : false;
+  const canSign = enterpriseId ? maySignOff(enterpriseId, account.workerName) : false;
+  const displayName = account.displayName || account.workerName;
+
+  const permissionsLine = owner
+    ? "Full owner access (approve tasks to start, sign off finished work, manage people and safety rules)"
+    : `Approve tasks to start: ${canGoAhead ? "Yes" : "No"} · Sign off finished work: ${canSign ? "Yes" : "No"}`;
+
+  const actionLines = owner
+    ? [
+        "  Change password    /owner-password",
+        '  Invite someone     /invite "<person>"',
+        "  Recover password   /owner-change recover",
+        "  Sign out           /sign-out",
+      ]
+    : [
+        `  Reset password     Ask the business owner for /invite "${displayName}", then run /sign-in --code`,
+        "  Sign out           /sign-out",
+      ];
+
+  return [
+    entry(
+      "Your account",
+      [
+        `Name          ${displayName}`,
+        `Role          ${owner ? "Owner" : "Team member"} at ${business}`,
+        `Permissions   ${permissionsLine}`,
+        "",
+        "Account actions",
+        ...actionLines,
+      ].join("\n")
+    ),
+  ];
+}
+
+/**
  * Tailored fallback for unclaimed plain text while a limited Human Worker is
  * signed in, listing only commands they are authorised to run instead of
  * owner/admin commands like /overview or /tasks.
@@ -474,6 +535,7 @@ export type SessionAccessResult =
   | { readonly allowed: false; readonly entries: readonly WorkStreamEntry[] };
 
 const ALWAYS_ALLOWED_FOR_WORKER = new Set([
+  "/me",
   "/whoami",
   "/sign-out",
   "/sign-in",
@@ -482,6 +544,7 @@ const ALWAYS_ALLOWED_FOR_WORKER = new Set([
   "/exit",
   "/quit",
   "/human-tasks",
+  "/files",
   "/artefacts",
 ]);
 
@@ -490,6 +553,8 @@ const WORKER_ALLOWED_ARTEFACT_SUBCOMMANDS = new Set([
   "version",
   "inspect",
   "verify",
+  "read",
+  "open",
 ]);
 
 const WORKER_ALLOWED_SIGN_OFF_TASK_SUBCOMMANDS = new Set([
@@ -567,16 +632,16 @@ export function enforceTerminalSessionAccess(
     return { allowed: true, args };
   }
 
-  if (normalized === "/artefact") {
+  if (normalized === "/file" || normalized === "/artefact") {
     const sub = (args[0] ?? "").trim().toLowerCase();
     if (!sub || WORKER_ALLOWED_ARTEFACT_SUBCOMMANDS.has(sub)) {
       const suppliedCreatedBy = readFlag(args, "--created-by");
       if (suppliedCreatedBy && !samePerson(suppliedCreatedBy, account.workerName)) {
-        return deny(`You are signed in as ${account.workerName} and cannot record artefacts as ${suppliedCreatedBy}.`);
+        return deny(`You are signed in as ${account.workerName} and cannot record files as ${suppliedCreatedBy}.`);
       }
       return { allowed: true, args };
     }
-    return deny(`As ${account.workerName}, you can add, version, inspect, or verify artefacts, but cannot run /artefact ${sub}.`);
+    return deny(`As ${account.workerName}, you can add, version, inspect, or verify files, but cannot run ${normalized} ${sub}.`);
   }
 
   const canGoAhead = enterpriseId ? mayGiveGoAhead(enterpriseId, account.workerName) : false;
@@ -592,6 +657,13 @@ export function enforceTerminalSessionAccess(
   }
 
   const canSign = enterpriseId ? maySignOff(enterpriseId, account.workerName) : false;
+  if (canSign && (normalized === "/signoff" || normalized === "/resume")) {
+    const suppliedAs = readFlag(args, "--as");
+    if (suppliedAs && !samePerson(suppliedAs, account.workerName)) {
+      return deny(`You are signed in as ${account.workerName} and cannot act as ${suppliedAs}.`);
+    }
+    return { allowed: true, args };
+  }
   if (canSign && normalized === "/task") {
     const sub = (args[0] ?? "").trim().toLowerCase();
     if (WORKER_ALLOWED_SIGN_OFF_TASK_SUBCOMMANDS.has(sub)) {

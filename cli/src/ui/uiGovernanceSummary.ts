@@ -28,6 +28,7 @@ import { getModelRoutingStatus } from "../llm/modelRouting";
 import { listApprovalChains } from "../runtime/approvalChainStore";
 import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import { describeFunctionOversight, listFunctionOversightStatuses } from "../runtime/oversightGovernance";
+import { listProcedureStatuses } from "../procedures/procedureStore";
 import type { Job } from "../runtime/jobQueue";
 import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
@@ -154,6 +155,25 @@ function describeWatchedFolders(): { readonly short?: string; readonly detail?: 
   };
 }
 
+function describeProcedures(): { readonly short?: string; readonly detail?: string } {
+  const statuses = listProcedureStatuses();
+  if (statuses.length === 0) return {};
+  const tampered = statuses.filter((item) => !item.verified).length;
+  const deterministic = statuses.filter(
+    (item) => item.verified && item.signed?.document.mode === "deterministic"
+  ).length;
+  if (tampered > 0) {
+    return {
+      short: `${tampered} Procedure${tampered === 1 ? "" : "s"} TAMPERED`,
+      detail: `${statuses.length - tampered} verified · ${tampered} TAMPERED (fail-closed — run /procedure)`,
+    };
+  }
+  return {
+    short: `${statuses.length} signed Procedure${statuses.length === 1 ? "" : "s"}`,
+    detail: `${statuses.length} verified (${deterministic} deterministic · ${statuses.length - deterministic} generative) — /procedure`,
+  };
+}
+
 function describeFleetOversight(): { readonly short?: string; readonly detail?: string } {
   const statuses = listFunctionOversightStatuses();
   if (statuses.length === 0) return {};
@@ -185,11 +205,13 @@ export function formatStartupGovernanceLine(
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
   const oversight = describeFleetOversight();
+  const procedures = describeProcedures();
   return [
     `Governance: ${model.short}`,
     external.short,
     ...(watched.short ? [watched.short] : []),
     ...(oversight.short ? [oversight.short] : []),
+    ...(procedures.short ? [procedures.short] : []),
     authority.short,
     "/governance",
   ].join(" · ");
@@ -210,6 +232,7 @@ export function formatLiveGovernancePostureLines(
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
   const oversight = describeFleetOversight();
+  const procedures = describeProcedures();
   const { functionsLine, rulesLines } = describeFunctionsAndRules();
   const policies = loadPolicyRules();
   const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
@@ -219,11 +242,104 @@ export function formatLiveGovernancePostureLines(
     `External access:   ${external.detail}`,
     ...(watched.detail ? [`Watched folders:   ${watched.detail}`] : []),
     ...(oversight.detail ? [`Fleet oversight:   ${oversight.detail}`] : []),
+    ...(procedures.detail ? [`Procedures:        ${procedures.detail}`] : []),
     `Sign-in & roles:   ${authority.detail}`,
     `Functions:         ${functionsLine}`,
     `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,
     ...(rulesLines.length ? [`Signed handoffs:   ${rulesLines.join("; ")}`] : []),
   ];
+}
+
+/**
+ * Formats a compact, plain-English safety summary for `/overview`.
+ * Healthy boundaries collapse onto one easy-to-read line, while any exception
+ * (cloud AI, open internet access, tampered checklist, or tripped safety stop)
+ * automatically expands as a labeled plain-text alert (`[ALERT]` / `[NOTE]`)
+ * so nothing risky is ever hidden or signaled by color alone.
+ *
+ * SIDE EFFECT: Reads model, web-search, allowlist, Procedure, oversight, and identity state.
+ */
+export function formatCompactSafetyOverviewLines(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): readonly string[] {
+  const { provider } = resolveConfiguredProvider();
+  const routing = getModelRoutingStatus();
+  const modelName = resolveConfiguredModel("") || routing.localModel;
+  const webSearch = getWebSearchConfiguration(env);
+  const allowedHosts = (env.ARTURO_HTTP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+  const webEnabled = webSearch.provider !== "disabled";
+  const escalationOn = routing.paidEscalationEnabled && routing.configured;
+  const internetClosed = !webEnabled && !escalationOn && allowedHosts.length === 0;
+
+  const procedures = listProcedureStatuses();
+  const tamperedProcedures = procedures.filter((item) => !item.verified).length;
+  const oversight = listFunctionOversightStatuses();
+  const tamperedOversight = oversight.filter((item) => !item.verified).length;
+  const trippedOversight = oversight.filter((item) => item.verified && item.state.tripped).length;
+  const watched = listWatchedFolders();
+  const authority = describeAuthoritySummary();
+
+  const healthyParts: string[] = [];
+  const alerts: string[] = [];
+
+  if (provider === "ollama") {
+    healthyParts.push(`Local AI only (${modelName})`);
+  } else {
+    alerts.push(`[NOTE] Cloud AI in use (${provider}: ${modelName}) — prompts leave this computer.`);
+  }
+
+  if (internetClosed) {
+    healthyParts.push("Internet blocked");
+  } else {
+    const openParts: string[] = [];
+    if (webEnabled) openParts.push("web search on");
+    if (escalationOn) openParts.push("paid AI escalation on");
+    if (allowedHosts.length > 0) openParts.push(`allowed websites: ${allowedHosts.join(", ")}`);
+    alerts.push(`[NOTE] Internet access open (${openParts.join(" · ")}).`);
+  }
+
+  if (procedures.length > 0) {
+    if (tamperedProcedures > 0) {
+      alerts.push(
+        `[ALERT] ${tamperedProcedures} checklist${tamperedProcedures === 1 ? "" : "s"} TAMPERED (blocked) — run /procedure.`
+      );
+    } else {
+      healthyParts.push(`${procedures.length}/${procedures.length} checklists verified`);
+    }
+  }
+
+  if (oversight.length > 0) {
+    if (tamperedOversight > 0) {
+      alerts.push(
+        `[ALERT] ${tamperedOversight} safety rule${tamperedOversight === 1 ? "" : "s"} FAILED HMAC INTEGRITY — run /governance.`
+      );
+    } else if (trippedOversight > 0) {
+      alerts.push(
+        `[ALERT] ${trippedOversight} safety stop${trippedOversight === 1 ? "" : "s"} TRIPPED — see Needs you now above.`
+      );
+    } else {
+      healthyParts.push("Safety stops ready");
+    }
+  }
+
+  if (watched.length > 0) {
+    healthyParts.push(`${watched.length} watched folder${watched.length === 1 ? "" : "s"}`);
+  }
+
+  if (authority.short.startsWith("Sign-in on")) {
+    healthyParts.push(authority.short);
+  }
+
+  const lines: string[] = [];
+  if (healthyParts.length > 0) {
+    lines.push(healthyParts.join(" · "));
+  }
+  lines.push(...alerts);
+  lines.push("Run /governance to see every safety rule.");
+  return lines;
 }
 
 /**

@@ -118,6 +118,8 @@ auto-captured transcript.
 | 050 | [National emergency management](<./Scenario 050 — National Emergency Management.md>) | Finale: five Functions, deny, Artefact, Delegation, controller decision |
 | 051 | [Architecture practice artefact round trip](<./Scenario 051 — Architecture Practice Artefact Round Trip.md>) | Three Humans, exact-version review, a document out and back, versioned approval |
 | 052 | [Governing 100 agents at 99% accuracy](<./Scenario 052 — Governing 100 Agents at 99 Percent Accuracy.md>) | Fleet oversight: `guardian` gate, HMAC circuit breaker, and 5% cryptographic human audit sampling (`npm run scenario:100-agents`) |
+| 053 | [Southern Cross Claims (3 humans, 120 AI workers)](<./Scenario 053 — Southern Cross Claims 3 Humans and 120 AI Workers.md>) | High-scale fleet governance: 3 role-scoped humans, 120 single-archetype AI workers, `email-read` isolation, per-Function circuit breakers, and live sandbox (`npm run scenario:claims-fleet`) |
+| 054 | [Aotearoa Managed Infrastructure governed Patch Tuesday](<./Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesday.md>) | Persisted HMAC deterministic Procedures, CISA KEV + Microsoft MSRC feed intake, CMDB customization gating, and Ring 0 canary circuit breakers (`npm run scenario:patch-tuesday`) |
 
 ## What is checked automatically
 

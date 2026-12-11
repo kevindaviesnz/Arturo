@@ -121,7 +121,10 @@ export function refuseUnauthorisedApproval(
  */
 export function refuseBotSignOff(line: string): string | undefined {
   const tokens = parseUiInputTokens(line.trim());
-  if (tokens[0]?.toLowerCase() !== "/task" || tokens[1]?.toLowerCase() !== "signoff") return undefined;
+  const first = tokens[0]?.toLowerCase();
+  const second = tokens[1]?.toLowerCase();
+  const isSignOff = first === "/signoff" || (first === "/task" && second === "signoff");
+  if (!isSignOff) return undefined;
   return [
     "Bot mode never signs a result off, even with --approve and even when the line names someone with --as.",
     "Nothing was typed. A sign-off records that a named person read the result and accepts it, and a script cannot do that.",

@@ -165,6 +165,10 @@ export type UserDetails = {
   email?: string;
 };
 
+const EXPLICIT_OPT_IN_CAPABILITIES: ReadonlySet<WorkerCapability> = new Set([
+  "email-read",
+]);
+
 const workers: Record<
   string,
   Worker<any, any>
@@ -194,10 +198,6 @@ const workers: Record<
  *
  * PURE: No side effects.
  */
-const EXPLICIT_OPT_IN_CAPABILITIES: ReadonlySet<WorkerCapability> = new Set([
-  "email-read",
-]);
-
 function normalizeWorkerCapabilities<I, O>(
   worker: Worker<I, O>
 ): Worker<I, O> {

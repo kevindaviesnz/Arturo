@@ -1,52 +1,87 @@
-# Quality Assurance Report (`04-QA-REPORT`) — Arturo Demo-Standard Release
+# Stage 5 QA Report — Phase 3: Production Patch Control Plane
 
-**Branch:** `owner-recovery-code`  
-**Specs Verified Against:** `docs/pipeline/01-BRD.md`, `docs/pipeline/02-UX-SPEC.md`, `docs/pipeline/03-CODE-REVIEW.md`, `THREAT_MODEL.md` (items 4 & 36)  
-**Final QA Verdict:** **PASS — READY FOR DEMO**
+## Analysis
 
----
+Phase 3 (`patch-tuesday-phase3`) extends Arturo's governed Patch Tuesday foundation with four production control-plane capabilities: live monthly MSRC CVRF KB correlation (`proc-live-kev-fetch@2`), parameterized Microsoft Intune (Graph API) and Ansible AWX per-ring adapters (`patchEngineAdapters.ts`), direct machine-telemetry circuit breakers with automatic Ring 0 rollback (`evaluateFunctionOversightAfterTelemetry` + `proc-ring0-rollback@1`), and live `/task create --procedure` deterministic execution inside `taskExecutor.ts` with zero LLM calls.
 
-## 1. Execution Evidence Summary
+### Verification Executed
+- **TypeScript static verification:** `tsc -p cli/tsconfig.json --noEmit` — **0 errors**.
+- **Automated Vitest suite (post-Stage-4 hardening):** `9/9` test files, `113/113` tests passed in `8.60s`:
+  - `src/security/patchEngineAdapters.test.ts` (3 tests, including all 8 Stage 4 security regression assertions)
+  - `src/scenarios/patchTuesdayScenario.test.ts` (3 tests)
+  - `src/procedures/procedurePersistenceAndExecution.test.ts` (3 tests, including cold-boot subprocess persistence)
+  - `src/runtime/taskExecutor.test.ts` (32 tests)
+  - `src/runtime/oversightGovernance.test.ts` (5 tests)
+  - `src/bot/botAutoSource.test.ts` (30 tests, verifying `< 6000` prompt ceiling)
+  - `src/task/startPaths.test.ts` (7 tests, verifying zero `enqueueJob` bypasses)
+  - `src/ui/uiScenarioDocsConformance.test.ts` (13 tests)
+  - `src/ui/uiHelpEntries.test.ts` (17 tests)
+- **Live Scenario 054 offline proof (`ts-node src/scenarios/runPatchTuesdayScenario.ts`):** Exited `0`; verified `proc-kev-msrc-intake@2` via `taskExecutor.ts` (0 LLM calls), Ansible AWX `ring-0-canary` dispatch, Intune `ring-2-prod` refusal prior to CISO sign-off and unlock after `Kahu Wiremu` sign-off, direct telemetry circuit breaker + automatic Ring 0 rollback with `0` Prod hosts touched, role-scoped `Liam Brooks` refusals, allowlist fail-closed block, and SQLite Procedure HMAC tamper detection.
+- **Cold-boot persistence & UI probe (`NO_COLOR=1 ARTURO_DATA_DIRECTORY=.data/patch-tuesday`):** Fresh subprocess verified `8/8` SQLite-persisted HMAC Procedures (`VERIFIED`), `/procedure`, `/procedure inspect proc-live-kev-fetch@2`, `/governance`, `/overview`, `/human-tasks`, `0` ANSI escape characters under `NO_COLOR=1`, and live refusal of `Liam Brooks` on `--reset-circuit-breaker`.
+- **Fail-closed live mode probe (`ARTURO_HTTP_ALLOWED_HOSTS= ts-node src/scenarios/runPatchTuesdayScenario.ts --live`):** Exited `1` immediately before any outbound network request with explicit host-allowlist remediation instructions.
 
-| Check | Command / Scope | Result |
-|---|---|---|
-| **TypeScript Build** | `cd cli && ./node_modules/.bin/tsc` | **PASS** (Exit 0, zero errors) |
-| **Isolated Test Regression Check** | `vitest run src/ui/uiOwnerPassword.test.ts -t "with sign-in on and no password yet"` | **PASS** (`1 passed \| 11 skipped`) |
-| **Full Vitest Suite (Sandboxed)** | `vitest run --fileParallelism=false --pool=forks` (463 files) | **462/463 files, 3,390/3,392 tests PASS** (only loopback listener binding in `startSignOffListener.test.ts` blocked by sandbox `EPERM`) |
-| **Loopback Listener Test** | `vitest run src/offterminal/startSignOffListener.test.ts` | **PASS** (`1/1 file, 4/4 tests`) |
-| **Combined Automated Suite** | All CLI unit, integration, security, demo, & doc-conformance tests | **463/463 files · 3,392/3,392 tests PASS (100%)** |
-| **Documentation Conformance** | `uiCommandReferenceDoc.test.ts` (5), `uiScenarioDocsConformance.test.ts` (13), `uiHelpEntries.test.ts` (17) | **PASS** (`35/35 tests`) |
-| **Sandbox Demo (`npm run try`)** | `src/demo/tryArturo.test.ts` + static inspection of `tryArturo.ts` | **PASS** (`4/4 tests`; Harbour Legal seeded in `.data/harbour`, accurate Ollama readiness guidance, zero web-UI references) |
-| **Stale Copy Audit** | `grep -rn "company page\|company-page" cli/src/ui/ cli/src/runtime/webSearchSwitch.ts` | **PASS** (0 user-facing occurrences; only historical comments and negative regression tests remain) |
-
----
-
-## 2. Requirements Traceability Matrix (`01-BRD.md` & `02-UX-SPEC.md`)
-
-| Story / Requirement | Acceptance Criteria Summary | Verification Evidence | Status |
-|---|---|---|---|
-| **US-1: First-Run & Sandbox Demo** | Unified `/setup` (or `/enterprise`) onboarding across startup hint & `/overview`; `npm run try` seeds Harbour Legal cleanly; zero `"company page"` strings | `lineInterface.ts:256`, `uiOverviewEntries.ts:46`, `lineInterfaceStartupHint.test.ts` (3/3), `tryArturo.test.ts` (4/4), `uiHelpEntries.test.ts`, `uiOwnerPassword.test.ts` | **PASS** |
-| **US-2: Go-Ahead vs. Sign-Off Vocabulary** | `/approvals` displays `"Go-ahead approvals: <n> of <m>"`; finished AI results keep unverified synthesis boundary until `/task signoff` | `uiApprovalEntries.ts:89`, `uiApprovalEntries.test.ts` (6/6) | **PASS** |
-| **US-3: Mode-Aware Prompts, Tab Completion & Safe Modal Exits** | Prompt badge for secret/setup/chat/guided modes; Tab completion for primary `/` commands + first-level subcommands (incl. `/owner-change`, `/task`, `/function`, `/enterprise`, `/governance`, `/work`, `/help`); competing secret prompts cleared; `ESC`/`cancel` & empty `Enter` safe | `uiPromptState.ts`, `uiPromptState.test.ts` (7/7), `lineInterface.ts:849-875,1022`, `uiOwnerSignIn.ts`, `uiOwnerPassword.test.ts` (12/12) | **PASS** |
-| **US-4: Progressive `/help` & Recovery Discovery** | Bare `/help` shows concise everyday quickstart + `/help full` + `/help all`; `/owner-password` forgotten-password copy points to `/owner-change recover`; `/owner-change` summary mentions recovery; docs conformance passes | `uiCommandHelp.ts`, `uiHelpEntries.ts`, `uiHelpEntries.test.ts` (17/17), `uiCommandReferenceDoc.test.ts` (5/5), `uiScenarioDocsConformance.test.ts` (13/13) | **PASS** |
-| **US-5: Atomic, Fail-Closed Owner Recovery & Change Controls** | Atomic SQLite + pre-flight outside-folder checks in `completeOwnerRecovery`, `rotateOwnerRecoveryCode`, `setOwnerPasswordAtTerminal`, `recordSetupOwner`, and `completeOwnerChange`; refusal propagation on revocation; fail-closed hooks; live clock in `runOwnerChangeCommand`; bidirectional recovery↔handover refusal; sanitized path-contained filenames; unbiased `crypto.randomInt`; async `scrypt` | `ownerAuditRecord.ts`, `ownerRecoveryCode.ts`, `ownerRecoveryHooks.ts`, `ownerChange.ts`, `ownerChangeCommand.ts`, `companySignIn.ts`, `setupFlow.ts`, `ownerRecoveryCode.test.ts` (12/12), `ownerFence.test.ts` (5/5), `setupFlow.test.ts` (9/9) | **PASS** |
-| **US-6: WCAG 2.2.2 / 4.1.3 Activity Indicator** | Single static status line with zero 90ms ANSI redraws when `NO_COLOR`, `ARTURO_REDUCED_MOTION=1\|true`, or `TERM=dumb` is set | `uiActivityIndicator.ts:124-156`, `uiActivityIndicator.test.ts` (11/11) | **PASS** |
+### Risk & Gap Summary
+- **Critical / High defects:** **0 open** (all 3 High security findings and 5 Medium findings from Stage 4 were remediated and locked with regression tests prior to QA sign-off).
+- **Low UX/clarity defects:** **2 identified and resolved post-QA** (`evaluateFunctionOversightAfterTelemetry` now labels trips as `deterministic telemetry failures`, and `readProcedureInspectionEntry` now renders sanitized signed `step.params` in `/procedure inspect`).
 
 ---
 
-## 3. Verification of Stage 4 Code Review Revisions
+## Test Cases
 
-All 5 items raised in `docs/pipeline/03-CODE-REVIEW.md` were remediated and verified in the final test run:
-- **M-1 (Handover recovery-code revocation fail-closed):** Verified `revokeOwnerRecoveryOnOwnerChange` → `runOwnerRecoveryRevokeOnOwnerChange` → `applyOwnerChange` returns `Refusal` and triggers `RefusalRollback` inside `completeOwnerChange`'s transaction.
-- **M-2 (`ESC` / `"cancel"` on all masked prompts):** Verified `isOwnerSignInOpen()` covers `decisionPassword`, `handoverPassword`, `recoveryCodePending`, and `recoveryCompletePending`, and `answerDecisionOrHandoverPassword` honors `q`/`quit`/`cancel` (covered by `uiOwnerPassword.test.ts`).
-- **m-1 (Explicit lockout outside-record failure logging):** Verified `checkOwnerRecoveryCode` logs an authority entry and broadcasts a warning event if `writeRecoveryRecord("locked", ...)` refuses, while keeping the 24-hour lockout enforced in SQLite.
-- **m-2 (`/governance` Tab completion & `/overview` alignment):** Verified `"/governance": ["policy"]` in `uiPromptState.ts` + `uiPromptState.test.ts` and `/setup` in `uiOverviewEntries.ts:46`.
-- **m-3 (`/setup` confirmation blank/mismatch feedback):** Verified explicit reprompt messages in `setupFlow.ts` `owner-password` and `owner-password-again`.
+### Happy Path
+1. **HP-1 — Live MSRC CVRF KB Correlation (`proc-live-kev-fetch@2`):** Given allowlisted `www.cisa.gov,api.msrc.microsoft.com`, select latest valid `YYYY-Mon` release ID from `/cvrf/v3.0/updates`, fetch `/cvrf/v3.0/cvrf/{releaseId}` with `Accept: application/json`, map `ProductTree` IDs and `Remediations` KBs, cross-reference with CISA KEV, filter non-KEV noise, and persist verified `artefact-<n>@1` evidence. *(Verified via unit/mocked HTTP test.)*
+2. **HP-2 — Live `/task create --procedure` Deterministic Execution:** Create a queued Task referencing `proc-kev-msrc-intake@2` and run `executeWorkerJob`. Task completes with `0` LLM calls and output banner `VERIFIED EVIDENCE — Deterministic Procedure proc-kev-msrc-intake@2 (0 LLM calls)`. *(Verified via Scenario 054 + Vitest.)*
+3. **HP-3 — Per-Ring Ansible AWX Canary & Intune Prod Dispatch:** Dispatch `ring-0-canary` via AWX using `awx-ring0-token`; record `Kahu Wiremu` `/task signoff` bound to `CVE-2026-21401 (KB5071101)` in the same Enterprise; dispatch `ring-2-prod` via Intune using `intune-ring2-prod-token` injected only into `Authorization: Bearer` with zero secret leakage in receipts. *(Verified via Scenario 054 + Vitest.)*
+4. **HP-4 — Direct Telemetry Circuit Breaker + Automatic Ring 0 Rollback:** On Ring 0 canary probe failure (`HTTP 503`, `custom-erp-billing-connector` unhealthy), execute `proc-ring0-rollback@1` on `ring-0-canary`, trip `Ring Rollout & Watchdogs` directly via `evaluateFunctionOversightAfterTelemetry`, auto-pause the Function, touch `0` Prod hosts, and open an escalated Human Task assigned to `Meera Patel` containing the `[ROLLBACK]` receipt. *(Verified via Scenario 054 + cold-boot probe.)*
+5. **HP-5 — Cold-Boot Persistence & Plain-Text Accessibility:** Open `cli/.data/patch-tuesday` in a fresh process with `NO_COLOR=1`; verify `8/8` Procedures report `VERIFIED`, `/overview` surfaces `1 circuit breaker TRIPPED`, `/governance` shows `Procedures: 8 verified (8 deterministic · 0 generative)`, and output contains `0` ANSI escape sequences. *(Verified via cold-boot probe.)*
+
+### Negative Testing
+6. **NEG-1 — Shared Canary/Prod Secret Alias:** Calling `dispatchPatchRing` with `ring0SecretName === ring2SecretName` fails closed before any HTTP request. *(Verified.)*
+7. **NEG-2 — Unapproved `ring-2-prod` Deploy & Rollback:** Calling `dispatchPatchRing` on `ring-2-prod` without a verified human sign-off (or with AI `VERDICT: PASS` only) fails closed for both `deploy` and `rollback`. *(Verified.)*
+8. **NEG-3 — Cross-CVE / Cross-KB / Cross-Enterprise Sign-Off Reuse:** Passing a valid human-signed Task ID for `CVE-2026-21401 (KB5071101)` to authorize `CVE-2026-99999 (KB5079999)` or a different Enterprise fails closed. *(Verified.)*
+9. **NEG-4 — Non-`execution` Capability on Patch Engine Handler:** Invoking `patch-ring-dispatch` with signed `step.capability: "monitoring"` fails closed (`requires signed capability "execution"`). *(Verified.)*
+10. **NEG-5 — Path-Traversal MSRC Release ID:** Supplying `releaseId: "../../secret"` or encountering `../etc/passwd` in `/updates` is rejected by `MSRC_RELEASE_ID_PATTERN` before any HTTP fetch. *(Verified.)*
+11. **NEG-6 — Unlisted Outbound Host Fail-Closed:** Running `runPatchTuesdayScenario.ts --live` with empty `ARTURO_HTTP_ALLOWED_HOSTS` exits `1` with zero outbound network requests. *(Verified.)*
+12. **NEG-7 — Role-Scoped Human Refusals:** `Liam Brooks` (`task` mode) is refused on `/task signoff`, `publishProcedure`, and `--reset-circuit-breaker`. *(Verified.)*
+13. **NEG-8 — SQLite Procedure HMAC Tampering:** Modifying a persisted Procedure's JSON payload directly in SQLite causes `verifyProcedure` and `executeDeterministicProcedure` to fail closed with `0` steps executed. *(Verified.)*
+
+### Edge Cases
+14. **EDGE-1 — Deeply Nested Untrusted CVRF `ProductTree`:** A synthetic CVRF JSON payload nested 60 levels deep terminates safely at the 32-level / 50,000-node budget without throwing `RangeError`. *(Verified.)*
+15. **EDGE-2 — Missing `ring1SecretName` for `ring-1-pilot`:** Dispatching to `ring-1-pilot` without an explicit distinct `ring1SecretName` fails closed rather than silently reusing `ring0SecretName`. *(Verified.)*
+16. **EDGE-3 — Duplicate Failing Telemetry Probes on Already-Tripped Breaker:** Sending a second failing telemetry probe while the breaker is already tripped does not emit a duplicate `runtime.oversight.telemetry_breaker_tripped` event. *(Verified.)*
+17. **EDGE-4 — Queued Deterministic Procedure Task After Breaker Trip:** Executing a previously queued deterministic Procedure Task via `executeWorkerJob` against a Business Function with a tripped circuit breaker fails closed before running any Procedure step. *(Verified.)*
+18. **EDGE-5 — Dry-Run Safe Default:** Omitting `dryRun` in `dispatchPatchRing` defaults to `dryRun: true`, producing `[DRY-RUN]` receipts with zero outbound HTTP calls. *(Verified.)*
 
 ---
 
-## 4. Known Environment Notes & Demo Checklist
+## Bug Reports
 
-- **Local Ollama readiness:** Local-first Ollama remains the default provider. Before a live demo, confirm Ollama is running with a local model installed (or verify via `/model`), and keep `npm run try` ready for the instant Harbour Legal sandbox (`.data/harbour`).
-- **Untracked pipeline artifacts:** `docs/pipeline/` contains the 4 pipeline deliverables (`01-BRD.md`, `02-UX-SPEC.md`, `03-CODE-REVIEW.md`, `04-QA-REPORT.md`). Decide before opening a PR whether to keep them in the repository or leave them local/untracked.
-- **Release Decision:** **APPROVED FOR DEMO** — Zero open Critical, Major, or Minor defects.
+### Bug 1
+- **Issue Title:** Telemetry-tripped circuit breaker reason string mislabels cause as `AI-gate rejections`
+- **Steps to Reproduce:**
+  1. Seed Scenario 054 via `NO_COLOR=1 ./node_modules/.bin/ts-node src/scenarios/runPatchTuesdayScenario.ts`.
+  2. Open the persisted sandbox with `NO_COLOR=1 ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui`.
+  3. Run `/governance` and `/human-tasks`.
+- **Expected Behavior:** Because `Ring Rollout & Watchdogs` was tripped directly by `evaluateFunctionOversightAfterTelemetry` (zero AI verdicts), the trip reason and Human Task opening sentence should state a telemetry/oversight rejection rather than `AI-gate rejections`.
+- **Actual Behavior:** Both `/governance` and `/human-tasks` display `1 consecutive AI-gate rejections (threshold: 1).`, immediately followed in `/human-tasks` by `checked by Deterministic Telemetry Probe`, which is slightly contradictory for operators auditing zero-LLM telemetry trips.
+- **Severity/Priority:** Low
+
+### Bug 2
+- **Issue Title:** `/procedure inspect` omits signed deterministic step `params` (`engine`, `ring`, `dryRun`, `includeCvrf`)
+- **Steps to Reproduce:**
+  1. Seed Scenario 054 and launch `ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui`.
+  2. Run `/procedure inspect proc-intune-ring-deploy@1` or `/procedure inspect proc-live-kev-fetch@2`.
+- **Expected Behavior:** Operators reviewing an immutable signed deterministic Procedure before running it should be able to verify its signed security-relevant `params` (such as `engine: intune`, `ring: ring-2-prod`, `dryRun: false`, or `includeCvrf: true`) directly in `/procedure inspect`.
+- **Actual Behavior:** `readProcedureInspectionEntry` prints each step's `action`, `[capability]`, and `instruction`, but omits `step.params`, requiring inspection of SQLite or source code to confirm whether a Procedure is configured for `dryRun: false` or `ring-2-prod`.
+- **Severity/Priority:** Low
+
+---
+
+## Recommendations
+
+1. **Ready for Release / PR #13:** Zero Critical, High, or Medium defects remain. Phase 3 is ready to commit on `patch-tuesday-phase3` and open as PR #13.
+2. **Optional Follow-Up UX Polish (Low):**
+   - Add an optional `sourceLabel` (e.g. `"telemetry probe failures"` vs. `"AI-gate rejections"`) parameter to `evaluateFunctionOversightAfterVerdict` so `evaluateFunctionOversightAfterTelemetry` produces 100% accurate trip prose in `/governance` and `/human-tasks`.
+   - Render sanitized, non-secret `step.params` key-value pairs in `readProcedureInspectionEntry` so `/procedure inspect` makes `ring`, `engine`, `dryRun`, and `includeCvrf` immediately auditable in the terminal.
+3. **Optional Live Network Smoke Test (Operator Terminal):** Because the automated sandbox blocks external DNS/HTTPS, run the one-line live CVRF smoke test from your local terminal to verify real-world MSRC monthly CVRF KB extraction against today's live Microsoft release:
+   `ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live`

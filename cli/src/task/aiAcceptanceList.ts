@@ -40,6 +40,22 @@ export function describeAiAcceptancesSince(since: number): string | undefined {
 }
 
 /**
+ * Returns every completed Task with output that still needs a human sign-off
+ * (neither signed off by a person nor set aside).
+ *
+ * SIDE EFFECT: Reads Tasks and sign-off/set-aside records.
+ */
+export function listJobsWaitingForSignOff(): readonly Job[] {
+  const waiting: Job[] = [];
+  for (const job of listJobs()) {
+    if (job.status !== "completed" || !job.output) continue;
+    if (readResultSignOffStanding(job).state === "signed" || readResultSetAsideStanding(job).state === "set_aside") continue;
+    waiting.push(job);
+  }
+  return waiting;
+}
+
+/**
  * Results waiting for a sign-off, split: those only a person can sign off,
  * and those an AI worker with a standing grant could accept now. A result an
  * AI worker has already accepted still needs a person and counts there.
@@ -49,9 +65,7 @@ export function describeAiAcceptancesSince(since: number): string | undefined {
 export function countWaiting(now = Date.now()): { readonly person: number; readonly ai: number } {
   let person = 0;
   let ai = 0;
-  for (const job of listJobs()) {
-    if (job.status !== "completed" || !job.output) continue;
-    if (readResultSignOffStanding(job).state === "signed" || readResultSetAsideStanding(job).state === "set_aside") continue;
+  for (const job of listJobsWaitingForSignOff()) {
     const grants = job.businessFunctionId ? listAiSignOffGrants(job.businessFunctionId).filter((one) => one.verified && one.grant && one.grant.effectiveAt <= now) : [];
     const canAi = readAiAcceptanceStanding(job).state !== "signed" && grants.some(({ grant }) => {
       const worker = getWorkerById(grant!.workerId);

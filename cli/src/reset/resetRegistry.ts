@@ -58,6 +58,7 @@ import { clearNextActions } from "../runtime/nextActions";
 import { clearNotifications } from "../runtime/notificationStore";
 import { clearPassOns } from "../runtime/passOnRules";
 import { clearOversightGovernance } from "../runtime/oversightGovernance";
+import { clearProcedures } from "../procedures/procedureStore";
 import { clearProviderSends } from "../runtime/providerSendLog";
 import { clearResultSetAsides } from "../runtime/resultSetAside";
 import { clearResultSignOffs } from "../runtime/resultSignOff";
@@ -150,6 +151,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("hand-offs", "hand-offs", ["hand_offs", "hand_off_deliveries"], ["handOffRepository"], clearHandOffs),
   db("pass-ons", "pass-on rules", ["pass_on_rules", "pass_on_requests", "pass_on_deliveries", "route_chains"], ["passOnRepository"], clearPassOns),
   db("oversight", "fleet oversight rules and verdicts", ["function_oversight_rules", "function_oversight_state", "function_oversight_verdicts"], ["oversightRepository"], clearOversightGovernance),
+  db("procedures", "signed Procedures", ["procedures"], ["procedureRepository"], clearProcedures),
   db("delegations", "delegations", ["delegations"], ["delegationRepository"], clearDelegationRequests),
   db("clients", "clients, terms, desks and assistant conversations", ["client_records", "client_terms", "client_desks", "assistant_conversations"], ["clientRepository"], clearClients),
   db("work", "work records and the work-change log", ["work_records", "work_changes"], ["workRepository", "workChangeRepository"], clearWork),

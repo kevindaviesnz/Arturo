@@ -138,11 +138,12 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
   "/task": ["create", "inspect", "signoff", "setaside", "reply", "retry", "bundle", "stop-route"],
   "/client": ["add", "inspect", "update", "list"],
   "/work": ["open", "list", "inspect", "no-ai", "allow-ai", "cancel"],
-  "/artefact": ["record", "inspect", "review", "list", "watch"],
+  "/file": ["read", "open", "inspect", "verify", "add", "submit", "review", "watch"],
+  "/artefact": ["read", "open", "record", "inspect", "review", "list", "watch"],
   "/memory": ["add", "list", "inspect"],
   "/event": ["publish", "rule"],
   "/schedule": ["create", "list", "pause", "resume", "remove"],
-  "/workers": ["list", "inspect", "grant", "revoke", "remove"],
+  "/workers": ["list", "all", "inspect", "grant", "revoke", "remove"],
   "/chat": ["with", "status", "end", "history", "clear"],
   "/help": ["full", "all"],
   "/sign-off-rule": [
@@ -160,6 +161,7 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
   "/web-search": ["off"],
   "/enterprise": ["create", "inspect", "list", "update"],
   "/governance": ["policy"],
+  "/procedure": ["list", "inspect"],
   "/assistant": ["create", "assign"],
 };
 

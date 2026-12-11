@@ -81,12 +81,13 @@ describe("guided menus for task signoff, setaside, reply, and invite", () => {
     const pickTask = await handleUiCommand("/task", ["signoff"]);
     expect(isCommandMenuActive()).toBe(true);
     expect(activeCommandMenuModule()).toBe("task signoff");
-    expect(pickTask[0].label).toBe("Which finished task are you signing off?");
-    expect(pickTask[0].body).toContain(job.id);
+    expect(pickTask[0].label).toBe("Which finished task do you want to sign off?");
+    expect(pickTask[0].body).toContain("Write Ken the Kiwi");
 
     const pickSigner = await handleCommandMenuReply("1");
     expect(activeCommandMenuModule()).toBe("task signoff");
-    expect(pickSigner?.[0].label).toBe(`Who is signing off ${job.id}?`);
+    expect(pickSigner?.[0].label).toBe('Review "Write Ken the Kiwi"');
+    expect(pickSigner?.[0].body).toContain("Once upon a time, Ken the kiwi lived in a glen.");
     expect(pickSigner?.[0].body).toContain("Kevin Davies");
 
     const done = await handleCommandMenuReply("1");

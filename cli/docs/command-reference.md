@@ -64,8 +64,10 @@ Tasks. Read the plan first; the run ID is printed by `/ask`. `/start` is in
 
 | Command | What it does |
 |---|---|
-| `/artefacts` | List versioned file and external-reference Artefacts. |
-| `/artefact` | Add, version, inspect, verify, submit, and review exact Artefact versions. |
+| `/files` | List saved files attached to your work, with versions and review status. |
+| `/file` | Add, version, inspect, read, open, check, or review exact saved file versions. |
+| `/artefacts` | List versioned file and external-reference Artefacts (same as `/files`). |
+| `/artefact` | Add, version, inspect, verify, submit, and review exact Artefact versions (same as `/file`). |
 | `/memory` | Inspect, add, or remove Operational Memory with explicit scope. |
 | `/event` | Publish an organizational Event manually, or manage deterministic rules that publish after eligible Tasks complete. |
 | `/schedule` | Create, inspect, list, or remove a persistent daily or weekly Schedule for one bounded Task. |
@@ -86,8 +88,11 @@ every model-backed command until you change it there. See
 | Command | What it does |
 |---|---|
 | `/governance` | Inspect Governance or manage deterministic policies. |
+| `/procedure` | List or inspect persisted, HMAC-signed deterministic and generative Procedures. |
 | `/approvals` | List pending and recorded approval decisions. |
 | `/approve` | Approve a governed Task, or give a business its first go-ahead, in your own name with `--as`. |
+| `/signoff` | Pick a finished task, read a preview of its result, and sign it off as the signed-in person. |
+| `/resume` | Restart a business area paused for safety after you have fixed what went wrong. |
 | `/reject` | Reject a governed Task in your own name with `--as`, and record the reason. |
 | `/approval-status` | Inspect the approval chain for one Task. |
 | `/human-tasks` | List Human Tasks and their states. |
@@ -110,6 +115,7 @@ given at a business, each new Task waits for one (see `/approvals`).
 
 | Command | What it does |
 |---|---|
+| `/me` | Show your signed-in account, role, permissions, and password/sign-out instructions. |
 | `/clear` | Clear the terminal display without deleting Arturo records. |
 | `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |

@@ -18,6 +18,8 @@ export type HttpCapabilityRequest = {
   body?: unknown;
   auth?: HttpCapabilityRequestAuth;
   signal?: AbortSignal;
+  /** Optional response size cap override (clamped to MAX_BOUNDED_HTTP_RESPONSE_BYTES). */
+  maxResponseBytes?: number;
 };
 
 export type HttpCapabilitySuccess = {
@@ -468,8 +470,19 @@ export async function executeHttpCapabilityRequest(
 }
 
 export const MAX_HTTP_RESPONSE_BYTES = 1024 * 1024;
+/** Upper hard ceiling for explicit opt-in bounded feeds (e.g. full monthly MSRC CVRF JSON). */
+export const MAX_BOUNDED_HTTP_RESPONSE_BYTES = 64 * 1024 * 1024;
 class HttpResponseLimitError extends Error {
-  constructor() { super(`HTTP response exceeds ${MAX_HTTP_RESPONSE_BYTES} bytes`); }
+  constructor(limitBytes = MAX_HTTP_RESPONSE_BYTES) {
+    super(`HTTP response exceeds ${limitBytes} bytes`);
+  }
+}
+
+function resolveResponseLimitBytes(requested?: number): number {
+  if (typeof requested !== "number" || !Number.isFinite(requested) || requested <= 0) {
+    return MAX_HTTP_RESPONSE_BYTES;
+  }
+  return Math.min(Math.floor(requested), MAX_BOUNDED_HTTP_RESPONSE_BYTES);
 }
 
 function cancelResponse(response: HttpFetchResponse): void {
@@ -477,18 +490,22 @@ function cancelResponse(response: HttpFetchResponse): void {
 }
 
 /** Native fetch bodies are limited while streaming, including decompressed bytes. */
-async function readBoundedResponse(response: HttpFetchResponse, signal: AbortSignal): Promise<string> {
+async function readBoundedResponse(
+  response: HttpFetchResponse,
+  signal: AbortSignal,
+  limitBytes: number = MAX_HTTP_RESPONSE_BYTES
+): Promise<string> {
   const length = response.headers?.get("content-length");
-  if (length && Number(length) > MAX_HTTP_RESPONSE_BYTES) {
+  if (length && Number(length) > limitBytes) {
     cancelResponse(response);
-    throw new HttpResponseLimitError();
+    throw new HttpResponseLimitError(limitBytes);
   }
   if (!response.body) {
     // Compatibility for injected text-only adapters. Such adapters own their
     // allocation; production fetch supplies a stream and is bounded before buffering.
     const text = await response.text();
     signal.throwIfAborted();
-    if (Buffer.byteLength(text, "utf8") > MAX_HTTP_RESPONSE_BYTES) throw new HttpResponseLimitError();
+    if (Buffer.byteLength(text, "utf8") > limitBytes) throw new HttpResponseLimitError(limitBytes);
     return text;
   }
   const reader = response.body.getReader();
@@ -503,9 +520,9 @@ async function readBoundedResponse(response: HttpFetchResponse, signal: AbortSig
       signal.throwIfAborted();
       if (done) return Buffer.concat(chunks, bytes).toString("utf8");
       bytes += value.byteLength;
-      if (bytes > MAX_HTTP_RESPONSE_BYTES) {
+      if (bytes > limitBytes) {
         cancel();
-        throw new HttpResponseLimitError();
+        throw new HttpResponseLimitError(limitBytes);
       }
       chunks.push(value);
     }
@@ -565,7 +582,11 @@ export async function executeBoundedHttpRequest(
         return createHttpResultFromResponse(status, "");
       }
       try {
-        return createHttpResultFromResponse(status, await readBoundedResponse(response, controller.signal));
+        const limitBytes = resolveResponseLimitBytes(request.maxResponseBytes);
+        return createHttpResultFromResponse(
+          status,
+          await readBoundedResponse(response, controller.signal, limitBytes)
+        );
       } catch (error) {
         if (error instanceof HttpResponseLimitError) return createHttpFailureResult(error.message, status);
         throw error;

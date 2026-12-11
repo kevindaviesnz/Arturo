@@ -1,0 +1,115 @@
+/**
+ * CLI entrypoint for Scenario 054: Aotearoa Managed Infrastructure —
+ * Governed Patch Tuesday.
+ *
+ * Isolates all SQLite writes and signing keys inside `cli/.data/patch-tuesday`
+ * BEFORE dynamically importing `runtimeDatabase`.
+ *
+ * Usage from `cli/`:
+ *   npm run scenario:patch-tuesday
+ *   npm run scenario:patch-tuesday -- --live
+ */
+
+import "dotenv/config";
+import path from "node:path";
+
+import { prepareIsolatedPatchTuesdaySandbox } from "./patchTuesdaySandbox";
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
+  const liveMode = args.has("--live");
+  const releaseFlagIdx = argv.indexOf("--release");
+  const explicitReleaseId =
+    releaseFlagIdx >= 0 && typeof argv[releaseFlagIdx + 1] === "string"
+      ? argv[releaseFlagIdx + 1]!.trim()
+      : undefined;
+  const sandboxDir = prepareIsolatedPatchTuesdaySandbox();
+
+  if (liveMode) {
+    const { seedPatchTuesdayEnterprise } = await import("./patchTuesdaySeed");
+    const { executeDeterministicProcedure } = await import("../procedures/procedureExecutor");
+    const {
+      createPatchTuesdayProcedureHandlers,
+      formatLivePatchTuesdayFailure,
+      resolveMsrcCvrfMaxBytes,
+    } = await import("../security/patchTuesdayFeeds");
+
+    const seeded = seedPatchTuesdayEnterprise(path.join(sandboxDir, "fixtures"));
+    const handlers = createPatchTuesdayProcedureHandlers({
+      enterpriseId: seeded.enterprise.id,
+      evidenceDir: path.join(sandboxDir, "fixtures"),
+      createdBy: seeded.workers.intakeResearcher,
+      mode: "live",
+    });
+
+    const liveReceipt = await executeDeterministicProcedure({
+      procedureRef: seeded.procedureRefs.liveKevFetchV2,
+      workerCapabilities: ["web", "analysis"],
+      handlers,
+      ...(explicitReleaseId ? { inputs: { releaseId: explicitReleaseId } } : {}),
+    });
+    if (!liveReceipt.ok) {
+      console.log(
+        formatLivePatchTuesdayFailure(
+          liveReceipt.failureReason ?? "Unknown failure",
+          resolveMsrcCvrfMaxBytes()
+        )
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(
+      [
+        "LIVE PATCH TUESDAY CVRF INTAKE — VERIFIED",
+        `  Procedure: ${liveReceipt.procedureRef} (${liveReceipt.steps.length} deterministic steps · 0 LLM calls)`,
+        `  Step 1:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
+        `  Step 2:    ${liveReceipt.steps[1]?.summary ?? "completed"}`,
+        "",
+        "Open your saved live Patch Tuesday sandbox (signed in as Kahu Wiremu):",
+        "  npm run try:patch-tuesday -- --keep",
+        "",
+        "Inside Arturo, try: /overview  /files  /file read artefact-2  /signoff",
+      ].join("\n")
+    );
+    return;
+  }
+
+  const {
+    formatPatchTuesdayReport,
+    runPatchTuesdayGovernanceScenario,
+    seedInspectablePatchTuesdaySnapshot,
+  } = await import("./patchTuesdayScenario");
+
+  const report = await runPatchTuesdayGovernanceScenario();
+  await seedInspectablePatchTuesdaySnapshot(path.join(sandboxDir, "fixtures"));
+
+  console.log(formatPatchTuesdayReport(report, { includeSandboxLaunch: true }));
+
+  const allPassed =
+    report.intake.ansiEscapesSanitized &&
+    report.intake.taskExecutorProcedureCompleted &&
+    report.cleanCanaryFlow.awxCanaryDispatched &&
+    report.cleanCanaryFlow.canaryPassed &&
+    report.cleanCanaryFlow.guardianPassed &&
+    !report.cleanCanaryFlow.aiPassUpgradedToHumanSignOff &&
+    report.cleanCanaryFlow.prodRefusedBeforeSignOff &&
+    report.cleanCanaryFlow.cisoSignOffSucceeded &&
+    report.cleanCanaryFlow.intuneProdDispatchedAfterSignOff &&
+    report.stressTests.customizationCanaryCircuitBreaker.passed &&
+    report.stressTests.humanRoleBoundaries.passed &&
+    report.stressTests.allowlistFailClosed.passed &&
+    report.stressTests.procedureHmacTamperDetection.passed;
+
+  if (!allPassed) {
+    process.exitCode = 1;
+  }
+}
+
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
