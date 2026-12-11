@@ -1,132 +1,166 @@
-# Business Requirements Document (BRD) — Arturo Demo-Standard Release
+# Business Requirements Document (BRD)
+## Project: High-Scale Fleet Governance Scenario — "Southern Cross Claims" (3 Humans + 120+ AI Workers)
+
+- **Document Path:** `docs/pipeline/01-BRD.md`
+- **Pipeline Stage:** Stage 1 — Business Analyst
+- **Status:** Draft for Stakeholder Approval
+- **Target Product:** Arturo Open-Source CLI (`cli/`, `npm run ui`)
+
+---
 
 ## 1. Executive Summary & Project Objectives
-Arturo is an open-source (Apache License 2.0), local-first, command-line-only operating system for AI-native companies. Following the removal of the legacy web interface and the addition of owner password recovery (`owner-recovery-code`), Arturo requires an end-to-end polish and hardening pass to reach **demo standard** with zero manual workarounds, zero dead web references, and airtight trust boundaries.
 
-### Project Objectives
-1. Deliver a clear, reliable, start-to-finish demonstration experience both from a blank installation (`/setup`) and from the instant sandbox (`npm run try`).
-2. Eliminate all Critical, High, and Medium security, atomicity, and test-isolation defects identified on the `owner-recovery-code` branch.
-3. Reduce CLI cognitive load and interaction friction through mode-aware prompts, Tab completion, progressive-disclosure `/help`, unambiguous approval vs. sign-off wording, and accessible terminal feedback.
-4. Ensure 100% build, unit-test, and documentation-conformance readiness with no deadline-driven shortcuts.
+### 1.1 Background & Problem Statement
+Modern AI agent narratives often envision a company operated by **a handful of humans overseeing hundreds or thousands of AI agents**. At that ratio (for example, **3 humans to 120+ AI workers**), traditional task-by-task "human-in-the-loop" oversight collapses:
+- Reviewing hundreds of routine outputs per cycle causes **approval fatigue**, degrading human oversight into rubber-stamping theatre.
+- Leaving hundreds of agents unchecked causes **compounding statistical failure** (even at 99% per-agent accuracy, $0.99^{100} \approx 36.6\%$ clean cycles means most cycles ship silent errors).
+- Without strict least-privilege boundaries, sensitive inbound data (such as customer claim emails) leaks to downstream AI workers, and a single degraded department can poison company-wide operations before a human notices.
+
+### 1.2 Project Objectives
+Design, seed, and verify a realistic, non-publishing Arturo operating scenario (**Southern Cross Claims** — a commercial & warranty claims operations firm) that proves how Arturo governs **3 role-scoped human workers + 120+ distinct registered AI workers** across multiple Business Functions:
+1. **Deterministic Seeded Sandbox:** Seed an isolated Arturo SQLite database with the full 120+-worker enterprise (without touching the operator's live Arturo database) so it can be both run as an automated governance stress test and inspected live in `npm run ui`.
+2. **Bounded Human Workload:** Demonstrate that tiered oversight (deterministic code fences + independent `guardian` AI gates + read-only `observer` fleet monitoring + cryptographic random human audit sampling) reduces per-cycle human review load by > 85% compared to reviewing every output while preserving high error capture.
+3. **Verifiable Security & Blast-Radius Containment:** Prove fail-closed enforcement across five concrete stress tests: `email-read` least-privilege isolation, single-department circuit-breaker auto-pause, cryptographic detection of a rubber-stamping `guardian`, human role-scope refusal, and HMAC tamper detection.
 
 ---
 
 ## 2. Target Audience / User Personas
-*Grounded in confirmed target segments (small startups, sole legal practices, sole accountants, and similar small professional-service firms):*
 
-1. **Sole Legal Practitioner (e.g., Harbour Legal):** Runs a small commercial, property, or contracts practice. Needs AI workers to draft and review supplied `.docx`/text documents while strictly preserving professional supervision, separating pre-execution go-ahead from final result sign-off, locking sensitive matter types, and keeping tamper-evident audit trails.
-2. **Sole Accountant / Bookkeeper:** Manages client records, reconciliations, and recurring advisory work. Needs predictable client intake, clarification loops (`/task reply`) when client data is incomplete, and clear refusal when an AI worker lacks external system authority.
-3. **Small Startup Founder / Operator:** Builds and operates an early-stage AI-native company from the terminal. Needs fast local-first setup with Ollama (no mandatory paid API keys), clear onboarding from mission to running Functions, discoverable CLI commands, and safe owner credential recovery if locked out.
+| Persona | Role in Southern Cross Claims | Authority & Responsibilities | Primary Arturo Interactions |
+| --- | --- | --- | --- |
+| **Dana Chen** (Owner / Operations Director) | Enterprise Owner (`owner`) | Full governance authority: defines Business Functions, signs Governance policies, sets pass-on gates & circuit breakers, grants/revokes `email-read`, resets tripped breakers, and signs off external releases. | `/overview`, `/governance`, `/function update`, `/workers grant`, `/task signoff`, `/human-tasks` |
+| **Priya Nair** (Compliance Officer) | Accountable Human Reviewer (sign-off granted, non-owner) | Reviews escalated circuit-breaker Human Tasks and cryptographic 5% random audit spot-checks; signs off eligible compliance work; **cannot** run owner-only actions (`/reset`, loosening sign-off rules). | `/sign-in`, `/human-tasks`, `/task inspect`, `/task signoff`, `/governance` |
+| **Sam Taylor** (Claims Specialist) | Task-Only Human Worker (`task` mode, no sign-off grant) | Works assigned Human Tasks (e.g., contacting claimants or verifying physical damage receipts); **cannot** sign off results, modify policies, grant capabilities, or reset circuit breakers. | `/sign-in`, `/whoami`, `/human-tasks`, `/complete-human-task` |
+| **Arturo Evaluator / Technical Decision-Maker** *(External Observer)* | CTO, Founder, Legal/Risk Lead evaluating Arturo | Runs the seeded scenario command to see measurable proof of 3-human-to-120+-AI governance, then optionally opens `npm run ui` against the seeded sandbox to inspect live records. | `npm run scenario:claims-fleet` (or equivalent seed/run command), `npm run ui` |
 
 ---
 
 ## 3. In-Scope vs. Out-of-Scope
 
-### In-Scope
-- **End-to-End Demo Journeys:**
-  - Fresh start via `/setup` → Business Functions → staffing → governed Task → go-ahead (`/approve`) → AI execution → separate result sign-off (`/task signoff`) or set-aside (`/task setaside`) → audit inspection (`/timeline`, `/approval-status`, `/governance`).
-  - Instant sandbox demo via `npm run try` (Harbour Legal in `.data/harbour`) running cleanly in the terminal with accurate model-readiness guidance and zero web-UI references.
-- **Owner Security & Recovery Hardening (`owner-recovery-code`):**
-  - Atomic writes and pre-flight outside-folder checks across `completeOwnerRecovery`, `rotateOwnerRecoveryCode`, `setOwnerPasswordAtTerminal`, and `recordSetupOwner`.
-  - Fail-closed hook wiring (eliminating silent no-ops in `ownerRecoveryHooks.ts`).
-  - Live clock evaluation in asynchronous `/owner-change` prompt callbacks (with optional injected test clock).
-  - Bidirectional conflict check between owner change (`owner_changes`) and password recovery (`owner_recoveries`).
-  - Path-traversal sanitization on outside audit record filenames and unbiased character generation (`crypto.randomInt`) for recovery and invite codes.
-  - Propagating `writeRecoveryRecord` refusals on revocation and handling lockout record failures explicitly.
-  - Mutual-exclusion prompt state resets in `uiOwnerSignIn.ts` and fixing stale forgotten-password copy.
-  - Fixing order-dependent test leakage in `uiOwnerPassword.test.ts` and adding full regression coverage.
-- **CLI Usability, Copy Integrity & Accessibility:**
-  - Mode-aware terminal prompts (`setup`, `menu`, `chat`, `hidden: password`, `hidden: recovery`) and slash-command/subcommand Tab completion.
-  - Predictable `ESC` and empty-`Enter` handling across guided, setup, and masked secret flows.
-  - Strict separation of terminology between pre-execution go-ahead (`"Go-ahead approvals:"`) and finished-result sign-off (`/task signoff`).
-  - Removal of all remaining `"company page"` references in CLI help, prompts, and `/web-search` output.
-  - Progressive-disclosure `/help` (Core workflow tier + `/help full` + `/help all`) and unified first-run startup guidance.
-  - Reduced-motion / screen-reader-safe activity indicator (`NO_COLOR`, `ARTURO_REDUCED_MOTION=1`, `TERM=dumb`).
+### 3.1 In-Scope
+- **Enterprise & Organisational Structure:** One realistic, non-publishing Enterprise (**Southern Cross Claims**) with **3 role-scoped Human Workers** and **120+ distinct registered AI Workers** distributed across **5 Business Functions**:
+  1. **Claims Intake Desk** (`assistant` archetype, explicitly granted `email-read`) — the *only* Workers permitted to read raw inbound customer claim emails.
+  2. **Claims Assessment** (`analyst` archetype, no `email-read`) — evaluates routine claims from sanitized intake outputs.
+  3. **Customer Correspondence** (`creator` archetype, no `email-read`, no `email-send`) — drafts customer updates and settlement summaries for review.
+  4. **Policy & Fraud Guardians** (`guardian` archetype) — independent AI gatekeepers vetting 100% of production outputs (`VERDICT: PASS` / `VERDICT: REJECT`) at machine speed.
+  5. **Fleet Watchdogs** (`observer` archetype) — read-only oversight monitoring cross-department health and anomaly signals.
+- **Deterministic Seeding & Isolation:** Seeding into a dedicated isolated sandbox directory (leaving the operator's default Arturo data folder untouched) with an option to launch `npm run ui` against the seeded company.
+- **Centralised Governance Execution:** All Tasks created strictly via Arturo's centralised `createTask` start gate (never bypassing locks, work types, or first go-ahead).
+- **Automated Governance Proof & 5 Stress Tests:**
+  1. Steady-state multi-hundred-task workload comparing naive human-reviews-all vs. Arturo 3-layer governance.
+  2. Fail-closed refusal when an AI Worker without `email-read` attempts to read an inbound `email` Artefact.
+  3. Department-scoped circuit-breaker trip (when one Function's error rate collapses, **only** that Function auto-pauses and escalates a Human Task while sibling Functions keep running cleanly).
+  4. Rubber-stamping AI `guardian` caught by Arturo's cryptographic 5% random human audit sample.
+  5. Role-scoped human worker (`Sam Taylor`) refused on sign-off/governance overrides + fail-closed detection of an HMAC-tampered oversight rule.
+- **Terminal UX Scaling Readiness:** Ensuring core inspection commands (`/overview`, `/governance`, `/workers`, `/functions`, `/human-tasks`) remain readable, scannable, and responsive when 120+ AI Workers are registered (detailed UX design deferred to Stage 2 UX Spec).
+- **Documentation & Tests:** Scenario guide under `cli/docs/scenarios/`, automated Vitest verification, and full CI compliance.
 
-### Out-of-Scope
-- Re-introducing any browser UI, HTTP/WebSocket servers, or full-screen Blessed TUI.
-- Multi-tenant cloud hosting, remote identity providers, or automated external email/accounting integrations.
-- Requiring external paid LLM API keys for any core demo flow (local Ollama remains default; external escalation stays optional and fail-closed).
+### 3.2 Out-of-Scope
+- Connecting live production email servers, real insurer APIs, or real claimant PII (all claim data and emails are strictly synthetic).
+- Multi-tenant cloud deployment, remote IdP/SSO integration, or non-CLI web dashboards.
+- Running 120+ live remote/paid LLM calls during automated CI (automated runs use deterministic synthetic model outputs so tests run fast and offline; optional live Ollama inspection remains supported interactively).
+- Granting AI Workers direct external email-send, payment, or host-shell execution permissions.
 
 ---
 
-## 4. Functional Requirements
+## 4. Functional Requirements (Agile User Stories)
 
-### US-1: Seamless First-Run & Sandbox Demo Experience
-**As a** sole practitioner or startup founder trying Arturo for the first time,
-**I want** both `npm run try` and a fresh `npm run ui` + `/setup` session to guide me smoothly from business creation to governed execution and human sign-off,
-**So that** I can evaluate Arturo's full value proposition without hitting dead ends or broken instructions.
-
-**Acceptance Criteria:**
-- Launching `npm run ui` with zero Enterprises shows a single consistent starting recommendation aligned with `/overview`.
-- Launching `npm run try` seeds Harbour Legal in `.data/harbour`, verifies local Ollama availability, opens the terminal directly, and displays accurate, immediately runnable CLI commands (`/overview`, `/approvals`, `/approve <id>`).
-- No CLI output, error message, or `/help` entry instructs the operator to visit or sign in on a removed `"company page"`.
-
-### US-2: Unambiguous Trust-Boundary Terminology (Go-Ahead vs. Sign-Off)
-**As a** sole lawyer or accountant supervising AI work,
-**I want** pre-execution approvals and post-execution result sign-offs to use strictly distinct labels across all terminal screens,
-**So that** authorizing a Task to run is never confused with accepting its AI-generated output.
+### US-01: Seed a 120+-AI-Worker Enterprise in an Isolated Sandbox
+**As an** evaluator or operator,
+**I want** a single deterministic command that seeds Southern Cross Claims (3 role-scoped humans, 5 Business Functions, 120+ single-archetype AI Workers, signed policies, pass-on gates, circuit breakers, and audit sampling) into an isolated data directory,
+**So that** I can test high-scale governance without risking my live Arturo data.
 
 **Acceptance Criteria:**
-- `/approvals` displays `"Go-ahead approvals: <n> of <m>"` rather than `"Signed off so far:"`.
-- Finished AI results continue to display unverified synthesis warnings until a designated human runs `/task signoff` (or `/task setaside` with a reason).
+- Seeding creates exactly 1 Enterprise (`Southern Cross Claims`), 5 Business Functions, 3 distinct Human Workers (`Dana Chen`, `Priya Nair`, `Sam Taylor`), and ≥ 120 distinct registered AI Workers.
+- Every AI Worker belongs to **one and only one** archetype (`assistant`, `analyst`, `creator`, `guardian`, or `observer`).
+- Only `Claims Intake Desk` AI Workers hold `email-read`; zero `Claims Assessment`, `Customer Correspondence`, `Policy & Fraud Guardians`, or `Fleet Watchdogs` Workers hold `email-read`.
+- Seeding writes only to an isolated sandbox directory (or disposable temp directory) and never modifies the user's default Arturo database.
+- Re-running the seeder resets the isolated sandbox deterministically to the same clean baseline.
 
-### US-3: Mode-Aware Terminal Prompts, Tab Completion & Safe Modal Exits
-**As a** CLI operator moving between top-level commands, `/setup`, guided menus, Worker `/chat`, and masked password/recovery prompts,
-**I want** the prompt to show my active mode, support Tab completion for slash commands and subcommands, and handle `ESC` and empty `Enter` predictably,
-**So that** I always know where my next keystroke will go and can recover or cancel without confusion.
-
-**Acceptance Criteria:**
-- The readline prompt displays a concise mode badge whenever a hidden secret prompt, `/setup`, guided menu, or active Worker `/chat` is open, returning to `arturo › ` at top level.
-- Pressing `Tab` completes primary `/commands` and known first-level subcommands (including `/owner-change`, `/task`, `/function`, `/enterprise`, `/governance`, `/work`, `/help`).
-- Starting any password or recovery secret prompt clears competing pending secret prompts so input is never misrouted.
-- Pressing empty `Enter` on a masked secret prompt emits a clear non-echoing reprompt instead of silently swallowing the keypress.
-
-### US-4: Progressive-Disclosure `/help` & Discoverable Owner Recovery
-**As a** new or returning operator,
-**I want** bare `/help` to present a concise everyday workflow first while keeping full command docs and owner password recovery easy to find,
-**So that** I am not overwhelmed by 40+ commands on day one and can immediately discover how to recover a forgotten owner password.
+### US-02: Demonstrate Bounded Human Oversight Across Hundreds of Tasks
+**As an** Operations Director (`Dana Chen`),
+**I want** an automated steady-state run across hundreds of routine claims Tasks that compares naive human-reviews-all against Arturo's tiered governance,
+**So that** I can see concrete metrics proving how 3 humans stay in control without approval fatigue.
 
 **Acceptance Criteria:**
-- Bare `/help` displays a focused **Core workflow** group (~10–12 everyday commands) with explicit pointers to `/help full` (complete primary catalog) and `/help all` (developer/kernel tools).
-- `/owner-password` (when a password already exists) directs forgotten passwords to `/owner-change recover` (`THREAT_MODEL` item 36), removing the contradictory `"Arturo can't reset"` line.
-- `/owner-change` summary copy explicitly mentions both handing over ownership and recovering a forgotten owner password.
-- All CLI documentation conformance tests (`uiCommandReferenceDoc.test.ts`, `uiScenarioDocsConformance.test.ts`) pass with zero broken links or undocumented flags.
+- The run executes ≥ 200 Tasks through Arturo's real `createTask` start gate, `deliverPassOn`, `recordPassOnGateVerdict`, and `evaluateFunctionOversightAfterVerdict` runtime paths.
+- Report displays side-by-side metrics for: total tasks, actual defects injected (~1% baseline), defects caught by `guardian` gates, uncaught defects, random audit Human Tasks created (~5% HMAC-sampled), average human items per 100 tasks (demonstrating > 85% workload reduction vs. reviewing all 100), and zero false circuit-breaker trips during healthy operation.
+- AI `VERDICT: PASS` results are never upgraded to human sign-off and never exported to `~/Arturo signed-off/`.
 
-### US-5: Atomic, Fail-Closed Owner Recovery & Change Controls
-**As a** business owner relying on Arturo's identity fences (`THREAT_MODEL` items 4 & 36),
-**I want** owner password setup, recovery completion, code rotation, and ownership handover to execute atomically and fail closed on any audit, clock, or concurrency fault,
-**So that** an error can never leave my business locked out, partially mutated, or missing an outside audit record.
-
-**Acceptance Criteria:**
-- `completeOwnerRecovery`, `rotateOwnerRecoveryCode`, `setOwnerPasswordAtTerminal`, and `recordSetupOwner` validate the outside record folder before mutating SQLite and execute DB writes atomically; a refusal never leaves partial password changes, sign-in toggles, or revoked codes behind.
-- `revokeOwnerRecoveryCode` propagates `writeRecoveryRecord` refusals rather than ignoring them.
-- Invoking `runOwnerRecoveryRevokeOnOwnerChange` or `runOwnerRecoveryIssueIfNeeded` without a registered handler fails closed instead of silently no-oping (or direct module wiring removes the fragile late-binding hook).
-- `runOwnerChangeCommand` evaluates live `Date.now()` when asynchronous interactive prompt callbacks execute (while still supporting explicit `now` injection in tests).
-- `requestOwnerChange` refuses if `getOwnerRecovery(enterpriseId)` is `waiting` or `unverified`.
-- Outside audit filenames sanitize `enterpriseId` and verify resolved path containment within the target record directory.
-- `newRecoveryCode()` and `newCode()` use unbiased random selection (`crypto.randomInt`).
-
-### US-6: Accessible, Reduced-Motion Terminal Activity Feedback
-**As an** operator using a terminal screen reader or preferring reduced motion during local LLM inference,
-**I want** Arturo to replace rapid 90ms spinner redraws with a single static status line when accessibility/no-color preferences are set,
-**So that** long-running commands remain usable without flooding assistive technology.
+### US-03: Enforce Least-Privilege `email-read` Isolation Across Departments
+**As a** Compliance Officer (`Priya Nair`),
+**I want** inbound claim emails to be readable strictly by explicitly authorised `Claims Intake Desk` Workers and refused for all downstream AI Workers,
+**So that** raw customer emails and sender PII cannot leak across departments.
 
 **Acceptance Criteria:**
-- When `NO_COLOR` is non-empty, `ARTURO_REDUCED_MOTION` is `1`/`true`, or `TERM=dumb`, `startActivityIndicator` outputs a single static status line once instead of starting a 90ms `\r\x1b[2K` redraw timer.
+- Inbound synthetic claim email files are registered as `kind: "email"` Artefacts.
+- Routing an `email` Artefact to `Claims Intake Desk` (holding `email-read`) succeeds.
+- Attempting to route or execute an `email` Artefact on `Claims Assessment` or `Customer Correspondence` (lacking `email-read`) fails closed with a clear refusal and zero model calls.
+
+### US-04: Isolate Blast Radius with Per-Function Circuit Breakers
+**As an** Operations Director (`Dana Chen`),
+**I want** a degraded AI department (e.g., `Claims Assessment` suffering a 50% error spike) to trip **only its own** circuit breaker while other departments remain operational,
+**So that** a local model/prompt failure cannot cascade across the entire business.
+
+**Acceptance Criteria:**
+- Injecting a degraded wave into `Claims Assessment` trips its HMAC-signed circuit breaker (`3/4/20` or configured threshold) within the first fraction of the batch.
+- `Claims Assessment` runtime automatically transitions to `paused`, halts remaining pass-ons, and creates an escalated Human Task assigned to `Priya Nair` or `Dana Chen`.
+- Sibling Functions (`Claims Intake Desk`, `Customer Correspondence`) remain `running` and unaffected.
+- `/governance` and `/overview` prominently surface `1 circuit breaker TRIPPED`.
+- Only an eligible human signer (`Dana Chen` or `Priya Nair`) can reset the circuit breaker and resume the Function.
+
+### US-05: Catch a Rubber-Stamping AI Guardian via Cryptographic Audit Sampling
+**As a** Compliance Officer (`Priya Nair`),
+**I want** Arturo's HMAC-SHA256 random audit sampling to pull a fraction of AI-passed results into Human Tasks,
+**So that** even if an AI `guardian` silently drifts into rubber-stamping every output, humans catch it.
+
+**Acceptance Criteria:**
+- In the stress test where the `guardian` returns `VERDICT: PASS` on every defective claim, Arturo's cryptographic 5% audit sampler selects defective outputs into `random-audit-sample` Human Tasks without relying on the `guardian`'s judgment.
+- Audit selection is deterministic per `(functionId, sourceTaskId)` using the local signing secret so AI Workers cannot predict or game which Tasks are sampled.
+
+### US-06: Enforce Human Role Boundaries & Fail-Closed Tamper Detection
+**As an** Operations Director (`Dana Chen`),
+**I want** limited human staff (`Sam Taylor`) to be refused from signing off work, granting `email-read`, or resetting circuit breakers, and any tampered oversight rule in SQLite to fail closed,
+**So that** neither internal privilege misuse nor storage tampering can silently disable fleet governance.
+
+**Acceptance Criteria:**
+- `Sam Taylor` (`task` mode, no sign-off grant) is refused when attempting `/task signoff`, `/workers grant ... email-read`, and `/function update ... --reset-circuit-breaker`.
+- Modifying a persisted oversight rule in SQLite invalidates its HMAC, immediately pauses the affected Business Function on the next evaluation, and creates an integrity-failure escalation Human Task.
+
+### US-07: Inspect the Seeded 120+-Worker Company Live in the Native Terminal
+**As an** evaluator or operator,
+**I want** to open `npm run ui` against the seeded Southern Cross Claims sandbox and inspect `/overview`, `/governance`, `/workers`, `/functions`, and `/human-tasks`,
+**So that** I can verify that Arturo's real terminal UI stays legible and actionable at 120+-worker scale.
+
+**Acceptance Criteria:**
+- A single CLI command seeds and prints clear instructions (or launches directly) to open `npm run ui` against the isolated `.data/claims-fleet` sandbox.
+- Live `/overview`, `/governance`, `/workers`, `/functions`, and `/human-tasks` render cleanly without truncating critical governance warnings or flooding the screen unreadably with 120+ raw worker entries (exact presentation specified in Stage 2 UX Spec).
 
 ---
 
 ## 5. Non-Functional Requirements
-- **Security & Trust Boundaries:** Preserve all HMAC signatures on approvals, policies, result sign-offs, owner sign-in, and recovery records; preserve fail-closed host sandbox (`ARTURO_WORKER_SANDBOX_MODE=required`), outbound HTTP allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`), and local-first model routing. Never log or persist plaintext passwords or recovery codes.
-- **Reliability & Atomicity:** All multi-step SQLite identity mutations wrap in SQLite transactions (`runtimeDb.transaction`) paired with pre-flight outside-directory verification.
-- **Performance:** Replace blocking `crypto.scryptSync` inside asynchronous recovery verification (`checkOwnerRecoveryCode`) with async `crypto.scrypt` where practical, or keep CLI responsiveness unimpaired during interactive checks.
-- **Quality & Testability:** `npm run build` (`tsc --noEmit`) must exit `0`; `npm run test:run` must achieve 100% pass rate across all test suites; every test file (specifically including `uiOwnerPassword.test.ts` Test 3) must pass both in full-suite runs and when executed in isolation (`-t`).
-- **Accessibility & Compliance:** Conform to WCAG 2.2.2 (Pause, Stop, Hide) and WCAG 4.1.3 (Status Messages) for terminal status indicators, and Apache License 2.0 hygiene across all tracked files (no secrets or `.env` committed).
+
+### 5.1 Performance
+- Full sandbox seeding of 3 humans + 120+ AI Workers + 5 Business Functions completes in **< 5 seconds** locally.
+- Automated Vitest verification suite for the scenario completes in **< 15 seconds** (no live LLM network calls required in CI).
+- Interactive `/overview`, `/governance`, and `/workers` queries on a 120+-worker SQLite database respond in **< 500 ms**.
+
+### 5.2 Security & Trust Boundaries
+- All Tasks created strictly via `createTask` (satisfying `src/task/startPaths.test.ts`).
+- Every AI Worker strictly enforces **one and only one** archetype (`normalizeWorkerCapabilities`).
+- All oversight rules, pass-on gates, and approvals remain HMAC-signed with fail-closed verification.
+- Zero real secrets, real email credentials, or real customer PII committed or stored; all synthetic fixtures stay placeholder-only.
+- Sandbox seeding must never mutate or wipe the operator's default `cli/worker-runtime.db`.
+
+### 5.3 Compliance & Conformance
+- Scenario documentation under `cli/docs/scenarios/` passes `uiScenarioDocsConformance.test.ts` (uses only primary `/help` commands and documented flags, valid relative links, explicit verification steps, and safe completion condition).
+- All newly introduced or modified capabilities/UI outputs pass `abilities.test.ts`, `uiGuidedFormHelp.test.ts`, `uiHelpEntries.test.ts`, and `resetRegistry.test.ts`.
+- Full `cd cli && ./node_modules/.bin/tsc --noEmit` and `npm run test:run` pass with zero regressions.
 
 ---
 
 ## 6. Open Questions / Future Considerations
-- Should `/owner-change recover` eventually be exposed under a dedicated top-level alias (e.g., `/owner-recover`) in addition to `/owner-change recover`, or is updating `/owner-password` + `/owner-change` summaries sufficient for the initial demo release?
-- For live demonstrations where Ollama latency varies by machine, should a documented demo checklist specify a recommended local model (e.g., `qwen2.5:latest` / `llama3.2:latest`) and fallback verification steps?
-- Post-demo future direction: scripted demo verification harness (`npm run ui:bot:isolated`) covering the new `/setup` + `/owner-change recover` flows end-to-end.
+
+1. **Terminal UI pagination / grouping at 120+ Workers:** `/workers` currently lists every Worker flat so nothing is hidden; Stage 2 (UX Designer) should design how `/workers` and `/overview` stay scannable with 120+ Workers (e.g., grouping by Function/archetype with counts plus drill-down filtering) without violating existing `/workers` help/conformance tests.
+2. **Cross-Function `observer` Automation (Future):** Today's `observer` Workers are registered and staffed for read-only oversight; a future phase could wire scheduled `observer` Tasks that automatically inspect cross-department rejection trends and propose breaker threshold adjustments for human approval.
+3. **Interactive Live-Model Spot Check (Optional):** Evaluators with Ollama running locally can run live `/task` calls inside the seeded sandbox to observe real local-model outputs flowing through the same seeded `guardian` and circuit-breaker gates.

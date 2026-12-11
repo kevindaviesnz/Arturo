@@ -1,81 +1,71 @@
-# Code & Security Review Report (`03-CODE-REVIEW`)
+```markdown
+# Code Review Report — Stage 4 (Scenario 053: Southern Cross Claims & Fleet-Scale Terminal UX)
 
-**Branch:** `owner-recovery-code`  
-**Specs Audited Against:** `docs/pipeline/01-BRD.md`, `docs/pipeline/02-UX-SPEC.md`, `THREAT_MODEL.md` (items 4 & 36), `AGENTS.md`  
-**Verdict:** **APPROVED WITH MINOR REVISIONS** (2 Major edge-case fixes + 3 Minor alignment fixes recommended before final QA sign-off; zero Critical vulnerabilities found).
-
----
-
-## 1. Executive Summary
-
-Stage 3 cleanly resolved all 8 original security/atomicity defects on `owner-recovery-code` and implemented the full CLI UX & WCAG accessibility specification (`uiPromptState.ts`, prompt badges, Tab completion, masked empty-Enter reprompts, progressive `/help`, `"Go-ahead approvals:"` wording, static reduced-motion activity indicator, and removal of stale `"company page"` copy).
-
-An independent, line-by-line audit of the trust-boundary surfaces (`cli/src/identity/`, `cli/src/setup/`, `cli/src/reset/`, `cli/src/runtime/`, `cli/src/ui/`) found **0 Critical** issues, **2 Major** edge-case hardening items, and **3 Minor** spec-alignment improvements.
-
----
-
-## 2. Findings by Severity
-
-### Critical
-*None.*
+**Reviewed Files:**
+- `cli/src/ui/uiWorkerEntries.ts`
+- `cli/src/ui/uiOverviewEntries.ts`
+- `cli/src/ui/uiCommandHandlers.ts`
+- `cli/src/ui/uiCommandHelp.ts`
+- `cli/src/ui/uiPromptState.ts`
+- `cli/src/scenarios/claimsFleetSeed.ts`
+- `cli/src/scenarios/claimsFleetScenario.ts`
+- `cli/src/scenarios/runClaimsFleetScenario.ts`
+- `cli/src/scenarios/tryClaimsFleet.ts`
+- `cli/src/ui/uiWorkerFleetSummary.test.ts`
+- `cli/src/scenarios/claimsFleetScenario.test.ts`
+- `cli/package.json`
 
 ---
 
-### Major
+## Findings
 
-#### M-1: Owner handover does not fail closed if old recovery-code revocation's outside audit write fails
-- **Location:** `cli/src/identity/ownerRecoveryCode.ts:434-437`, `cli/src/identity/ownerChange.ts:264-289`, `cli/src/identity/ownerRecoveryHooks.ts:11,33-40`
-- **Issue:** `revokeOwnerRecoveryCode` now returns `Refusal | undefined` when `writeRecoveryRecord("revoked", ...)` refuses, preventing silent database mutation without an outside record. However, `revokeOwnerRecoveryOnOwnerChange` still returns `void` and discards that refusal. Inside `completeOwnerChange`, `applyOwnerChange` invokes `runOwnerRecoveryRevokeOnOwnerChange(...)`; if `ownerRecoveryRecordDirectory()` is unwritable (e.g., broken subdirectory permissions) while `ownerChangeRecordDirectory()` succeeds, the handover commits with the previous owner's recovery code still live in `owner_recovery_codes`.
-- **Fix:** Return `Refusal | undefined` from `revokeOwnerRecoveryOnOwnerChange` / `runOwnerRecoveryRevokeOnOwnerChange`, check it inside `applyOwnerChange`, and throw `RefusalRollback` inside `completeOwnerChange`'s transaction so a handover can never commit with the prior owner's recovery code still live.
+- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:128-144` (`createUiOverviewEntries`)
+- **Severity:** High
+- **Category:** Security Vulnerabilities
+- **Explanation:** `trippedOversight` includes both legitimately tripped breakers (`item.state.tripped`) and rules that failed HMAC verification (`!item.verified`). When `!item.verified`, the `Next move` block reads `rule.auditAssignee` and `rule.setBy` directly from the unverified/tampered SQLite JSON payload and interpolates it into a suggested CLI recovery command (`--as "${firstAssignee}"`). Worse, it labels a tampered rule identically to a normal tripped circuit breaker and suggests `--reset-circuit-breaker`, which does not re-sign a corrupted oversight rule and trusts untrusted tampered fields.
 
-#### M-2: `ESC` does not cancel masked recovery/handover/decision prompts, and `"cancel"` is rejected on them
-- **Location:** `cli/src/ui/uiOwnerSignIn.ts:69-72,140-200`, `cli/src/ui/lineInterface.ts:978`
-- **Issue:** `lineInterface.ts:978` triggers `ESC` cancellation only when `isGuidedFlowOpen()` is `true`. `isGuidedFlowOpen()` calls `isResetFlowOpen()` → `isOwnerSignInOpen()`, which checks `pending` and `passwordPending` but omits `decisionPassword`, `handoverPassword`, `recoveryCodePending`, and `recoveryCompletePending`. Additionally, when `ESC` dispatches `routeUiLine("cancel")`, `answerDecisionOrHandoverPassword` checks only `/^q$/i` rather than `QUIT_WORDS` (`q`, `quit`, `cancel`), so `ESC` and typing `cancel` fail to exit those prompts.
-- **Fix:** Include active decision/handover/recovery secret prompts in `isOwnerSignInOpen` (or `isGuidedFlowOpen`) and match `QUIT_WORDS` (`q`, `quit`, `cancel`) inside `answerDecisionOrHandoverPassword`.
+- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:40-43` (`createUiOverviewEntries`) and `cli/src/ui/uiWorkerEntries.ts:249-252` (`formatFleetWorkerSummary`)
+- **Severity:** Medium
+- **Category:** Maintainability
+- **Explanation:** Both functions compute the human-to-AI oversight ratio via `1:${Math.round(aiWorkers / humanWorkers)}`. Whenever `aiWorkers < humanWorkers / 2` (for example, 3 humans and 1 AI worker), `Math.round(1 / 3)` evaluates to `0` and displays a misleading `1:0 ratio`. In addition, the human/AI counting and ratio formatting logic is duplicated across both files.
 
----
+- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:197-209` (`resetClaimsFleetStores`)
+- **Severity:** Medium
+- **Category:** Maintainability
+- **Explanation:** `resetClaimsFleetStores` clears 11 stores but does not clear `organisationIdentity`, `companySignIn`, `approvalChains`, or `runtimeEvents`. Because `runClaimsFleetGovernanceScenario` calls `seedClaimsFleetEnterprise` five times in one process, orphaned identity/sign-off rows and runtime events from previous iterations accumulate in SQLite across runs instead of resetting cleanly.
 
-### Minor
+- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:56` (`CLAIMS_FLEET_DATA_DIRECTORY`), `cli/src/scenarios/runClaimsFleetScenario.ts:17-36` (`main`), and `cli/src/scenarios/tryClaimsFleet.ts:16-26` (`main`)
+- **Severity:** Medium
+- **Category:** Maintainability
+- **Explanation:** `CLAIMS_FLEET_DATA_DIRECTORY` is exported from `claimsFleetSeed.ts` but never imported anywhere (dead export), while `runClaimsFleetScenario.ts` and `tryClaimsFleet.ts` duplicate `CLI_DIR`, `SANDBOX_DIR`, directory recreation, and the four `process.env` sandbox-isolation assignments verbatim.
 
-#### m-1: Lockout outside-audit record failure is silently ignored
-- **Location:** `cli/src/identity/ownerRecoveryCode.ts:467`
-- **Issue:** When 5 wrong recovery codes trigger the 24-hour lockout in `checkOwnerRecoveryCode`, `writeRecoveryRecord("locked", ...)` discards its return value. Per `01-BRD.md` Section 3, lockout record failures should be handled explicitly. (The lockout in SQLite must still remain enforced fail-closed — a disk failure must never disable brute-force lockout.)
-- **Fix:** Capture `const lockedWritten = writeRecoveryRecord("locked", ...)` and, if refused, log an authority warning and emit a `broadcastEvent("identity.owner-recovery", "warn", ...)` noting that the outside lockout file could not be written while the lockout itself remains active.
+- **Line/Function:** `cli/src/scenarios/claimsFleetScenario.ts:121-571` (`runClaimsFleetGovernanceScenario`)
+- **Severity:** Medium
+- **Category:** Testability
+- **Explanation:** `runClaimsFleetGovernanceScenario` is a 450-line monolithic function that couples topology checks, steady-state simulation, and all five stress tests into a single body with repeated pass-on/verdict boilerplate and unexplained magic numbers (`0.05`, `0.01`, `0.99`, `0.5`, `30`, `424242`, `1_700_600_000_000`). Individual stress tests cannot be unit-tested or reused independently without running the full ~12-second sequence.
 
-#### m-2: Spec-alignment gaps in Tab completion (`/governance`) and `/overview` welcome text
-- **Location:** `cli/src/ui/uiPromptState.ts:39-70`, `cli/src/ui/uiOverviewEntries.ts:46`
-- **Issue:**
-  1. `01-BRD.md` US-3 Acceptance Criterion 2 explicitly lists `/governance` among first-level subcommand completions, but `UI_SUBCOMMAND_COMPLETIONS` omits `"/governance": ["policy"]`.
-  2. `01-BRD.md` US-1 requires the empty-state startup hint and `/overview` to align on one consistent starting recommendation. `lineInterface.ts:256` recommends `/setup (or /enterprise)`, while `uiOverviewEntries.ts:46` still lists only `/enterprise`.
-- **Fix:** Add `"/governance": ["policy"]` to `UI_SUBCOMMAND_COMPLETIONS` (with test coverage in `uiPromptState.test.ts`), and align `uiOverviewEntries.ts:46` to `/setup` (mentioning `/enterprise` as alias if needed for existing tests).
+- **Line/Function:** `cli/src/scenarios/claimsFleetSeed.ts:464` (`seedInspectableClaimsFleetSnapshot` docblock)
+- **Severity:** Medium
+- **Category:** Documentation & Comments
+- **Explanation:** The docblock states the function seeds "20 completed steady-state claim tasks across Intake, Assessment, Correspondence", which contradicts the implementation at lines 485-488 where the 20 steady-state tasks run only on `intake` and `correspondence` (with `assessment` running only the 3 rejected drift tasks at lines 517-539).
 
-#### m-3: Silent restart on blank confirmation in `/setup` password step
-- **Location:** `cli/src/setup/setupFlow.ts:475-479`
-- **Issue:** In `stage === "owner-password-again"`, pressing empty `Enter` falls into `trimmed !== state.password` and silently restarts `askOwnerPassword(...)` without telling the operator why.
-- **Fix:** When `!trimmed` in `owner-password-again`, re-ask for the confirmation password with a brief note (`"Type the same password again to confirm, or type b to go back."`), and when passwords differ, note `"Those passwords did not match."` before re-asking.
+- **Line/Function:** `cli/src/ui/uiWorkerEntries.ts:193-201` (`formatChapterWorkerItem`), `cli/src/scenarios/claimsFleetSeed.ts:223-227, 385-391, 417-422, 470-474`, and `cli/src/scenarios/claimsFleetScenario.ts:121-124, 580-583`
+- **Severity:** Medium
+- **Category:** Documentation & Comments
+- **Explanation:** `formatChapterWorkerItem`'s JSDoc omits the newly added `activeJobCount` parameter, making its doc header incomplete. Exported functions in `claimsFleetSeed.ts` and `claimsFleetScenario.ts` omit parameter, return, and `SIDE EFFECT` annotations (SQLite writes, temp file creation/deletion) despite the repository's JSDoc convention used across `uiWorkerEntries.ts` and `oversightGovernance.ts`.
 
----
+- **Line/Function:** `cli/src/scenarios/claimsFleetScenario.ts:151-194, 325-353, 406-430` (`runClaimsFleetGovernanceScenario`)
+- **Severity:** Low
+- **Category:** Performance & Efficiency
+- **Explanation:** Executing ~420 Tasks through `createClaimsFleetCompletedTask` → `createTask` against 123 registered Workers takes ~12 seconds in Vitest (still within the 15-second NFR, though close to the ceiling). The cost comes from repeatedly resolving staffed Workers across 120 AI records per Task creation.
 
-## 3. Security & Trust-Boundary Checklist (Verified Passing)
+- **Line/Function:** `cli/src/ui/uiWorkerEntries.ts:157-178` (`countUiCurrentWorkerJobs`)
+- **Severity:** Low
+- **Category:** Maintainability
+- **Explanation:** `countUiCurrentWorkerJobs` retains a duplicated inline array literal of active job statuses instead of reusing the `ACTIVE_JOB_STATUSES` set introduced at line 30.
 
-| Control / Invariant | Status | Evidence |
-|---|---|---|
-| No plaintext recovery code or password in SQLite, authority log, Events, or outside audit records | **PASS** | Salted 64-byte `scrypt` hash in `ownerRecoveryCode.ts`; masked input & history scrub in `lineInterface.ts:859,998`; verified by `ownerRecoveryCode.test.ts` |
-| Unbiased cryptographic random generation | **PASS** | `crypto.randomInt(0, ALPHABET.length)` in `ownerRecoveryCode.ts:160` and `companySignIn.ts:387` |
-| Constant-time signature & hash comparisons | **PASS** | `crypto.timingSafeEqual` in `ownerAuditRecord.ts:39` and `ownerRecoveryCode.ts:224` |
-| Non-blocking recovery verification | **PASS** | `hashCodeAsync` (`util.promisify(crypto.scrypt)`) used in `checkOwnerRecoveryCode` |
-| Path-traversal defense on outside audit records | **PASS** | `sanitizedRecordSegment` strips `.` and separators; `resolvedFile.startsWith(resolvedDir + path.sep)` enforced before `writePrivateFileAtomic` + read-back check (`ownerAuditRecord.ts:54-113`) |
-| Atomicity on recovery completion, code rotation, password setup, and `/setup` owner creation | **PASS** | Pre-flight outside folder checks + `runtimeDb.transaction` rollback sentinels across `ownerRecoveryCode.ts`, `companySignIn.ts`, `setupFlow.ts` (including in-memory `removeWorker` rollback) |
-| Fail-closed late-binding hooks | **PASS** | `ownerRecoveryHooks.ts` lazy-loads `./ownerRecoveryCode` and throws if still unregistered |
-| Bidirectional conflict check (`owner_changes` ↔ `owner_recoveries`) | **PASS** | `requestOwnerChange` (`ownerChange.ts:196-198`) and `requestOwnerRecovery` (`ownerRecoveryCode.ts:595-600`) both refuse on `"waiting"` or `"unverified"` |
-| Live clock in interactive `/owner-change` callbacks | **PASS** | `runOwnerChangeCommand(args, now?: number)` forwards `now` only when explicitly injected (`ownerChangeCommand.ts:42-103`) |
-| Fixed security constants (no env/flag bypass) | **PASS** | `OWNER_RECOVERY_MAX_GUESSES = 5`, `OWNER_RECOVERY_LOCKOUT_HOURS = 24`, `OWNER_CHANGE_LOOSENING_HOURS = 12` in `chainLimits.ts` |
-| Bot-mode isolation on recovery | **PASS** | `botRefusal()` fails closed at entry of `requestOwnerRecovery` and `completeOwnerRecovery` |
-| WCAG 2.2.2 / 4.1.3 static activity mode | **PASS** | `shouldUseStaticActivityMode` honors `NO_COLOR`, `ARTURO_REDUCED_MOTION=1|true`, `TERM=dumb` (`uiActivityIndicator.ts:124-137`) |
-| Zero stale `"company page"` user-facing copy | **PASS** | Removed across `uiCommandHelp.ts`, `uiCommandLongHelp.ts`, `uiWebSearchEntries.ts`, `webSearchSwitch.ts`; guarded by `uiHelpEntries.test.ts` and `uiOwnerPassword.test.ts` |
-
----
-
-## 4. Recommended Next Step
-
-Apply the 5 small fixes above (**M-1**, **M-2**, **m-1**, **m-2**, **m-3**), re-run `tsc --noEmit` and affected tests, then advance to **Stage 5: QA Verification** (`docs/pipeline/04-QA-REPORT.md`).
+- **Line/Function:** `cli/src/ui/uiOverviewEntries.ts:1-5`
+- **Severity:** Low
+- **Category:** Coding Conventions
+- **Explanation:** `isWorkerAvailableForNewTask` (line 1) and `listWorkers` (line 5) are imported in two separate statements from the same module (`../control/workers`), and the file lacks a module-level header comment.
+```

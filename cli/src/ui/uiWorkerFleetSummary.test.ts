@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  addWorker,
+  listWorkers,
+  registerAiWorker,
+} from "../control/workers";
+import {
+  resetClaimsFleetStores,
+  seedClaimsFleetEnterprise,
+  seedInspectableClaimsFleetSnapshot,
+} from "../scenarios/claimsFleetSeed";
+import { runtimeDb } from "../storage/runtimeDatabase";
+import { handleUiCommand } from "./uiCommandHandlers";
+import { createUiOverviewEntries } from "./uiOverviewEntries";
+import {
+  createWorkerEntries,
+  FLEET_SUMMARY_THRESHOLD,
+  formatHumanToAiRatio,
+  readWorkerEntries,
+} from "./uiWorkerEntries";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+describe("Fleet-scale /workers summary and /overview triage UX", () => {
+  afterEach(() => {
+    resetClaimsFleetStores();
+  });
+
+  it("keeps the flat numbered Worker list unchanged for teams at or below 20 Workers", () => {
+    resetClaimsFleetStores();
+    addWorker({
+      name: "Dana Chen",
+      displayName: "Dana Chen",
+      kind: "human",
+      humanMode: "approval",
+      archetype: "guardian",
+      capabilities: ["human-review"],
+      run: function* (input: unknown) {
+        return input;
+      },
+    });
+    for (let i = 1; i <= FLEET_SUMMARY_THRESHOLD - 1; i += 1) {
+      registerAiWorker(`Small Team Worker ${i}`, "analyst");
+    }
+
+    const entries = readWorkerEntries();
+    expect(entries).toHaveLength(1);
+    const body = entries[0]!.body;
+    expect(body).toContain("1.\n  Dana Chen");
+    expect(body).toContain(`${FLEET_SUMMARY_THRESHOLD}.\n  Small Team Worker ${FLEET_SUMMARY_THRESHOLD - 1}`);
+    expect(body).not.toContain("Run /workers all");
+  });
+
+  it("renders a compact summary-first view (< 35 lines) for 123 Workers and supports /workers all drill-down", async () => {
+    seedClaimsFleetEnterprise();
+    const workers = listWorkers();
+    expect(workers.length).toBe(123);
+
+    const summaryEntries = createWorkerEntries(workers);
+    expect(summaryEntries).toHaveLength(1);
+    const summaryBody = summaryEntries[0]!.body;
+    const summaryLines = summaryBody.split("\n");
+
+    // Compact & accessible (< 35 lines vs ~1,000 lines flat)
+    expect(summaryLines.length).toBeLessThan(35);
+    expect(summaryBody).toContain("Workers — 123 total (3 humans · 120 AI · 1:40 ratio)");
+    // All 3 Humans listed in full at the top with participation modes
+    expect(summaryBody).toContain("Dana Chen · approval");
+    expect(summaryBody).toContain("Priya Nair · approval");
+    expect(summaryBody).toContain("Sam Taylor · task");
+    // AI Workers grouped by single archetype with explicit email-read counts
+    expect(summaryBody).toContain("assistant: 20 AI (20 available · 20 with email-read)");
+    expect(summaryBody).toContain("analyst: 30 AI (30 available)");
+    expect(summaryBody).toContain("creator: 30 AI (30 available)");
+    expect(summaryBody).toContain("guardian: 30 AI (30 available)");
+    expect(summaryBody).toContain("observer: 10 AI (10 available)");
+    expect(summaryBody).toContain("email-read permission: 20 of 123 Workers");
+    expect(summaryBody).toContain("Run /workers all");
+    // No ANSI escape codes in entry body (WCAG / NO_COLOR compliance)
+    expect(summaryBody).not.toMatch(/\x1b\[/);
+
+    // `/workers all` bypasses grouping and renders every Worker untruncated
+    const allEntries = await handleUiCommand("/workers", ["all"]);
+    expect(allEntries).toHaveLength(1);
+    expect(allEntries[0]!.body).toContain("123.\n");
+    expect(allEntries[0]!.body).toContain("Fleet Watchdog 10");
+  });
+
+  it("surfaces human-to-AI ratio in /overview and elevates TRIPPED circuit breakers into Next move", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-overview-fleet-"));
+    try {
+      seedInspectableClaimsFleetSnapshot(tmpDir);
+      const overview = createUiOverviewEntries();
+
+      const pulse = overview.find((entry) => entry.label === "Execution pulse");
+      expect(pulse).toBeDefined();
+      expect(pulse!.body).toContain("123/123 (3 humans · 120 AI · 1:40 ratio)");
+
+      const nextMove = overview.find((entry) => entry.label === "Next move");
+      expect(nextMove).toBeDefined();
+      expect(nextMove!.body).toContain("1 circuit breaker TRIPPED");
+      expect(nextMove!.body).toContain("Claims Assessment PAUSED");
+      expect(nextMove!.body).toContain("/human-tasks");
+      expect(nextMove!.body).toContain(
+        '/function update "Claims Assessment" --reset-circuit-breaker --as "Priya Nair"'
+      );
+      expect(nextMove!.body).not.toMatch(/\x1b\[/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("never rounds human-to-AI ratios to 1:0 when humans outnumber AI", () => {
+    expect(formatHumanToAiRatio(3, 120)).toBe("1:40 ratio");
+    expect(formatHumanToAiRatio(3, 1)).toBe("3:1 ratio");
+    expect(formatHumanToAiRatio(2, 1)).toBe("2:1 ratio");
+    expect(formatHumanToAiRatio(2, 5)).toBe("1:2.5 ratio");
+    expect(formatHumanToAiRatio(0, 10)).toBeUndefined();
+    expect(formatHumanToAiRatio(3, 0)).toBeUndefined();
+  });
+
+  it("refuses to interpolate tampered oversight rule fields into /overview Next move", () => {
+    const seeded = seedClaimsFleetEnterprise();
+    const fnId = seeded.functions.assessment.id;
+    const raw = runtimeDb
+      .prepare("SELECT record_json FROM function_oversight_rules WHERE function_id = ?")
+      .get(fnId) as { record_json: string };
+    const tampered = {
+      ...(JSON.parse(raw.record_json) as Record<string, unknown>),
+      auditAssignee: 'Mallory"; evil-inject',
+      setBy: 'Mallory"; evil-inject',
+    };
+    runtimeDb
+      .prepare("UPDATE function_oversight_rules SET record_json = ? WHERE function_id = ?")
+      .run(JSON.stringify(tampered), fnId);
+
+    const overview = createUiOverviewEntries();
+    const nextMove = overview.find((entry) => entry.label === "Next move");
+    expect(nextMove).toBeDefined();
+    expect(nextMove!.body).toContain("FAILED HMAC INTEGRITY");
+    expect(nextMove!.body).toContain("Claims Assessment PAUSED");
+    expect(nextMove!.body).not.toContain("Mallory");
+    expect(nextMove!.body).not.toContain("evil-inject");
+    expect(nextMove!.body).not.toContain("--reset-circuit-breaker");
+    expect(nextMove!.body).toContain("--circuit-breaker");
+  });
+});

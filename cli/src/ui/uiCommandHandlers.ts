@@ -11856,6 +11856,10 @@ if (command === "/workers") {
     }
   }
 
+  if (args[0] === "all") {
+    return readWorkerEntries({ showAll: true });
+  }
+
   if (args[0] === "inspect") {
     return [
       readWorkerInspectionEntry(
