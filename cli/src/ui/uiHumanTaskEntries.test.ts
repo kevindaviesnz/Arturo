@@ -96,5 +96,27 @@ describe(
         });
       }
     );
+
+    it(
+      "displays plain-English purpose for safety-stop escalations",
+      () => {
+        const entries = createHumanTaskEntries([
+          {
+            id: "human-task-9",
+            status: "open",
+            createdAt: 9,
+            title: 'Safety stop: "Ring Rollout & Watchdogs" was paused',
+            owner: "Meera Patel",
+            purpose: "circuit-breaker-escalation",
+            instructions: 'Once you have fixed the problem, run /resume to turn "Ring Rollout & Watchdogs" back on.',
+            handoverJobId: "missing-job-fallback",
+          },
+        ] as never);
+
+        expect(entries[0]!.body).toContain("purpose: Safety stop");
+        expect(entries[0]!.body).toContain("work to act on: missing-job-fallback");
+        expect(entries[0]!.body).not.toContain("circuit-breaker-escalation");
+      }
+    );
   }
 );

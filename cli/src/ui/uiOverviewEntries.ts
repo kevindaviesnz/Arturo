@@ -36,6 +36,37 @@ function summarizeInlineTaskTitle(raw: string | undefined): string {
   return `${clean.slice(0, MAX_INLINE_TASK_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
+function resolveInlineTaskTitle(
+  raw: string | undefined,
+  jobsById: ReadonlyMap<string, { readonly task?: string }>,
+  seen: ReadonlySet<string> = new Set()
+): string {
+  const cleaned = (raw ?? "")
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const reviewMatch = cleaned.match(/^Review the result of ([^\s]+) against\b/i);
+  if (reviewMatch) {
+    const refId = reviewMatch[1]!;
+    if (!seen.has(refId)) {
+      const referenced = jobsById.get(refId);
+      if (referenced?.task) {
+        const nextSeen = new Set(seen);
+        nextSeen.add(refId);
+        const refTitle = resolveInlineTaskTitle(referenced.task, jobsById, nextSeen);
+        const maxInner = MAX_INLINE_TASK_TITLE_CHARS - 'Review ""'.length;
+        const inner =
+          refTitle.length <= maxInner
+            ? refTitle
+            : `${refTitle.slice(0, maxInner - 1).trimEnd()}…`;
+        return `Review "${inner}"`;
+      }
+    }
+  }
+  return summarizeInlineTaskTitle(cleaned);
+}
+
 function formatPlainSafetyStopReason(raw: string | undefined): string {
   const clean = summarizeInlineTaskTitle(raw);
   if (!raw?.trim()) return "A safety check failed.";
@@ -87,7 +118,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     const job = jobsById.get(chain.jobId);
     approvalStartItems.push({
       id: chain.jobId,
-      title: summarizeInlineTaskTitle(job?.task),
+      title: resolveInlineTaskTitle(job?.task, jobsById),
     });
   }
   for (const job of jobs) {
@@ -95,13 +126,13 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     seenApprovalIds.add(job.id);
     approvalStartItems.push({
       id: job.id,
-      title: summarizeInlineTaskTitle(job.task),
+      title: resolveInlineTaskTitle(job.task, jobsById),
     });
   }
 
   const signOffItems = listJobsWaitingForSignOff().map((job) => ({
     id: job.id,
-    title: summarizeInlineTaskTitle(job.task),
+    title: resolveInlineTaskTitle(job.task, jobsById),
   }));
 
   if (enterprises.length === 0) {
@@ -163,40 +194,40 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
         : "";
     attentionLines.push(
       `[STOPPED FOR SAFETY] ${areaDisplay} ${labels.length === 1 ? "was" : "were"} paused${taskCountNote}.`,
-      `  Why: ${formatPlainSafetyStopReason(firstTrip.state.tripReason)}`,
-      "  Step 1: Run /human-tasks to read what went wrong.",
-      "  Step 2: Once fixed, run /resume to turn it back on."
+      `Why: ${formatPlainSafetyStopReason(firstTrip.state.tripReason)}`,
+      "Step 1: Run /human-tasks to read what went wrong.",
+      "Step 2: Once fixed, run /resume to turn it back on."
     );
   }
 
   if (approvalStartItems.length > 0) {
     if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push("Tasks waiting for approval to start:");
-    for (const item of approvalStartItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
-      attentionLines.push(`  ${item.title} (${item.id})`);
-    }
+    approvalStartItems.slice(0, MAX_INLINE_ATTENTION_TASKS).forEach((item, index) => {
+      attentionLines.push(`${index + 1}. ${item.title}`);
+    });
     const extraApprovals = approvalStartItems.length - MAX_INLINE_ATTENTION_TASKS;
     if (extraApprovals > 0) {
-      attentionLines.push(`  +${extraApprovals} more (run /approvals to see all)`);
+      attentionLines.push(`+${extraApprovals} more (run /approvals to see all)`);
     }
     const firstId = approvalStartItems[0]!.id;
     attentionLines.push(
-      `  Run /approve ${firstId} to approve it (or /approvals to inspect).`
+      `Run /approve ${firstId} to approve it (or /approvals to inspect).`
     );
   }
 
   if (signOffItems.length > 0) {
     if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push("Tasks waiting for sign-off:");
-    for (const item of signOffItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
-      attentionLines.push(`  ${item.title} (${item.id})`);
-    }
+    signOffItems.slice(0, MAX_INLINE_ATTENTION_TASKS).forEach((item, index) => {
+      attentionLines.push(`${index + 1}. ${item.title}`);
+    });
     const extraSignOffs = signOffItems.length - MAX_INLINE_ATTENTION_TASKS;
     if (extraSignOffs > 0) {
-      attentionLines.push(`  +${extraSignOffs} more (run /waiting to see all)`);
+      attentionLines.push(`+${extraSignOffs} more (run /waiting to see all)`);
     }
     attentionLines.push(
-      "  Run /signoff to read and sign off a finished task."
+      "Run /signoff to read and sign off a finished task."
     );
   }
 
@@ -222,10 +253,10 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     businessLines.push(enterprise.name);
     const mission = enterprise.mission || enterprise.description;
     if (mission) {
-      businessLines.push(`  ${mission}`);
+      businessLines.push(`Purpose: ${mission}`);
     }
     if (owned.length === 0) {
-      businessLines.push("Areas  none set up yet");
+      businessLines.push("Areas: none set up yet");
     } else {
       const areaStatuses = owned.map((def) => {
         const rt = runtimes.find((r) => r.id === def.runtimeId || r.id === def.id);
@@ -259,12 +290,15 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
           : areaStatuses;
       const visible = ordered.slice(0, 6);
       const hiddenCount = ordered.length - visible.length;
-      visible.forEach((area, index) => {
-        const prefix = index === 0 ? "Areas  " : "       ";
-        businessLines.push(`${prefix}"${area.label}" ${area.stateLabel}`);
+      const maxQuotedWidth = Math.max(...visible.map((area) => area.label.length + 2));
+      businessLines.push("Areas:");
+      visible.forEach((area) => {
+        const quoted = `"${area.label}"`;
+        const pad = " ".repeat(Math.max(1, maxQuotedWidth - quoted.length + 1));
+        businessLines.push(`${quoted}${pad}${area.stateLabel}`);
       });
       if (hiddenCount > 0) {
-        businessLines.push(`       +${hiddenCount} more (run /functions to see all)`);
+        businessLines.push(`+${hiddenCount} more (run /functions to see all)`);
       }
     }
   }
@@ -283,7 +317,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     workParts.push(`${openHandBacks} handed back`);
   }
   if (workParts.length > 0) {
-    businessLines.push(`Work   ${workParts.join(" · ")}`);
+    businessLines.push("", `Work   ${workParts.join(" · ")}`);
   }
 
   // 3. Compact safety summary with automatic plain-text alerts for any exception.

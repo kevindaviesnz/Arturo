@@ -5301,14 +5301,29 @@ const SIGNOFF_PREVIEW_MAX_CHARS = 1000;
 const SIGNOFF_ANSI_PATTERN =
   /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
 
-function shortSignOffTaskTitle(taskId: string): string {
+function shortSignOffTaskTitle(taskId: string, seen: ReadonlySet<string> = new Set()): string {
   const job = getJob(taskId);
   const raw = (job?.task ?? taskId)
     .replace(SIGNOFF_ANSI_PATTERN, "")
     .replace(/\s+/g, " ")
     .trim();
   if (!raw) return taskId;
-  return raw.length <= 60 ? raw : `${raw.slice(0, 59).trimEnd()}…`;
+  const reviewMatch = raw.match(/^Review the result of ([^\s]+) against\b/i);
+  if (reviewMatch) {
+    const refId = reviewMatch[1]!;
+    if (!seen.has(refId) && getJob(refId)?.task) {
+      const nextSeen = new Set(seen);
+      nextSeen.add(refId);
+      const refTitle = shortSignOffTaskTitle(refId, nextSeen);
+      const maxInner = 68 - 'Review ""'.length;
+      const inner =
+        refTitle.length <= maxInner
+          ? refTitle
+          : `${refTitle.slice(0, maxInner - 1).trimEnd()}…`;
+      return `Review "${inner}"`;
+    }
+  }
+  return raw.length <= 68 ? raw : `${raw.slice(0, 67).trimEnd()}…`;
 }
 
 function formatSignOffTaskPreviewLines(taskId: string): readonly string[] {
@@ -5352,11 +5367,15 @@ function listResumablePausedAreas(): Array<{
     .filter((item) => item.verified && item.state.tripped)
     .map((item) => {
       const def = definitions.find((d) => d.id === item.rule.functionId);
+      const rawReason = item.state.tripReason ?? "A safety check failed.";
+      const plainReason = /deterministic telemetry/i.test(rawReason)
+        ? "A safety test failed on a test server (live servers untouched)."
+        : rawReason;
       return {
         functionId: item.rule.functionId,
         enterpriseId: item.rule.enterpriseId,
         label: def?.label ?? item.rule.functionId,
-        reason: item.state.tripReason ?? "A safety check failed.",
+        reason: plainReason,
       };
     });
 }

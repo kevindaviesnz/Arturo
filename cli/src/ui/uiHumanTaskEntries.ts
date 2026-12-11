@@ -1,11 +1,38 @@
 import {
   listHumanTasks,
 } from "../runtime/humanTaskStore";
+import { getJob } from "../runtime/jobQueue";
 import { filterHumanTasksForActiveSession } from "./uiUserSession";
 
 import {
   WorkStreamEntry,
 } from "./uiState";
+
+const MAX_HUMAN_TASK_REF_CHARS = 80;
+const ANSI_ESCAPE_PATTERN =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f-\x9f]+/g;
+
+function formatTaskReference(jobId: string): string {
+  const raw = getJob(jobId)?.task;
+  if (!raw) return jobId;
+  const clean = raw
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return jobId;
+  return clean.length <= MAX_HUMAN_TASK_REF_CHARS
+    ? clean
+    : `${clean.slice(0, MAX_HUMAN_TASK_REF_CHARS - 1).trimEnd()}…`;
+}
+
+function formatHumanTaskPurpose(purpose: string): string {
+  const trimmed = purpose.trim();
+  if (trimmed === "circuit-breaker-escalation") return "Safety stop";
+  if (trimmed === "oversight-random-audit") return "Random safety check";
+  return trimmed;
+}
 
 type UiHumanTask =
   ReturnType<typeof listHumanTasks>[number];
@@ -60,14 +87,14 @@ export function createHumanTaskWorkStreamEntry(
         ? []
         : [`title: ${task.title}`]),
       ...(task.purpose?.trim()
-        ? [`purpose: ${task.purpose.trim()}`]
+        ? [`purpose: ${formatHumanTaskPurpose(task.purpose)}`]
         : []),
       `instructions: ${task.instructions}`,
       ...(task.sourceJobId
-        ? [`source Task: ${task.sourceJobId}`]
+        ? [`source Task: ${formatTaskReference(task.sourceJobId)}`]
         : []),
       ...(task.handoverJobId
-        ? [`work to act on: ${task.handoverJobId}`]
+        ? [`work to act on: ${formatTaskReference(task.handoverJobId)}`]
         : []),
       ...(task.completedBy
         ? [`completed by: ${task.completedBy}`]

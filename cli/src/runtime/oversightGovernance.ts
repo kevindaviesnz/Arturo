@@ -40,6 +40,7 @@ import {
   saveOversightVerdictRecord,
 } from "../storage/oversightRepository";
 import { createHumanTask } from "./humanTaskStore";
+import { getJob } from "./jobQueue";
 import { appendRuntimeEventToStore } from "./runtimeEventStore";
 import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 
@@ -561,19 +562,34 @@ export function evaluateFunctionOversightAfterVerdict(
 
   if (tripReason && !currentState.tripped) {
     pauseBusinessFunctionRuntime(input.functionId);
-    const recentFailedIds = recent
-      .filter((entry) => entry.verdict === "reject")
-      .slice(-5)
-      .map((entry) => entry.sourceTaskId);
+    const describeTask = (taskId: string): string => {
+      const raw = getJob(taskId)?.task?.replace(/\s+/g, " ").trim();
+      if (!raw) return taskId;
+      return raw.length <= 80 ? raw : `${raw.slice(0, 79).trimEnd()}…`;
+    };
+    const recentFailedIds = Array.from(
+      new Set(
+        recent
+          .filter((entry) => entry.verdict === "reject")
+          .slice(-5)
+          .map((entry) => entry.sourceTaskId)
+      )
+    );
+    const triggeringTaskName = describeTask(input.sourceTaskId);
+    const plainWhy = /deterministic telemetry/i.test(tripReason)
+      ? "a safety test failed on a test server (live servers were not touched)."
+      : tripReason;
     const escalation = createHumanTask({
-      title: `Circuit breaker tripped: ${fnLabel}`,
+      title: `Safety stop: "${fnLabel}" was paused`,
       instructions: [
-        `Arturo automatically paused "${fnLabel}" because ${tripReason}`,
-        `Triggering Task: ${input.sourceTaskId} (checked by ${input.checkerWorker}: ${input.reason})`,
-        ...(recentFailedIds.length > 0 ? [`Recent rejected Tasks: ${recentFailedIds.join(", ")}`] : []),
+        `Arturo paused "${fnLabel}" for safety because ${plainWhy}`,
+        `Failed task: ${triggeringTaskName}`,
+        `What happened: ${input.reason} (checked by ${input.checkerWorker})`,
+        ...(recentFailedIds.length > 1
+          ? [`Other failed tasks: ${recentFailedIds.filter((id) => id !== input.sourceTaskId).map(describeTask).join("; ")}`]
+          : []),
         "",
-        `Inspect the rejected Tasks and, once fixed, reset with:`,
-        `  /function update "${fnLabel}" --reset-circuit-breaker --as "${rule.auditAssignee ?? rule.setBy}"`,
+        `Once you have fixed the problem, run /resume to turn "${fnLabel}" back on.`,
       ].join("\n"),
       owner: rule.auditAssignee ?? rule.setBy,
       toWorker: rule.auditAssignee ?? rule.setBy,

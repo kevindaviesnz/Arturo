@@ -109,8 +109,18 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
 
       const business = overview.find((entry) => entry.label === "Your business");
       expect(business).toBeDefined();
+      expect(business!.body).toContain("Purpose:");
+      expect(business!.body).toContain("Areas:");
       expect(business!.body).toContain("123/123 workers ready (3 humans · 120 AI · 1:40 ratio)");
       expect(business!.body).not.toContain("Workflow runs");
+
+      // /human-tasks shows plain-English safety stop with /resume and readable task name
+      const humanTaskEntries = await handleUiCommand("/human-tasks", []);
+      const escalationEntry = humanTaskEntries.find((e) => e.body.includes("Safety stop"));
+      expect(escalationEntry).toBeDefined();
+      expect(escalationEntry!.body).toContain("run /resume");
+      expect(escalationEntry!.body).not.toContain("--reset-circuit-breaker");
+      expect(escalationEntry!.body).not.toMatch(/work to act on: task-\d+$/m);
 
       // Task-only worker (Sam Taylor) is refused on /resume
       const refused = startResumeAreaMenu("Claims Assessment", "Sam Taylor");
@@ -188,7 +198,20 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
       status: "awaiting_approval",
     });
 
-    // 7 completed tasks waiting for sign-off -> should list 5 inline + "+2 more"
+    // Pass-on review task referencing task-1 should resolve its readable name instead of raw ID
+    const passOnReview = enqueueJob(
+      `Review the result of ${approvalJob.id} against your role and refinement instructions.`,
+      "Claims Intake Assistant 01"
+    );
+    replaceJob({
+      ...passOnReview,
+      enterpriseId: seeded.enterprise.id,
+      businessFunctionId: fnId,
+      status: "completed",
+      output: "VERDICT: PASS\nLooks clean.",
+    });
+
+    // 7 completed tasks waiting for sign-off -> should list 5 inline + "+3 more" (with pass-on review)
     for (let i = 1; i <= 7; i += 1) {
       const done = enqueueJob(`Completed claim review #${i}`, "Claims Intake Assistant 01");
       replaceJob({
@@ -204,14 +227,16 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     const attention = overview[0];
     expect(attention?.label).toBe("Needs you now");
     expect(attention!.body).toContain("Tasks waiting for approval to start:");
-    expect(attention!.body).toContain(`Send payout notice Line two (${approvalJob.id})`);
+    expect(attention!.body).toContain("1. Send payout notice Line two");
+    expect(attention!.body).not.toContain(`(${approvalJob.id})`);
     expect(attention!.body).toContain(`/approve ${approvalJob.id}`);
     expect(attention!.body).not.toContain('--as "<your name>"');
     expect(attention!.body).toContain("Tasks waiting for sign-off:");
-    expect(attention!.body).toContain("Completed claim review #1");
-    expect(attention!.body).toContain("Completed claim review #5");
-    expect(attention!.body).not.toContain("Completed claim review #6");
-    expect(attention!.body).toContain("+2 more (run /waiting to see all)");
+    expect(attention!.body).toContain('1. Review "Send payout notice Line two"');
+    expect(attention!.body).toContain("2. Completed claim review #1");
+    expect(attention!.body).toContain("5. Completed claim review #4");
+    expect(attention!.body).not.toContain("Completed claim review #5");
+    expect(attention!.body).toContain("+3 more (run /waiting to see all)");
     expect(attention!.body).toContain("Run /signoff to read and sign off a finished task.");
     expect(attention!.body).not.toMatch(/\x1b\[/);
 
