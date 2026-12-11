@@ -138,6 +138,7 @@ export const UI_SUBCOMMAND_COMPLETIONS: Readonly<Record<string, readonly string[
   "/task": ["create", "inspect", "signoff", "setaside", "reply", "retry", "bundle", "stop-route"],
   "/client": ["add", "inspect", "update", "list"],
   "/work": ["open", "list", "inspect", "no-ai", "allow-ai", "cancel"],
+  "/file": ["add", "inspect", "verify", "submit", "review", "watch"],
   "/artefact": ["record", "inspect", "review", "list", "watch"],
   "/memory": ["add", "list", "inspect"],
   "/event": ["publish", "rule"],

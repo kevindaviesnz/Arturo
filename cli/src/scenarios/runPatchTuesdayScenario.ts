@@ -67,8 +67,10 @@ async function main(): Promise<void> {
         `  Step 1:    ${liveReceipt.steps[0]?.summary ?? "completed"}`,
         `  Step 2:    ${liveReceipt.steps[1]?.summary ?? "completed"}`,
         "",
-        "Inspect saved evidence Artefact in cli/.data/patch-tuesday:",
+        "Inspect your saved evidence file in cli/.data/patch-tuesday:",
         "  ARTURO_DATA_DIRECTORY=.data/patch-tuesday npm run ui",
+        "",
+        "Inside Arturo, try: /overview  /files  /file inspect artefact-2  /governance",
       ].join("\n")
     );
     return;

@@ -182,6 +182,20 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Human Workers cannot be chat targets.", "Use /chat end before returning to plain-English objective entry.", "If the model is unavailable, inspect history before retrying because the user turn may already be stored."],
     boundaries: ["Worker chat is strictly read-only and its model output is unverified.", "Chat cannot execute Tasks, modify records, or sign off work or give go-aheads.", "Chat history is local plaintext database content. Relevant context may be sent to a remote provider when configured."],
   },
+  "/files": {
+    whenToUse: ["To see the documents, reports, designs, and proof saved during work.", "To check the latest version and whether a person has approved it."],
+    workflow: ["Reads your saved file list.", "Optionally filters to one business.", "Shows each file's ID, type, latest version, and review status without touching the file on disk."],
+    verification: ["Run /file inspect <id> to see every version and detail.", "Run /file verify <id>@<version> before relying on a local file."],
+    failures: ["Use --enterprise if you have more than one business.", "An empty list means no files have been attached yet.", "A local file can still be moved or edited on disk; run /file verify to be sure."],
+    boundaries: ["Arturo records the file path and a digital fingerprint — it does not copy or upload your files.", "A review decision applies only to the exact version checked."],
+  },
+  "/file": {
+    whenToUse: ["To attach a real file or web link so work can point to one exact version.", "To check that a file has not changed since it was recorded.", "To send an exact file version to a person for signed approval."],
+    workflow: ["add saves a new file as version 1; version adds a new version without overwriting old ones.", "For local files, Arturo records the size and SHA-256 digital fingerprint right away.", "submit asks a registered person to review exact versions; review saves their signed approve, reject, or revise decision."],
+    verification: ["Run /file inspect <id> after adding or reviewing a file.", "Run /file verify <id>@<version> right before review or rollout."],
+    failures: ["Give either --file or --uri (not both).", "Use exact <id>@<version> syntax (like artefact-2@1) for verify, submit, and review.", "Only the assigned person can record a review decision."],
+    boundaries: ["Arturo does not copy, upload, or download your files.", "A signed review proves who approved that exact version inside Arturo — not legal or factual perfection."],
+  },
   "/artefacts": {
     whenToUse: ["To find file evidence, designs, specifications, price lists, and costings recorded during work.", "To see the latest exact version and review state before a handoff."],
     workflow: ["Reads the persistent Artefact registry.", "Optionally filters by Enterprise.", "Shows each stable Artefact identity, classification, latest id@version reference, and Human review state.", "Makes no file, model, or network call."],

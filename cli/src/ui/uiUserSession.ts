@@ -482,6 +482,7 @@ const ALWAYS_ALLOWED_FOR_WORKER = new Set([
   "/exit",
   "/quit",
   "/human-tasks",
+  "/files",
   "/artefacts",
 ]);
 
@@ -567,16 +568,16 @@ export function enforceTerminalSessionAccess(
     return { allowed: true, args };
   }
 
-  if (normalized === "/artefact") {
+  if (normalized === "/file" || normalized === "/artefact") {
     const sub = (args[0] ?? "").trim().toLowerCase();
     if (!sub || WORKER_ALLOWED_ARTEFACT_SUBCOMMANDS.has(sub)) {
       const suppliedCreatedBy = readFlag(args, "--created-by");
       if (suppliedCreatedBy && !samePerson(suppliedCreatedBy, account.workerName)) {
-        return deny(`You are signed in as ${account.workerName} and cannot record artefacts as ${suppliedCreatedBy}.`);
+        return deny(`You are signed in as ${account.workerName} and cannot record files as ${suppliedCreatedBy}.`);
       }
       return { allowed: true, args };
     }
-    return deny(`As ${account.workerName}, you can add, version, inspect, or verify artefacts, but cannot run /artefact ${sub}.`);
+    return deny(`As ${account.workerName}, you can add, version, inspect, or verify files, but cannot run ${normalized} ${sub}.`);
   }
 
   const canGoAhead = enterpriseId ? mayGiveGoAhead(enterpriseId, account.workerName) : false;

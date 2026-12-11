@@ -11096,8 +11096,8 @@ export async function handleUiCommand(
     ];
   }
 
-  if (command === "/artefact") {
-    // Bare /artefact: an interactive operator gets the guided menu — attach,
+  if (command === "/file" || command === "/artefact") {
+    // Bare /file or /artefact: an interactive operator gets the guided menu — attach,
     // send for review, record a decision, or list. The id-based subcommands
     // (inspect/verify/submit/review) still take their arguments; only the empty
     // invocation opens the menu.
@@ -11125,27 +11125,46 @@ export async function handleUiCommand(
       };
       return [askArtefactKind()];
     }
-    return [
-      captureUiCommandOutput(
-        "Artefact",
-        () =>
-          handleArtefactCommand(
-            args
-          )
-      ),
-    ];
+    const captured = captureUiCommandOutput(
+      command === "/file" ? "File" : "Artefact",
+      () =>
+        handleArtefactCommand(
+          args
+        )
+    );
+    if (command === "/file") {
+      return [
+        {
+          ...captured,
+          body: captured.body
+            .replace(/^Artefact:/, "File:")
+            .replace(/^No Artefacts found\.$/, "No saved files found.")
+            .replace(/^Artefacts\n/, "Saved files\n"),
+        },
+      ];
+    }
+    return [captured];
   }
 
-  if (command === "/artefacts") {
-    return [
-      captureUiCommandOutput(
-        "Artefacts",
-        () =>
-          handleArtefactsCommand(
-            args
-          )
-      ),
-    ];
+  if (command === "/files" || command === "/artefacts") {
+    const captured = captureUiCommandOutput(
+      command === "/files" ? "Files" : "Artefacts",
+      () =>
+        handleArtefactsCommand(
+          args
+        )
+    );
+    if (command === "/files") {
+      return [
+        {
+          ...captured,
+          body: captured.body
+            .replace(/^No Artefacts found\.$/, "No saved files found.")
+            .replace(/^Artefacts\n/, "Saved files\n"),
+        },
+      ];
+    }
+    return [captured];
   }
 
   if (command === "/human-task") {
