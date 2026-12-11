@@ -27,7 +27,11 @@ import {
 } from "./patchEngineAdapters";
 import {
   fetchLiveKevAndMsrcCvrf,
+  formatLivePatchTuesdayFailure,
+  MSRC_CVRF_DEFAULT_MAX_BYTES,
+  MSRC_CVRF_HARD_MAX_BYTES,
   parseMsrcAdvisoryFeed,
+  resolveMsrcCvrfMaxBytes,
   selectLatestMsrcReleaseId,
 } from "./patchTuesdayFeeds";
 
@@ -498,5 +502,62 @@ describe("Phase 3 — Live MSRC CVRF KB correlation, Intune/AWX per-ring adapter
     );
     expect(failedOnBreaker.status).toBe("failed");
     expect(failedOnBreaker.error).toContain("tripped oversight circuit breaker");
+  });
+
+  it("enforces bounded MSRC CVRF size ceiling (48 MiB default, 64 MiB hard cap) and accurate 4-state plain-English failure guidance", () => {
+    expect(resolveMsrcCvrfMaxBytes({})).toBe(MSRC_CVRF_DEFAULT_MAX_BYTES);
+    expect(MSRC_CVRF_DEFAULT_MAX_BYTES).toBe(48 * 1024 * 1024);
+    expect(MSRC_CVRF_HARD_MAX_BYTES).toBe(64 * 1024 * 1024);
+    expect(resolveMsrcCvrfMaxBytes({ ARTURO_MSRC_CVRF_MAX_BYTES: String(52 * 1024 * 1024) })).toBe(
+      52 * 1024 * 1024
+    );
+    expect(resolveMsrcCvrfMaxBytes({ ARTURO_MSRC_CVRF_MAX_BYTES: "999999999" })).toBe(
+      MSRC_CVRF_HARD_MAX_BYTES
+    );
+    expect(resolveMsrcCvrfMaxBytes({ ARTURO_MSRC_CVRF_MAX_BYTES: "not-a-number" })).toBe(
+      MSRC_CVRF_DEFAULT_MAX_BYTES
+    );
+    expect(resolveMsrcCvrfMaxBytes({ ARTURO_MSRC_CVRF_MAX_BYTES: "-5" })).toBe(
+      MSRC_CVRF_DEFAULT_MAX_BYTES
+    );
+    expect(resolveMsrcCvrfMaxBytes({ ARTURO_MSRC_CVRF_MAX_BYTES: "0" })).toBe(
+      MSRC_CVRF_DEFAULT_MAX_BYTES
+    );
+
+    const policyMsg = formatLivePatchTuesdayFailure(
+      "CISA KEV feed blocked or failed: HTTPS destination is not in ARTURO_HTTP_ALLOWED_HOSTS"
+    );
+    expect(policyMsg).toContain("POLICY BLOCKED (FAIL-CLOSED)");
+    expect(policyMsg).toContain("ARTURO_HTTP_ALLOWED_HOSTS=");
+    expect(policyMsg).toContain("npm run try:patch-tuesday");
+    expect(policyMsg).not.toContain("429");
+
+    const sizeMsg = formatLivePatchTuesdayFailure(
+      "Microsoft MSRC CVRF 2026-Dec blocked or failed: HTTP response exceeds 50331648 bytes",
+      MSRC_CVRF_DEFAULT_MAX_BYTES
+    );
+    expect(sizeMsg).toContain("RESPONSE EXCEEDED SIZE LIMIT");
+    expect(sizeMsg).toContain("48 MiB");
+    expect(sizeMsg).toContain(`ARTURO_MSRC_CVRF_MAX_BYTES=${MSRC_CVRF_HARD_MAX_BYTES}`);
+    expect(sizeMsg).toContain("npm run try:patch-tuesday");
+    expect(sizeMsg).not.toContain("429");
+
+    const rateMsg = formatLivePatchTuesdayFailure(
+      "Microsoft MSRC feed blocked or failed: HTTP request failed with status 429"
+    );
+    expect(rateMsg).toContain("UPSTREAM RATE LIMIT (HTTP 429)");
+    expect(rateMsg).toContain("--release");
+    expect(rateMsg).toContain("npm run try:patch-tuesday");
+
+    const netMsg = formatLivePatchTuesdayFailure(
+      "Microsoft MSRC feed blocked or failed: HTTP request failed with status 503"
+    );
+    expect(netMsg).toContain("UPSTREAM / NETWORK ERROR");
+    expect(netMsg).toContain("npm run try:patch-tuesday");
+    expect(netMsg).not.toContain("429");
+
+    for (const msg of [policyMsg, sizeMsg, rateMsg, netMsg]) {
+      expect(msg).not.toContain("\x1b");
+    }
   });
 });

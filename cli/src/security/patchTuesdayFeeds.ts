@@ -38,11 +38,113 @@ export const MSRC_CVRF_BASE_URL =
 export const MSRC_RELEASE_ID_PATTERN = /^\d{4}-[A-Za-z]{3}$/;
 
 const FEED_TIMEOUT_MS = 15_000;
+/** Longer bounded timeout (45s default, 60s max) for downloading full monthly MSRC CVRF JSON documents. */
+const CVRF_FEED_TIMEOUT_MS = 45_000;
+const CVRF_FEED_MAX_TIMEOUT_MS = 60_000;
 /** Bounded catalog response limit (4 MiB) accommodating the full live CISA KEV JSON feed. */
 const KEV_CATALOG_MAX_BYTES = 4 * 1024 * 1024;
-/** Bounded monthly CVRF document limit (8 MiB, clamped by MAX_BOUNDED_HTTP_RESPONSE_BYTES). */
-const MSRC_CVRF_MAX_BYTES = 8 * 1024 * 1024;
+/** Default bounded monthly MSRC CVRF document limit (48 MiB) covering large Patch Tuesday releases. */
+export const MSRC_CVRF_DEFAULT_MAX_BYTES = 48 * 1024 * 1024;
+/** Hard upper memory-safety cap (64 MiB) for `ARTURO_MSRC_CVRF_MAX_BYTES` overrides. */
+export const MSRC_CVRF_HARD_MAX_BYTES = 64 * 1024 * 1024;
 const MAX_TEXT_FIELD_LENGTH = 180;
+
+/**
+ * Resolves the effective MSRC CVRF response size cap from `ARTURO_MSRC_CVRF_MAX_BYTES`,
+ * defaulting to 48 MiB, clamping overrides to the 64 MiB hard cap, and ignoring
+ * invalid or non-positive values.
+ *
+ * PURE: Reads only the supplied env object.
+ */
+export function resolveMsrcCvrfMaxBytes(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): number {
+  const raw = env.ARTURO_MSRC_CVRF_MAX_BYTES?.trim();
+  if (!raw) return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  if (!/^\d+$/.test(raw)) return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  }
+  return Math.min(parsed, MSRC_CVRF_HARD_MAX_BYTES);
+}
+
+/**
+ * Classifies live Patch Tuesday feed failures into four plain-English operator
+ * states (Policy Blocked, Size Limit Exceeded, Upstream HTTP 429 Rate Limit,
+ * or Upstream/Network Error) with accurate next-step guidance and an offline
+ * sandbox fallback.
+ *
+ * PURE: No side effects.
+ */
+export function formatLivePatchTuesdayFailure(
+  reason: string,
+  effectiveMaxBytes: number = MSRC_CVRF_DEFAULT_MAX_BYTES
+): string {
+  const bytesPerMiB = 1024 * 1024;
+  const cleanReason = reason.trim() || "Unknown failure";
+  const offlineFallback = [
+    "",
+    "Or explore the full governed Patch Tuesday workflow offline right now:",
+    "  npm run try:patch-tuesday",
+  ];
+
+  if (/ARTURO_HTTP_ALLOWED_HOSTS|allowlist/i.test(cleanReason)) {
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — POLICY BLOCKED (FAIL-CLOSED)",
+      `  Reason: ${cleanReason}`,
+      "",
+      "Outbound internet access is blocked by default until you allowlist the feed hosts.",
+      "Next step — re-run with the explicit read-only host allowlist:",
+      "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  if (/exceeds \d+ bytes/i.test(cleanReason)) {
+    const limitMiB = Math.round((effectiveMaxBytes / bytesPerMiB) * 10) / 10;
+    const hardCapMiB = Math.round(MSRC_CVRF_HARD_MAX_BYTES / bytesPerMiB);
+    const canRaise = effectiveMaxBytes < MSRC_CVRF_HARD_MAX_BYTES;
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — RESPONSE EXCEEDED SIZE LIMIT",
+      `  Reason: ${cleanReason}`,
+      "",
+      `Microsoft's monthly CVRF document exceeded the current ${limitMiB} MiB safety ceiling.`,
+      ...(canRaise
+        ? [
+            `Next step — raise the bounded MSRC CVRF ceiling (hard cap ${hardCapMiB} MiB):`,
+            `  ARTURO_MSRC_CVRF_MAX_BYTES=${MSRC_CVRF_HARD_MAX_BYTES} ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live`,
+          ]
+        : [
+            `The document exceeds Arturo's ${hardCapMiB} MiB memory-safety hard cap.`,
+            "Next step — target a smaller monthly release with --release YYYY-Mon or inspect offline.",
+          ]),
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  if (/status 429|\b429\b/i.test(cleanReason)) {
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — UPSTREAM RATE LIMIT (HTTP 429)",
+      `  Reason: ${cleanReason}`,
+      "",
+      "Microsoft MSRC throttled burst requests even after bounded retries.",
+      "Next step — wait a few seconds and retry, or pass --release YYYY-Mon to halve MSRC requests:",
+      "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live --release 2026-Dec",
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  return [
+    "LIVE PATCH TUESDAY CVRF INTAKE — UPSTREAM / NETWORK ERROR",
+    `  Reason: ${cleanReason}`,
+    "",
+    "The remote advisory feed could not be reached or returned an upstream error.",
+    "Next step — check internet connectivity/DNS and retry in a moment:",
+    "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+    ...offlineFallback,
+  ].join("\n");
+}
 
 // Matches ANSI CSI/OSC escape sequences plus C0/C1 control characters.
 const ANSI_ESCAPE_PATTERN = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
@@ -713,6 +815,7 @@ export async function fetchLiveKevAndMsrcCvrf(
   options: {
     readonly releaseId?: string;
     readonly timeoutMs?: number;
+    readonly maxCvrfBytes?: number;
     readonly sleepFn?: (ms: number) => Promise<void>;
   } = {}
 ): Promise<
@@ -727,7 +830,15 @@ export async function fetchLiveKevAndMsrcCvrf(
     }
   | { readonly ok: false; readonly error: string }
 > {
-  const cappedTimeout = Math.min(Math.max(1000, options.timeoutMs ?? FEED_TIMEOUT_MS), FEED_TIMEOUT_MS);
+  const cappedIndexTimeout = Math.min(Math.max(1000, options.timeoutMs ?? FEED_TIMEOUT_MS), FEED_TIMEOUT_MS);
+  const cappedCvrfTimeout = Math.min(
+    Math.max(1000, options.timeoutMs ?? CVRF_FEED_TIMEOUT_MS),
+    CVRF_FEED_MAX_TIMEOUT_MS
+  );
+  const effectiveCvrfMaxBytes =
+    typeof options.maxCvrfBytes === "number" && Number.isFinite(options.maxCvrfBytes) && options.maxCvrfBytes > 0
+      ? Math.min(Math.floor(options.maxCvrfBytes), MSRC_CVRF_HARD_MAX_BYTES)
+      : resolveMsrcCvrfMaxBytes();
 
   if (options.releaseId !== undefined && !MSRC_RELEASE_ID_PATTERN.test(options.releaseId)) {
     return {
@@ -737,7 +848,7 @@ export async function fetchLiveKevAndMsrcCvrf(
   }
 
   // Skip the /updates index call when caller provides a validated explicit releaseId (reduces MSRC 429 rate-limiting).
-  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedTimeout, {
+  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedIndexTimeout, {
     skipMsrcUpdates: Boolean(options.releaseId),
     ...(options.sleepFn ? { sleepFn: options.sleepFn } : {}),
   });
@@ -759,8 +870,8 @@ export async function fetchLiveKevAndMsrcCvrf(
   const cvrfUrl = `${MSRC_CVRF_BASE_URL}/${releaseId}`;
   const cvrfRes = await executeHttpCapabilityRuntime(
     {
-      ...createHttpGetRequest(cvrfUrl, cappedTimeout),
-      maxResponseBytes: MSRC_CVRF_MAX_BYTES,
+      ...createHttpGetRequest(cvrfUrl, cappedCvrfTimeout),
+      maxResponseBytes: effectiveCvrfMaxBytes,
     },
     jsonAcceptFetch
   );
