@@ -10,6 +10,7 @@ import {
   seedClaimsFleetEnterprise,
   seedInspectableClaimsFleetSnapshot,
 } from "../scenarios/claimsFleetSeed";
+import { enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { handleUiCommand } from "./uiCommandHandlers";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
@@ -146,5 +147,45 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention!.body).not.toContain("evil-inject");
     expect(attention!.body).not.toContain("--reset-circuit-breaker");
     expect(attention!.body).toContain("--circuit-breaker");
+  });
+
+  it("lists tasks waiting for approval to start and sign-off inline (capped at 5, sanitized, empty groups hidden)", () => {
+    const seeded = seedClaimsFleetEnterprise();
+    const fnId = seeded.functions.intake.id;
+
+    // 1 task waiting for approval to start (with ANSI + newline to verify sanitization)
+    const approvalJob = enqueueJob("\x1b[31mSend payout notice\x1b[0m\nLine two", "Claims Intake Assistant 01");
+    replaceJob({
+      ...approvalJob,
+      enterpriseId: seeded.enterprise.id,
+      businessFunctionId: fnId,
+      status: "awaiting_approval",
+    });
+
+    // 7 completed tasks waiting for sign-off -> should list 5 inline + "+2 more"
+    for (let i = 1; i <= 7; i += 1) {
+      const done = enqueueJob(`Completed claim review #${i}`, "Claims Intake Assistant 01");
+      replaceJob({
+        ...done,
+        enterpriseId: seeded.enterprise.id,
+        businessFunctionId: fnId,
+        status: "completed",
+        output: `Evidence status: UNVERIFIED MODEL SYNTHESIS\n\nResult ${i}`,
+      });
+    }
+
+    const overview = createUiOverviewEntries();
+    const attention = overview[0];
+    expect(attention?.label).toBe("Needs you now");
+    expect(attention!.body).toContain("Tasks waiting for approval to start:");
+    expect(attention!.body).toContain(`${approvalJob.id} — Send payout notice Line two`);
+    expect(attention!.body).toContain(`/approve ${approvalJob.id} --as "<your name>"`);
+    expect(attention!.body).toContain("Tasks waiting for sign-off:");
+    expect(attention!.body).toContain("Completed claim review #1");
+    expect(attention!.body).toContain("Completed claim review #5");
+    expect(attention!.body).not.toContain("Completed claim review #6");
+    expect(attention!.body).toContain("+2 more (run /waiting to see all)");
+    expect(attention!.body).toContain("/task signoff");
+    expect(attention!.body).not.toMatch(/\x1b\[/);
   });
 });

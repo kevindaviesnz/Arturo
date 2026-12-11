@@ -13,10 +13,28 @@ import { listHumanTasks } from "../runtime/humanTaskStore";
 import { listApprovalChains } from "../runtime/approvalChainStore";
 import type { WorkStreamEntry } from "./uiState";
 import { formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
-import { formatSignOffHomeLines } from "../business/signOffHomeLines";
+import { formatSignOffHomeLines, formatWaitingSignOffChanges } from "../business/signOffHomeLines";
+import { listJobsWaitingForSignOff } from "../task/aiAcceptanceList";
 import { listFunctionOversightStatuses } from "../runtime/oversightGovernance";
 import { formatCompactSafetyOverviewLines } from "./uiGovernanceSummary";
 import { formatHumanToAiRatio } from "./uiWorkerEntries";
+
+const MAX_INLINE_ATTENTION_TASKS = 5;
+const MAX_INLINE_TASK_TITLE_CHARS = 68;
+const ANSI_ESCAPE_PATTERN =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f-\x9f]+/g;
+
+function summarizeInlineTaskTitle(raw: string | undefined): string {
+  const clean = (raw ?? "")
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "(untitled task)";
+  if (clean.length <= MAX_INLINE_TASK_TITLE_CHARS) return clean;
+  return `${clean.slice(0, MAX_INLINE_TASK_TITLE_CHARS - 1).trimEnd()}…`;
+}
 
 /** Builds a concise, plain-English, action-first `/overview` for the business. */
 export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
@@ -30,7 +48,6 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const approvals = listApprovalChains();
   const completedJobs = jobs.filter((job) => job.status === "completed").length;
   const activeRuntimes = runtimes.filter((runtime) => runtime.state === "running").length;
-  const waitingApprovals = approvals.filter((chain) => chain.status === "pending").length;
   const availableWorkers = workers.filter((worker) => isWorkerAvailableForNewTask(worker)).length;
   const humanWorkers = workers.filter((worker) => worker.kind === "human").length;
   const aiWorkers = workers.filter((worker) => worker.kind === "ai" || !worker.kind).length;
@@ -46,7 +63,34 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const openHumanTasks = tasks.filter((task) => task.status === "open").length;
   const openHandBacks = listOpenHandBacks().length;
   const handBackSection = formatHandBackWaitingSection();
-  const signOffLines = formatSignOffHomeLines();
+  const pendingSignOffChanges = formatWaitingSignOffChanges();
+
+  // Build deduplicated lists of tasks waiting to start vs. waiting for sign-off.
+  const jobsById = new Map(jobs.map((job) => [job.id, job]));
+  const approvalStartItems: Array<{ readonly id: string; readonly title: string }> = [];
+  const seenApprovalIds = new Set<string>();
+  for (const chain of approvals) {
+    if (chain.status !== "pending" || seenApprovalIds.has(chain.jobId)) continue;
+    seenApprovalIds.add(chain.jobId);
+    const job = jobsById.get(chain.jobId);
+    approvalStartItems.push({
+      id: chain.jobId,
+      title: summarizeInlineTaskTitle(job?.task),
+    });
+  }
+  for (const job of jobs) {
+    if (job.status !== "awaiting_approval" || seenApprovalIds.has(job.id)) continue;
+    seenApprovalIds.add(job.id);
+    approvalStartItems.push({
+      id: job.id,
+      title: summarizeInlineTaskTitle(job.task),
+    });
+  }
+
+  const signOffItems = listJobsWaitingForSignOff().map((job) => ({
+    id: job.id,
+    title: summarizeInlineTaskTitle(job.task),
+  }));
 
   if (enterprises.length === 0) {
     return [
@@ -110,24 +154,51 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     );
   }
 
-  if (waitingApprovals > 0) {
+  if (approvalStartItems.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push("Tasks waiting for approval to start:");
+    for (const item of approvalStartItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
+      attentionLines.push(`  ${item.id} — ${item.title}`);
+    }
+    const extraApprovals = approvalStartItems.length - MAX_INLINE_ATTENTION_TASKS;
+    if (extraApprovals > 0) {
+      attentionLines.push(`  +${extraApprovals} more (run /approvals to see all)`);
+    }
+    const firstId = approvalStartItems[0]!.id;
     attentionLines.push(
-      `${waitingApprovals} approval${waitingApprovals === 1 ? "" : "s"} waiting for a person — run /approvals.`
+      `  Check with /approvals, then approve with: /approve ${firstId} --as "<your name>"`
     );
   }
+
+  if (signOffItems.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push("Tasks waiting for sign-off:");
+    for (const item of signOffItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
+      attentionLines.push(`  ${item.id} — ${item.title}`);
+    }
+    const extraSignOffs = signOffItems.length - MAX_INLINE_ATTENTION_TASKS;
+    if (extraSignOffs > 0) {
+      attentionLines.push(`  +${extraSignOffs} more (run /waiting to see all)`);
+    }
+    const firstId = signOffItems[0]!.id;
+    attentionLines.push(
+      `  Check with /task inspect ${firstId}, then sign off with: /task signoff ${firstId} --as "<your name>"`
+    );
+  }
+
   if (openHumanTasks > 0 && tamperedOversight.length === 0 && trippedOversight.length === 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push(
       `${openHumanTasks} human task${openHumanTasks === 1 ? "" : "s"} waiting — run /human-tasks.`
     );
   }
   if (handBackSection) {
+    if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push(handBackSection);
   }
-  if (signOffLines.length > 0) {
-    attentionLines.push(...signOffLines);
-    if (tamperedOversight.length === 0 && trippedOversight.length === 0 && waitingApprovals === 0) {
-      attentionLines.push("Run /waiting to check what needs your sign-off.");
-    }
+  if (pendingSignOffChanges.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push(...pendingSignOffChanges);
   }
 
   // 2. Compact business + work pulse (omit zero-value counters so nothing adds noise).
