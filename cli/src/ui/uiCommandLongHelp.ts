@@ -182,6 +182,20 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Human Workers cannot be chat targets.", "Use /chat end before returning to plain-English objective entry.", "If the model is unavailable, inspect history before retrying because the user turn may already be stored."],
     boundaries: ["Worker chat is strictly read-only and its model output is unverified.", "Chat cannot execute Tasks, modify records, or sign off work or give go-aheads.", "Chat history is local plaintext database content. Relevant context may be sent to a remote provider when configured."],
   },
+  "/files": {
+    whenToUse: ["To see the documents, reports, designs, and proof saved during work.", "To check the latest version and whether a person has approved it."],
+    workflow: ["Reads your saved file list.", "Optionally filters to one business.", "Shows each file's ID, type, latest version, and review status without touching the file on disk."],
+    verification: ["Run /file inspect <id> to see every version and detail.", "Run /file verify <id>@<version> before relying on a local file."],
+    failures: ["Use --enterprise if you have more than one business.", "An empty list means no files have been attached yet.", "A local file can still be moved or edited on disk; run /file verify to be sure."],
+    boundaries: ["Arturo records the file path and a digital fingerprint — it does not copy or upload your files.", "A review decision applies only to the exact version checked."],
+  },
+  "/file": {
+    whenToUse: ["To attach a real file or web link so work can point to one exact version.", "To check that a file has not changed since it was recorded.", "To send an exact file version to a person for signed approval."],
+    workflow: ["add saves a new file as version 1; version adds a new version without overwriting old ones.", "For local files, Arturo records the size and SHA-256 digital fingerprint right away.", "submit asks a registered person to review exact versions; review saves their signed approve, reject, or revise decision."],
+    verification: ["Run /file inspect <id> after adding or reviewing a file.", "Run /file verify <id>@<version> right before review or rollout."],
+    failures: ["Give either --file or --uri (not both).", "Use exact <id>@<version> syntax (like artefact-2@1) for verify, submit, and review.", "Only the assigned person can record a review decision."],
+    boundaries: ["Arturo does not copy, upload, or download your files.", "A signed review proves who approved that exact version inside Arturo — not legal or factual perfection."],
+  },
   "/artefacts": {
     whenToUse: ["To find file evidence, designs, specifications, price lists, and costings recorded during work.", "To see the latest exact version and review state before a handoff."],
     workflow: ["Reads the persistent Artefact registry.", "Optionally filters by Enterprise.", "Shows each stable Artefact identity, classification, latest id@version reference, and Human review state.", "Makes no file, model, or network call."],
@@ -258,6 +272,20 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     verification: ["Run /approval-status and confirm attribution.", "Watch /tasks for running or completed state.", "Inspect the eventual output separately."],
     failures: ["Configure APPROVAL_SIGNING_SECRET correctly.", "Use a pending Task ID, not an Event or approval ID.", "If multiple approvals are required, one decision may not release the Task."],
     boundaries: ["Approval authorizes execution; it does not pre-approve unknown output.", "Do not approve your own request where separation of duties is required externally."],
+  },
+  "/signoff": {
+    whenToUse: ["When a task has finished and a person needs to read the result and formally accept it."],
+    workflow: ["Lists finished unsigned tasks when no task ID is given.", "Displays a clean preview of the task result before signing.", "Uses your signed-in name automatically when sign-in is on, or lets you pick from allowed signers when sign-in is off.", "Records an HMAC-signed human sign-off once confirmed."],
+    verification: ["Run /overview to confirm the task has cleared from Needs you now.", "Run /task inspect <task-id> to view the recorded signer and timestamp."],
+    failures: ["Only people registered with sign-off permission can sign off work.", "In non-interactive terminals, pass /signoff <task-id> --as \"<your name>\" explicitly."],
+    boundaries: ["Signing off records that a person read and accepted the finished result — it does not independently prove factual perfection.", "AI workers and bot mode can never record a human sign-off."],
+  },
+  "/resume": {
+    whenToUse: ["After you have checked /human-tasks and fixed whatever caused an area to stop for safety."],
+    workflow: ["Lists areas paused by a verified safety stop.", "Shows why the area stopped and asks you to confirm under your signed-in account.", "Resets the safety stop and turns the area back on once confirmed."],
+    verification: ["Run /overview to confirm the area now shows ready."],
+    failures: ["Only people with sign-off permission can restart a paused area.", "Areas with a tampered safety rule (FAILED HMAC INTEGRITY) cannot be resumed until a fresh safety rule is saved."],
+    boundaries: ["Restarting an area resets its failure streak from now forward; it does not undo or delete past failure records."],
   },
   "/reject": {
     whenToUse: ["When governed work should not execute in its current form.", "When evidence, authority, scope, or safeguards are insufficient."],
@@ -474,6 +502,16 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     verification: ["Run /whoami and confirm no user session is active."],
     failures: ["If nobody is signed in, Arturo reports that cleanly without changing anything."],
     boundaries: ["Signing out does not delete any Human Tasks, artefacts, approvals, or audit history."],
+  },
+  "/me": {
+    whenToUse: ["Like clicking 'Your account' — to check who you are signed in as, your role and permissions, and how to change your password or sign out."],
+    workflow: [
+      "Verifies your active terminal session live against the identity store.",
+      "Shows your name, role, business, what you can approve or sign off, and account actions (change password, invite someone, or sign out).",
+    ],
+    verification: ["Confirm the shown name and role match who is using the terminal."],
+    failures: ["If nobody is signed in, /me tells you plainly and shows /sign-in and /owner-password."],
+    boundaries: ["Read-only account summary; changes no state and makes no model calls."],
   },
   "/whoami": {
     whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],

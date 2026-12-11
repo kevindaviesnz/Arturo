@@ -9,9 +9,10 @@ When Microsoft’s monthly Patch Tuesday advisories land, **Aotearoa Managed Inf
 - **Liam Brooks** (`task`, Ops Engineer) — executes assigned remediation Human Tasks only; cannot publish Procedures, sign off production releases, or reset circuit breakers.
 
 Arturo separates **cognitive triage** from **deterministic execution** and **human authority**:
-1. Persisted, HMAC-signed deterministic Procedures (`proc-kev-msrc-intake@1`, `proc-ring0-canary-check@1`, `proc-live-kev-fetch@1`) execute strictly through allowlisted HTTPS and typed deterministic handlers — zero LLM calls during execution steps and zero raw OS shell commands.
-2. Untrusted external advisory fields from CISA KEV and Microsoft MSRC are stripped of ANSI escape sequences and control characters before saving verified `evidence` Artefacts.
-3. A Ring 0 bespoke-customization canary failure trips the `1/1/10` circuit breaker automatically, pausing `Ring Rollout & Watchdogs` with **0 Prod hosts touched**.
+1. Persisted, HMAC-signed deterministic Procedures (`proc-kev-msrc-intake@1`, `proc-kev-msrc-intake@2`, `proc-live-kev-fetch@2`, `proc-ring0-canary-check@1`, `proc-awx-ring-deploy@1`, `proc-intune-ring-deploy@1`, `proc-ring0-rollback@1`) execute strictly through allowlisted HTTPS and typed deterministic handlers — zero LLM calls during execution steps and zero raw OS shell commands.
+2. Live `--live` mode fetches both the CISA KEV catalog and the latest monthly Microsoft MSRC CVRF JSON release document, extracting real Microsoft KB numbers and stripping ANSI escape sequences and control characters before saving verified `evidence` Artefacts.
+3. Parameterized Microsoft Intune (Graph API) and Ansible AWX adapters enforce separate encrypted per-ring secrets (`ring-0-canary` vs. `ring-2-prod`) and refuse `ring-2-prod` deployment without a verified human `/task signoff`.
+4. A Ring 0 bespoke-customization canary failure trips the `1/1/10` circuit breaker directly from machine telemetry (`evaluateFunctionOversightAfterTelemetry`), executes an automatic Ring 0 Intune rollback, and pauses `Ring Rollout & Watchdogs` with **0 Prod hosts touched**.
 
 ## Automated governance proof and isolated sandbox
 

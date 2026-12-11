@@ -251,6 +251,98 @@ export function formatLiveGovernancePostureLines(
 }
 
 /**
+ * Formats a compact, plain-English safety summary for `/overview`.
+ * Healthy boundaries collapse onto one easy-to-read line, while any exception
+ * (cloud AI, open internet access, tampered checklist, or tripped safety stop)
+ * automatically expands as a labeled plain-text alert (`[ALERT]` / `[NOTE]`)
+ * so nothing risky is ever hidden or signaled by color alone.
+ *
+ * SIDE EFFECT: Reads model, web-search, allowlist, Procedure, oversight, and identity state.
+ */
+export function formatCompactSafetyOverviewLines(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): readonly string[] {
+  const { provider } = resolveConfiguredProvider();
+  const routing = getModelRoutingStatus();
+  const modelName = resolveConfiguredModel("") || routing.localModel;
+  const webSearch = getWebSearchConfiguration(env);
+  const allowedHosts = (env.ARTURO_HTTP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+  const webEnabled = webSearch.provider !== "disabled";
+  const escalationOn = routing.paidEscalationEnabled && routing.configured;
+  const internetClosed = !webEnabled && !escalationOn && allowedHosts.length === 0;
+
+  const procedures = listProcedureStatuses();
+  const tamperedProcedures = procedures.filter((item) => !item.verified).length;
+  const oversight = listFunctionOversightStatuses();
+  const tamperedOversight = oversight.filter((item) => !item.verified).length;
+  const trippedOversight = oversight.filter((item) => item.verified && item.state.tripped).length;
+  const watched = listWatchedFolders();
+  const authority = describeAuthoritySummary();
+
+  const healthyParts: string[] = [];
+  const alerts: string[] = [];
+
+  if (provider === "ollama") {
+    healthyParts.push(`Local AI only (${modelName})`);
+  } else {
+    alerts.push(`[NOTE] Cloud AI in use (${provider}: ${modelName}) — prompts leave this computer.`);
+  }
+
+  if (internetClosed) {
+    healthyParts.push("Internet blocked");
+  } else {
+    const openParts: string[] = [];
+    if (webEnabled) openParts.push("web search on");
+    if (escalationOn) openParts.push("paid AI escalation on");
+    if (allowedHosts.length > 0) openParts.push(`allowed websites: ${allowedHosts.join(", ")}`);
+    alerts.push(`[NOTE] Internet access open (${openParts.join(" · ")}).`);
+  }
+
+  if (procedures.length > 0) {
+    if (tamperedProcedures > 0) {
+      alerts.push(
+        `[ALERT] ${tamperedProcedures} checklist${tamperedProcedures === 1 ? "" : "s"} TAMPERED (blocked) — run /procedure.`
+      );
+    } else {
+      healthyParts.push(`${procedures.length}/${procedures.length} checklists verified`);
+    }
+  }
+
+  if (oversight.length > 0) {
+    if (tamperedOversight > 0) {
+      alerts.push(
+        `[ALERT] ${tamperedOversight} safety rule${tamperedOversight === 1 ? "" : "s"} FAILED HMAC INTEGRITY — run /governance.`
+      );
+    } else if (trippedOversight > 0) {
+      alerts.push(
+        `[ALERT] ${trippedOversight} safety stop${trippedOversight === 1 ? "" : "s"} TRIPPED — see Needs you now above.`
+      );
+    } else {
+      healthyParts.push("Safety stops ready");
+    }
+  }
+
+  if (watched.length > 0) {
+    healthyParts.push(`${watched.length} watched folder${watched.length === 1 ? "" : "s"}`);
+  }
+
+  if (authority.short.startsWith("Sign-in on")) {
+    healthyParts.push(authority.short);
+  }
+
+  const lines: string[] = [];
+  if (healthyParts.length > 0) {
+    lines.push(healthyParts.join(" · "));
+  }
+  lines.push(...alerts);
+  lines.push("Run /governance to see every safety rule.");
+  return lines;
+}
+
+/**
  * Formats a single-line deterministic Governance receipt for `/task inspect`
  * so operators see what Arturo checked even when a Task was allowed to run.
  * Returns undefined for minimal synthetic jobs without Enterprise/Function

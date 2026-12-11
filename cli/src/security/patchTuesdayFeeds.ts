@@ -31,10 +31,120 @@ export const CISA_KEV_FEED_URL =
 export const MSRC_UPDATES_URL =
   "https://api.msrc.microsoft.com/cvrf/v3.0/updates";
 
+export const MSRC_CVRF_BASE_URL =
+  "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf";
+
+/** Strict MSRC monthly release ID pattern (e.g. `2026-Dec`), preventing URL path traversal. */
+export const MSRC_RELEASE_ID_PATTERN = /^\d{4}-[A-Za-z]{3}$/;
+
 const FEED_TIMEOUT_MS = 15_000;
+/** Longer bounded timeout (45s default, 60s max) for downloading full monthly MSRC CVRF JSON documents. */
+const CVRF_FEED_TIMEOUT_MS = 45_000;
+const CVRF_FEED_MAX_TIMEOUT_MS = 60_000;
 /** Bounded catalog response limit (4 MiB) accommodating the full live CISA KEV JSON feed. */
 const KEV_CATALOG_MAX_BYTES = 4 * 1024 * 1024;
+/** Default bounded monthly MSRC CVRF document limit (48 MiB) covering large Patch Tuesday releases. */
+export const MSRC_CVRF_DEFAULT_MAX_BYTES = 48 * 1024 * 1024;
+/** Hard upper memory-safety cap (64 MiB) for `ARTURO_MSRC_CVRF_MAX_BYTES` overrides. */
+export const MSRC_CVRF_HARD_MAX_BYTES = 64 * 1024 * 1024;
 const MAX_TEXT_FIELD_LENGTH = 180;
+
+/**
+ * Resolves the effective MSRC CVRF response size cap from `ARTURO_MSRC_CVRF_MAX_BYTES`,
+ * defaulting to 48 MiB, clamping overrides to the 64 MiB hard cap, and ignoring
+ * invalid or non-positive values.
+ *
+ * PURE: Reads only the supplied env object.
+ */
+export function resolveMsrcCvrfMaxBytes(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): number {
+  const raw = env.ARTURO_MSRC_CVRF_MAX_BYTES?.trim();
+  if (!raw) return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  if (!/^\d+$/.test(raw)) return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    return MSRC_CVRF_DEFAULT_MAX_BYTES;
+  }
+  return Math.min(parsed, MSRC_CVRF_HARD_MAX_BYTES);
+}
+
+/**
+ * Classifies live Patch Tuesday feed failures into four plain-English operator
+ * states (Policy Blocked, Size Limit Exceeded, Upstream HTTP 429 Rate Limit,
+ * or Upstream/Network Error) with accurate next-step guidance and an offline
+ * sandbox fallback.
+ *
+ * PURE: No side effects.
+ */
+export function formatLivePatchTuesdayFailure(
+  reason: string,
+  effectiveMaxBytes: number = MSRC_CVRF_DEFAULT_MAX_BYTES
+): string {
+  const bytesPerMiB = 1024 * 1024;
+  const cleanReason = reason.trim() || "Unknown failure";
+  const offlineFallback = [
+    "",
+    "Or explore the full governed Patch Tuesday workflow offline right now:",
+    "  npm run try:patch-tuesday",
+  ];
+
+  if (/ARTURO_HTTP_ALLOWED_HOSTS|allowlist/i.test(cleanReason)) {
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — POLICY BLOCKED (FAIL-CLOSED)",
+      `  Reason: ${cleanReason}`,
+      "",
+      "Outbound internet access is blocked by default until you allowlist the feed hosts.",
+      "Next step — re-run with the explicit read-only host allowlist:",
+      "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  if (/exceeds \d+ bytes/i.test(cleanReason)) {
+    const limitMiB = Math.round((effectiveMaxBytes / bytesPerMiB) * 10) / 10;
+    const hardCapMiB = Math.round(MSRC_CVRF_HARD_MAX_BYTES / bytesPerMiB);
+    const canRaise = effectiveMaxBytes < MSRC_CVRF_HARD_MAX_BYTES;
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — RESPONSE EXCEEDED SIZE LIMIT",
+      `  Reason: ${cleanReason}`,
+      "",
+      `Microsoft's monthly CVRF document exceeded the current ${limitMiB} MiB safety ceiling.`,
+      ...(canRaise
+        ? [
+            `Next step — raise the bounded MSRC CVRF ceiling (hard cap ${hardCapMiB} MiB):`,
+            `  ARTURO_MSRC_CVRF_MAX_BYTES=${MSRC_CVRF_HARD_MAX_BYTES} ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live`,
+          ]
+        : [
+            `The document exceeds Arturo's ${hardCapMiB} MiB memory-safety hard cap.`,
+            "Next step — target a smaller monthly release with --release YYYY-Mon or inspect offline.",
+          ]),
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  if (/status 429|\b429\b/i.test(cleanReason)) {
+    return [
+      "LIVE PATCH TUESDAY CVRF INTAKE — UPSTREAM RATE LIMIT (HTTP 429)",
+      `  Reason: ${cleanReason}`,
+      "",
+      "Microsoft MSRC throttled burst requests even after bounded retries.",
+      "Next step — wait a few seconds and retry, or pass --release YYYY-Mon to halve MSRC requests:",
+      "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live --release 2026-Dec",
+      ...offlineFallback,
+    ].join("\n");
+  }
+
+  return [
+    "LIVE PATCH TUESDAY CVRF INTAKE — UPSTREAM / NETWORK ERROR",
+    `  Reason: ${cleanReason}`,
+    "",
+    "The remote advisory feed could not be reached or returned an upstream error.",
+    "Next step — check internet connectivity/DNS and retry in a moment:",
+    "  ARTURO_HTTP_ALLOWED_HOSTS=www.cisa.gov,api.msrc.microsoft.com npm run scenario:patch-tuesday -- --live",
+    ...offlineFallback,
+  ].join("\n");
+}
 
 // Matches ANSI CSI/OSC escape sequences plus C0/C1 control characters.
 const ANSI_ESCAPE_PATTERN = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
@@ -187,8 +297,96 @@ export function parseCisaKevCatalog(
 }
 
 /**
+ * Selects the most recent validated monthly release ID (e.g. `2026-Dec`) from
+ * Microsoft MSRC's `/cvrf/v3.0/updates` JSON index. Rejects any ID failing
+ * `MSRC_RELEASE_ID_PATTERN` to prevent URL path traversal.
+ *
+ * Params:
+ * - updatesPayload: Parsed JSON body from `/cvrf/v3.0/updates`.
+ *
+ * Returns:
+ * - Latest validated release ID string, or undefined when none are valid.
+ *
+ * PURE: No side effects.
+ */
+export function selectLatestMsrcReleaseId(updatesPayload: unknown): string | undefined {
+  if (!updatesPayload || typeof updatesPayload !== "object") return undefined;
+  const entries = (updatesPayload as { value?: unknown }).value;
+  if (!Array.isArray(entries)) return undefined;
+
+  const candidates: Array<{ readonly id: string; readonly sortKey: string }> = [];
+  for (const item of entries) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const id = sanitizeExternalAdvisoryText(obj.ID ?? obj.id, 32);
+    if (!MSRC_RELEASE_ID_PATTERN.test(id)) continue;
+    const date =
+      sanitizeExternalAdvisoryText(obj.CurrentReleaseDate, 40) ||
+      sanitizeExternalAdvisoryText(obj.InitialReleaseDate, 40) ||
+      id;
+    candidates.push({ id, sortKey: date });
+  }
+  if (candidates.length === 0) return undefined;
+  candidates.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  return candidates[0]!.id;
+}
+
+/**
+ * Extracts KB IDs from a Microsoft MSRC CVRF `Remediations[]` entry, supporting
+ * both `KB1234567` and numeric `1234567` descriptions used in live CVRF feeds.
+ */
+function extractKbId(rawValue: unknown): string | undefined {
+  const clean = sanitizeExternalAdvisoryText(rawValue, 32).toUpperCase();
+  if (/^KB\d{6,}$/.test(clean)) return clean;
+  if (/^\d{6,8}$/.test(clean)) return `KB${clean}`;
+  const match = /\b(KB\d{6,})\b/.exec(clean);
+  return match ? match[1] : undefined;
+}
+
+const MAX_CVRF_TREE_DEPTH = 32;
+const MAX_CVRF_TREE_NODES = 50_000;
+
+/**
+ * Walks an untrusted MSRC CVRF `ProductTree` (`Branch` / `FullProductName`) to
+ * map opaque `ProductID` keys to sanitized display names, bounded by strict
+ * recursion depth and node-count limits to prevent call-stack exhaustion.
+ */
+function buildCvrfProductNameMap(raw: unknown): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  if (!raw || typeof raw !== "object") return map;
+  const tree = (raw as { ProductTree?: unknown }).ProductTree;
+  if (!tree || typeof tree !== "object") return map;
+
+  let visitedNodes = 0;
+  const collect = (node: unknown, depth: number): void => {
+    if (!node || typeof node !== "object") return;
+    if (depth > MAX_CVRF_TREE_DEPTH || visitedNodes >= MAX_CVRF_TREE_NODES) return;
+    visitedNodes += 1;
+
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (visitedNodes >= MAX_CVRF_TREE_NODES) return;
+        collect(item, depth + 1);
+      }
+      return;
+    }
+    const obj = node as Record<string, unknown>;
+    if (typeof obj.ProductID === "string" && typeof obj.Value === "string") {
+      const name = sanitizeExternalAdvisoryText(obj.Value, 120);
+      if (name) map.set(obj.ProductID, name);
+    }
+    if (obj.FullProductName) collect(obj.FullProductName, depth + 1);
+    if (obj.Branch) collect(obj.Branch, depth + 1);
+  };
+
+  collect(tree, 0);
+  return map;
+}
+
+/**
  * Deterministically parses a Microsoft MSRC advisory JSON payload (supporting
- * both CVRF `Vulnerability[]` records and compact structured advisory feeds).
+ * both full live CVRF v3.0 documents with `ProductTree` + `Vulnerability[]`
+ * and compact structured offline advisory feeds).
  *
  * Params:
  * - raw: Parsed JSON payload from MSRC API or offline snapshot.
@@ -209,6 +407,7 @@ export function parseMsrcAdvisoryFeed(raw: unknown): readonly MsrcAdvisoryRecord
     : Array.isArray(container.Vulnerability)
       ? container.Vulnerability
       : [];
+  const productMap = buildCvrfProductNameMap(raw);
 
   const parsed: MsrcAdvisoryRecord[] = [];
   for (const item of list) {
@@ -227,15 +426,29 @@ export function parseMsrcAdvisoryFeed(raw: unknown): readonly MsrcAdvisoryRecord
     const kbIds = [
       ...new Set(
         rawKbs
-          .map((kb) => sanitizeExternalAdvisoryText(kb, 32).toUpperCase())
-          .filter((kb) => /^KB\d{6,}$/.test(kb))
+          .map((kb) => extractKbId(kb))
+          .filter((kb): kb is string => Boolean(kb))
       ),
     ];
 
-    const rawProducts = Array.isArray(obj.products) ? obj.products : [];
-    const products = rawProducts
-      .map((p) => sanitizeExternalAdvisoryText(p, 120))
-      .filter(Boolean);
+    const productSet = new Set<string>();
+    if (Array.isArray(obj.products)) {
+      for (const p of obj.products) {
+        const clean = sanitizeExternalAdvisoryText(p, 120);
+        if (clean) productSet.add(clean);
+      }
+    }
+    if (Array.isArray(obj.ProductStatuses)) {
+      for (const statusEntry of obj.ProductStatuses as Array<Record<string, unknown>>) {
+        const ids = Array.isArray(statusEntry.ProductID) ? statusEntry.ProductID : [];
+        for (const pid of ids) {
+          if (typeof pid !== "string") continue;
+          const mapped = productMap.get(pid);
+          if (mapped) productSet.add(mapped);
+        }
+      }
+    }
+    const products = [...productSet];
 
     const cvssRaw =
       typeof obj.cvssScore === "number"
@@ -246,8 +459,16 @@ export function parseMsrcAdvisoryFeed(raw: unknown): readonly MsrcAdvisoryRecord
           ? ((obj.CVSSScoreSets[0] as { BaseScore: number }).BaseScore)
           : 0;
     const cvssScore = Math.max(0, Math.min(10, Number(cvssRaw.toFixed(1))));
+
+    const cvrfSeverity = Array.isArray(obj.Threats)
+      ? (obj.Threats as Array<Record<string, unknown>>)
+          .filter((t) => t.Type === 3)
+          .map((t) => sanitizeExternalAdvisoryText((t.Description as { Value?: unknown })?.Value, 32))
+          .find(Boolean)
+      : undefined;
     const severity =
       sanitizeExternalAdvisoryText(obj.severity, 32) ||
+      cvrfSeverity ||
       (cvssScore >= 9 ? "Critical" : cvssScore >= 7 ? "High" : "Moderate");
 
     parsed.push({
@@ -427,6 +648,115 @@ export function evaluateCanaryHealthProbe(
   };
 }
 
+const MAX_MSRC_RATE_LIMIT_RETRIES = 2;
+const MAX_RETRY_AFTER_MS = 5_000;
+const BASE_RETRY_BACKOFF_MS = 1_500;
+
+function parseRetryAfterMs(headerValue: string | null | undefined, attempt: number): number {
+  if (headerValue) {
+    const seconds = Number(headerValue.trim());
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_AFTER_MS);
+    }
+  }
+  return Math.min(BASE_RETRY_BACKOFF_MS * attempt, MAX_RETRY_AFTER_MS);
+}
+
+/**
+ * Wraps an `HttpFetchFunction` with a polite `User-Agent`, optional extra headers,
+ * and bounded HTTP 429 rate-limit retry (still executed strictly inside Arturo's
+ * allowlisted HTTPS runtime).
+ */
+function createPoliteFeedFetch(
+  fetchFn: HttpFetchFunction,
+  extraHeaders: Readonly<Record<string, string>> = {},
+  sleepFn: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): HttpFetchFunction {
+  return async (url, fetchOpts) => {
+    const mergedOpts = {
+      ...fetchOpts,
+      headers: {
+        "user-agent": "Arturo-Security-Intake/0.5",
+        ...(fetchOpts.headers ?? {}),
+        ...extraHeaders,
+      },
+    };
+    let response = await fetchFn(url, mergedOpts);
+    for (let attempt = 1; attempt <= MAX_MSRC_RATE_LIMIT_RETRIES && response.status === 429; attempt += 1) {
+      const delayMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), attempt);
+      await sleepFn(delayMs);
+      response = await fetchFn(url, mergedOpts);
+    }
+    return response;
+  };
+}
+
+/**
+ * Shared internal helper that fetches the live CISA KEV catalog and (optionally)
+ * MSRC `/cvrf/v3.0/updates` index strictly through Arturo's allowlisted HTTPS runtime.
+ */
+async function fetchRawKevAndMsrcUpdates(
+  fetchFn: HttpFetchFunction,
+  cappedTimeout: number,
+  options: {
+    readonly skipMsrcUpdates?: boolean;
+    readonly sleepFn?: (ms: number) => Promise<void>;
+  } = {}
+): Promise<
+  | {
+      readonly ok: true;
+      readonly kevBody: unknown;
+      readonly msrcUpdatesBody: unknown;
+      readonly msrcUpdatesCount: number;
+    }
+  | { readonly ok: false; readonly error: string }
+> {
+  const politeFetch = createPoliteFeedFetch(fetchFn, {}, options.sleepFn);
+  const kevRes = await executeHttpCapabilityRuntime(
+    {
+      ...createHttpGetRequest(CISA_KEV_FEED_URL, cappedTimeout),
+      maxResponseBytes: KEV_CATALOG_MAX_BYTES,
+    },
+    politeFetch
+  );
+  if (!kevRes.ok) {
+    return {
+      ok: false,
+      error: `CISA KEV feed blocked or failed: ${kevRes.error}`,
+    };
+  }
+
+  if (options.skipMsrcUpdates) {
+    return {
+      ok: true,
+      kevBody: kevRes.body,
+      msrcUpdatesBody: undefined,
+      msrcUpdatesCount: 0,
+    };
+  }
+
+  const msrcRes = await executeHttpCapabilityRuntime(
+    createHttpGetRequest(MSRC_UPDATES_URL, cappedTimeout),
+    politeFetch
+  );
+  if (!msrcRes.ok) {
+    return {
+      ok: false,
+      error: `Microsoft MSRC feed blocked or failed: ${msrcRes.error}`,
+    };
+  }
+
+  const msrcValue = (msrcRes.body as { value?: unknown } | undefined)?.value;
+  const msrcUpdatesCount = Array.isArray(msrcValue) ? msrcValue.length : 0;
+
+  return {
+    ok: true,
+    kevBody: kevRes.body,
+    msrcUpdatesBody: msrcRes.body,
+    msrcUpdatesCount,
+  };
+}
+
 /**
  * Fetches live CISA KEV and Microsoft MSRC feeds strictly through Arturo's
  * allowlisted HTTPS runtime (`ARTURO_HTTP_ALLOWED_HOSTS` fail-closed).
@@ -452,40 +782,118 @@ export async function fetchLiveKevAndMsrcFeeds(
   | { readonly ok: false; readonly error: string }
 > {
   const cappedTimeout = Math.min(Math.max(1000, timeoutMs), FEED_TIMEOUT_MS);
-
-  const kevRes = await executeHttpCapabilityRuntime(
-    {
-      ...createHttpGetRequest(CISA_KEV_FEED_URL, cappedTimeout),
-      maxResponseBytes: KEV_CATALOG_MAX_BYTES,
-    },
-    fetchFn
-  );
-  if (!kevRes.ok) {
-    return {
-      ok: false,
-      error: `CISA KEV feed blocked or failed: ${kevRes.error}`,
-    };
+  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedTimeout);
+  if (!rawFeeds.ok) {
+    return rawFeeds;
   }
 
-  const msrcRes = await executeHttpCapabilityRuntime(
-    createHttpGetRequest(MSRC_UPDATES_URL, cappedTimeout),
-    fetchFn
-  );
-  if (!msrcRes.ok) {
-    return {
-      ok: false,
-      error: `Microsoft MSRC feed blocked or failed: ${msrcRes.error}`,
-    };
-  }
-
-  const kev = parseCisaKevCatalog(kevRes.body, "microsoft");
-  const msrcValue = (msrcRes.body as { value?: unknown } | undefined)?.value;
-  const msrcUpdatesCount = Array.isArray(msrcValue) ? msrcValue.length : 0;
-
+  const kev = parseCisaKevCatalog(rawFeeds.kevBody, "microsoft");
   return {
     ok: true,
     kev,
-    msrcUpdatesCount,
+    msrcUpdatesCount: rawFeeds.msrcUpdatesCount,
+  };
+}
+
+/**
+ * Fetches live CISA KEV + Microsoft MSRC release index + the latest monthly
+ * MSRC CVRF JSON document strictly through Arturo's allowlisted HTTPS runtime,
+ * correlating live Microsoft KB IDs directly against live KEV CVEs.
+ *
+ * Params:
+ * - fetchFn: HTTP fetch implementation (automatically decorated with `Accept: application/json` for CVRF).
+ * - options.releaseId: Optional explicit validated release ID (defaults to latest release from `/updates`).
+ * - options.timeoutMs: Per-request timeout in ms (capped at 15,000ms).
+ *
+ * Returns:
+ * - Live correlated KEV + MSRC CVRF KB matches, or `{ ok: false, error }` fail-closed.
+ *
+ * SIDE EFFECT: Performs allowlisted outbound HTTPS GET requests.
+ */
+export async function fetchLiveKevAndMsrcCvrf(
+  fetchFn: HttpFetchFunction,
+  options: {
+    readonly releaseId?: string;
+    readonly timeoutMs?: number;
+    readonly maxCvrfBytes?: number;
+    readonly sleepFn?: (ms: number) => Promise<void>;
+  } = {}
+): Promise<
+  | {
+      readonly ok: true;
+      readonly releaseId: string;
+      readonly microsoftKevCount: number;
+      readonly msrcUpdatesCount: number;
+      readonly totalReleaseAdvisories: number;
+      readonly filteredNonKevCount: number;
+      readonly prioritized: readonly PrioritizedKevPatch[];
+    }
+  | { readonly ok: false; readonly error: string }
+> {
+  const cappedIndexTimeout = Math.min(Math.max(1000, options.timeoutMs ?? FEED_TIMEOUT_MS), FEED_TIMEOUT_MS);
+  const cappedCvrfTimeout = Math.min(
+    Math.max(1000, options.timeoutMs ?? CVRF_FEED_TIMEOUT_MS),
+    CVRF_FEED_MAX_TIMEOUT_MS
+  );
+  const effectiveCvrfMaxBytes =
+    typeof options.maxCvrfBytes === "number" && Number.isFinite(options.maxCvrfBytes) && options.maxCvrfBytes > 0
+      ? Math.min(Math.floor(options.maxCvrfBytes), MSRC_CVRF_HARD_MAX_BYTES)
+      : resolveMsrcCvrfMaxBytes();
+
+  if (options.releaseId !== undefined && !MSRC_RELEASE_ID_PATTERN.test(options.releaseId)) {
+    return {
+      ok: false,
+      error: `Invalid MSRC release ID "${sanitizeExternalAdvisoryText(options.releaseId, 40)}". Expected YYYY-Mon (e.g. 2026-Dec).`,
+    };
+  }
+
+  // Skip the /updates index call when caller provides a validated explicit releaseId (reduces MSRC 429 rate-limiting).
+  const rawFeeds = await fetchRawKevAndMsrcUpdates(fetchFn, cappedIndexTimeout, {
+    skipMsrcUpdates: Boolean(options.releaseId),
+    ...(options.sleepFn ? { sleepFn: options.sleepFn } : {}),
+  });
+  if (!rawFeeds.ok) {
+    return rawFeeds;
+  }
+
+  const releaseId = options.releaseId ?? selectLatestMsrcReleaseId(rawFeeds.msrcUpdatesBody);
+  if (!releaseId || !MSRC_RELEASE_ID_PATTERN.test(releaseId)) {
+    return { ok: false, error: "Could not resolve a valid MSRC monthly release ID from /updates." };
+  }
+
+  const jsonAcceptFetch = createPoliteFeedFetch(
+    fetchFn,
+    { accept: "application/json" },
+    options.sleepFn
+  );
+
+  const cvrfUrl = `${MSRC_CVRF_BASE_URL}/${releaseId}`;
+  const cvrfRes = await executeHttpCapabilityRuntime(
+    {
+      ...createHttpGetRequest(cvrfUrl, cappedCvrfTimeout),
+      maxResponseBytes: effectiveCvrfMaxBytes,
+    },
+    jsonAcceptFetch
+  );
+  if (!cvrfRes.ok) {
+    return {
+      ok: false,
+      error: `Microsoft MSRC CVRF ${releaseId} blocked or failed: ${cvrfRes.error}`,
+    };
+  }
+
+  const kev = parseCisaKevCatalog(rawFeeds.kevBody, "microsoft");
+  const msrcAdvisories = parseMsrcAdvisoryFeed(cvrfRes.body);
+  const correlated = correlateKevAndMsrc({ kev, msrc: msrcAdvisories });
+
+  return {
+    ok: true,
+    releaseId,
+    microsoftKevCount: kev.length,
+    msrcUpdatesCount: rawFeeds.msrcUpdatesCount,
+    totalReleaseAdvisories: correlated.totalMsrcAdvisories,
+    filteredNonKevCount: correlated.filteredNonKevCount,
+    prioritized: correlated.prioritized,
   };
 }
 
@@ -724,6 +1132,64 @@ export function createPatchTuesdayProcedureHandlers(config: {
               ? "live"
               : "offline";
       if (mode === "live") {
+        const includeCvrf = ctx.step.params?.includeCvrf === true;
+        if (includeCvrf) {
+          const explicitRelease =
+            typeof ctx.step.params?.releaseId === "string"
+              ? ctx.step.params.releaseId
+              : typeof ctx.inputs.releaseId === "string"
+                ? ctx.inputs.releaseId
+                : undefined;
+          const liveCvrf = await fetchLiveKevAndMsrcCvrf(ctx.fetchFn, {
+            ...(explicitRelease ? { releaseId: explicitRelease } : {}),
+          });
+          if (!liveCvrf.ok) {
+            return { ok: false, error: liveCvrf.error };
+          }
+          fs.mkdirSync(config.evidenceDir, { recursive: true });
+          const filePath = path.join(config.evidenceDir, `live-kev-cvrf-${liveCvrf.releaseId}.json`);
+          fs.writeFileSync(
+            filePath,
+            JSON.stringify(
+              {
+                evidenceStatus: "VERIFIED EVIDENCE (Live CISA KEV + MSRC CVRF KB Correlation)",
+                releaseId: liveCvrf.releaseId,
+                microsoftKevCount: liveCvrf.microsoftKevCount,
+                totalReleaseAdvisories: liveCvrf.totalReleaseAdvisories,
+                filteredNonKevCount: liveCvrf.filteredNonKevCount,
+                prioritized: liveCvrf.prioritized,
+              },
+              null,
+              2
+            ),
+            "utf8"
+          );
+          const art = createArtefact({
+            enterpriseId: config.enterpriseId,
+            name: `Live KEV + MSRC CVRF ${liveCvrf.releaseId} Evidence`,
+            kind: "evidence",
+            file: filePath,
+            createdBy: config.createdBy,
+          });
+          const ref = formatArtefactReference({
+            artefactId: art.id,
+            version: art.versions[art.versions.length - 1]?.version ?? 1,
+          });
+          return {
+            ok: true,
+            output: {
+              mode: "live-cvrf",
+              releaseId: liveCvrf.releaseId,
+              microsoftKevCount: liveCvrf.microsoftKevCount,
+              totalMsrcAdvisories: liveCvrf.totalReleaseAdvisories,
+              filteredNonKevCount: liveCvrf.filteredNonKevCount,
+              prioritized: liveCvrf.prioritized,
+              artefactRef: ref,
+            },
+            summary: `Live CVRF ${liveCvrf.releaseId}: ${liveCvrf.prioritized.length} KEV-matched CVEs from ${liveCvrf.totalReleaseAdvisories} advisories (${liveCvrf.microsoftKevCount} Microsoft KEVs total) -> ${ref}`,
+          };
+        }
+
         const live = await fetchLiveKevAndMsrcFeeds(ctx.fetchFn);
         if (!live.ok) {
           return { ok: false, error: live.error };

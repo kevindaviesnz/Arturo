@@ -470,7 +470,8 @@ export async function executeHttpCapabilityRequest(
 }
 
 export const MAX_HTTP_RESPONSE_BYTES = 1024 * 1024;
-export const MAX_BOUNDED_HTTP_RESPONSE_BYTES = 8 * 1024 * 1024;
+/** Upper hard ceiling for explicit opt-in bounded feeds (e.g. full monthly MSRC CVRF JSON). */
+export const MAX_BOUNDED_HTTP_RESPONSE_BYTES = 64 * 1024 * 1024;
 class HttpResponseLimitError extends Error {
   constructor(limitBytes = MAX_HTTP_RESPONSE_BYTES) {
     super(`HTTP response exceeds ${limitBytes} bytes`);

@@ -16,6 +16,7 @@ import { formatArtefactReference } from "../artefacts/artefact";
 import { clearArtefacts, createArtefact } from "../artefacts/artefactStore";
 import type { BusinessFunctionDefinition } from "../business/businessFunctionDefinition";
 import {
+  attachRuntimeToBusinessFunctionDefinition,
   clearBusinessFunctionDefinitions,
   createAndSaveBusinessFunctionDefinition,
 } from "../business/businessFunctionDefinitionStore";
@@ -333,6 +334,7 @@ export function seedClaimsFleetEnterprise(options: {
         })
       );
       startBusinessFunctionRuntime(fn.id);
+      attachRuntimeToBusinessFunctionDefinition(fn.id, fn.id);
     }
 
     // 3. Configure signed pass-on gates + HMAC oversight rules on all 3 production Functions

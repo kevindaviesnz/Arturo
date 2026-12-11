@@ -18,7 +18,7 @@ import { stripAnsi } from "./botPlanSource";
  */
 
 /** How much of the previous result the model is shown. */
-const LAST_RESULT_LIMIT = 2500;
+const LAST_RESULT_LIMIT = 2200;
 
 /** How many earlier lines it is reminded of, to notice its own loops. */
 const RECENT_LINE_LIMIT = 8;

@@ -40,6 +40,7 @@ import {
   saveOversightVerdictRecord,
 } from "../storage/oversightRepository";
 import { createHumanTask } from "./humanTaskStore";
+import { getJob } from "./jobQueue";
 import { appendRuntimeEventToStore } from "./runtimeEventStore";
 import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 
@@ -388,6 +389,7 @@ export function evaluateFunctionOversightAfterVerdict(
     readonly verdict: "pass" | "reject";
     readonly reason: string;
     readonly checkerWorker: string;
+    readonly rejectionSourceLabel?: string;
     readonly now?: number;
   },
   options: { readonly sampleRoll?: (functionId: string, sourceTaskId: string) => number } = {}
@@ -547,8 +549,9 @@ export function evaluateFunctionOversightAfterVerdict(
   const windowTotal = windowSlice.length;
 
   let tripReason: string | undefined;
+  const rejectionLabel = input.rejectionSourceLabel?.trim() || "AI-gate rejections";
   if (rule.maxConsecutiveRejections > 0 && consecutiveRejections >= rule.maxConsecutiveRejections) {
-    tripReason = `${consecutiveRejections} consecutive AI-gate rejections (threshold: ${rule.maxConsecutiveRejections}).`;
+    tripReason = `${consecutiveRejections} consecutive ${rejectionLabel} (threshold: ${rule.maxConsecutiveRejections}).`;
   } else if (
     rule.windowSize > 0 &&
     rule.maxRejectionsInWindow > 0 &&
@@ -559,19 +562,34 @@ export function evaluateFunctionOversightAfterVerdict(
 
   if (tripReason && !currentState.tripped) {
     pauseBusinessFunctionRuntime(input.functionId);
-    const recentFailedIds = recent
-      .filter((entry) => entry.verdict === "reject")
-      .slice(-5)
-      .map((entry) => entry.sourceTaskId);
+    const describeTask = (taskId: string): string => {
+      const raw = getJob(taskId)?.task?.replace(/\s+/g, " ").trim();
+      if (!raw) return taskId;
+      return raw.length <= 80 ? raw : `${raw.slice(0, 79).trimEnd()}…`;
+    };
+    const recentFailedIds = Array.from(
+      new Set(
+        recent
+          .filter((entry) => entry.verdict === "reject")
+          .slice(-5)
+          .map((entry) => entry.sourceTaskId)
+      )
+    );
+    const triggeringTaskName = describeTask(input.sourceTaskId);
+    const plainWhy = /deterministic telemetry/i.test(tripReason)
+      ? "a safety test failed on a test server (live servers were not touched)."
+      : tripReason;
     const escalation = createHumanTask({
-      title: `Circuit breaker tripped: ${fnLabel}`,
+      title: `Safety stop: "${fnLabel}" was paused`,
       instructions: [
-        `Arturo automatically paused "${fnLabel}" because ${tripReason}`,
-        `Triggering Task: ${input.sourceTaskId} (checked by ${input.checkerWorker}: ${input.reason})`,
-        ...(recentFailedIds.length > 0 ? [`Recent rejected Tasks: ${recentFailedIds.join(", ")}`] : []),
+        `Arturo paused "${fnLabel}" for safety because ${plainWhy}`,
+        `Failed task: ${triggeringTaskName}`,
+        `What happened: ${input.reason} (checked by ${input.checkerWorker})`,
+        ...(recentFailedIds.length > 1
+          ? [`Other failed tasks: ${recentFailedIds.filter((id) => id !== input.sourceTaskId).map(describeTask).join("; ")}`]
+          : []),
         "",
-        `Inspect the rejected Tasks and, once fixed, reset with:`,
-        `  /function update "${fnLabel}" --reset-circuit-breaker --as "${rule.auditAssignee ?? rule.setBy}"`,
+        `Once you have fixed the problem, run /resume to turn "${fnLabel}" back on.`,
       ].join("\n"),
       owner: rule.auditAssignee ?? rule.setBy,
       toWorker: rule.auditAssignee ?? rule.setBy,
@@ -630,6 +648,79 @@ export function evaluateFunctionOversightAfterVerdict(
     windowRejections,
     windowTotal,
   };
+}
+
+/**
+ * Evaluates a Business Function's HMAC-signed oversight rule directly from
+ * deterministic machine telemetry (for example, a Ring 0 canary update exit
+ * code, HTTP health-probe 5xx, or bespoke service crash) WITHOUT relying on
+ * an AI `guardian` text verdict.
+ *
+ * When a failure trips the circuit breaker, the Business Function auto-pauses,
+ * an escalated Human Task is created, and a `runtime.oversight.telemetry_breaker_tripped`
+ * event is appended (including any automatic rollback receipt).
+ *
+ * Params:
+ * - input: Function ID, source Task ID, probe identifier, pass/fail boolean, reason,
+ *   optional reporter label, optional rollback receipt line, and optional timestamp.
+ *
+ * Returns:
+ * - Standard `OversightEvaluationResult` reflecting tamper, trip, and escalation state.
+ *
+ * SIDE EFFECT: Persists telemetry verdict, may pause the Function, create a Human Task,
+ * and append runtime events.
+ */
+const TELEMETRY_EVENT_SEQUENCE_OFFSET_MS = 1;
+
+export function evaluateFunctionOversightAfterTelemetry(input: {
+  readonly functionId: string;
+  readonly sourceTaskId: string;
+  readonly probeId: string;
+  readonly passed: boolean;
+  readonly reason: string;
+  readonly reporter?: string;
+  readonly rollbackReceiptLine?: string;
+  readonly now?: number;
+}): OversightEvaluationResult {
+  const now = input.now ?? Date.now();
+  const wasAlreadyTripped = getFunctionOversightState(input.functionId).tripped;
+  const detailedReason = input.rollbackReceiptLine
+    ? `${input.reason} | ${input.rollbackReceiptLine}`
+    : input.reason;
+
+  const evaluation = evaluateFunctionOversightAfterVerdict({
+    functionId: input.functionId,
+    sourceTaskId: input.sourceTaskId,
+    checkTaskId: input.probeId,
+    verdict: input.passed ? "pass" : "reject",
+    reason: detailedReason,
+    checkerWorker: input.reporter ?? "Deterministic Telemetry Probe",
+    rejectionSourceLabel: "deterministic telemetry failures",
+    now,
+  });
+
+  // Emit the telemetry-specific trip event only on the false -> true transition,
+  // offset by 1ms so it sorts immediately after the base circuit_breaker_tripped event.
+  if (!input.passed && evaluation.circuitBreakerTripped && !wasAlreadyTripped) {
+    appendRuntimeEventToStore({
+      id: crypto.randomUUID(),
+      type: "runtime.oversight.telemetry_breaker_tripped",
+      level: "warn",
+      message: `TELEMETRY TRIPPED for ${input.functionId} (probe ${input.probeId}): ${detailedReason}`,
+      timestamp: now + TELEMETRY_EVENT_SEQUENCE_OFFSET_MS,
+      payload: {
+        functionId: input.functionId,
+        sourceTaskId: input.sourceTaskId,
+        probeId: input.probeId,
+        ...(input.rollbackReceiptLine ? { rollbackReceiptLine: input.rollbackReceiptLine } : {}),
+        ...(evaluation.escalationHumanTaskId
+          ? { escalationHumanTaskId: evaluation.escalationHumanTaskId }
+          : {}),
+      },
+    });
+  }
+
+  return evaluation;
 }
 
 /** Human-readable one-line oversight summary for a Business Function. */

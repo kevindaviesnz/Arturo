@@ -51,16 +51,29 @@ async function main(): Promise<void> {
   // Loaded here, not at the top, so they see the sandbox location set above.
   const { seedDemoEnterprise } = await import("./seedDemo");
   await seedDemoEnterprise(() => undefined);
+  const { listEnterprises } = await import("../enterprise/enterpriseStore");
+  const { signInSandboxOwner } = await import("../scenarios/sandboxSession");
+  const demoEnterpriseId = listEnterprises()[0]?.id;
+  const signedIn = demoEnterpriseId
+    ? signInSandboxOwner({
+        enterpriseId: demoEnterpriseId,
+        ownerName: "Principal Lawyer",
+        email: "principal@harbourlegal.example",
+      })
+    : { ok: false as const, error: "No demo Enterprise found." };
 
   const { checkOllamaAvailability } = await import("../llm/ollamaStatus");
   console.log(
     [
       "Done: one lawyer, five AI workers, four Business Functions.",
+      ...(signedIn.ok
+        ? [`Signed in as ${signedIn.ownerName} (Owner · sandbox password: ${signedIn.password}).`]
+        : []),
       "",
       describeModelReadiness(await checkOllamaAvailability()),
       "",
       "One Task is waiting for your approval.",
-      'Try:  /overview  ·  /approvals  ·  /approve task-1 --as "Principal Lawyer"',
+      "Try:  /overview  ·  /approvals  ·  /approve task-1",
       "",
     ].join("\n")
   );

@@ -105,9 +105,11 @@ export function isBotOperatorRegistered(): boolean {
  */
 export function isResultSignOffLine(line: string): boolean {
   const tokens = parseUiInputTokens(line.trim());
+  const first = tokens[0]?.toLowerCase();
+  const second = tokens[1]?.toLowerCase();
   return (
-    tokens[0]?.toLowerCase() === "/task" &&
-    (tokens[1]?.toLowerCase() === "signoff" || tokens[1]?.toLowerCase() === "setaside")
+    first === "/signoff" ||
+    (first === "/task" && (second === "signoff" || second === "setaside"))
   );
 }
 

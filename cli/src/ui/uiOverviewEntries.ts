@@ -11,20 +11,75 @@ import { listJobs } from "../runtime/jobQueue";
 import { listWorkflowRuns } from "../runtime/workflowRunStore";
 import { listHumanTasks } from "../runtime/humanTaskStore";
 import { listApprovalChains } from "../runtime/approvalChainStore";
-import { listRuntimeEventStore } from "../runtime/runtimeEventStore";
-import { listAllOperationalMemory } from "../memory/operationalMemoryStore";
 import type { WorkStreamEntry } from "./uiState";
-import { formatHandBackCount, formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
-import { formatSignOffHomeLines } from "../business/signOffHomeLines";
+import { formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
+import { formatSignOffHomeLines, formatWaitingSignOffChanges } from "../business/signOffHomeLines";
+import { listJobsWaitingForSignOff } from "../task/aiAcceptanceList";
 import { listFunctionOversightStatuses } from "../runtime/oversightGovernance";
-import { formatLiveGovernancePostureLines } from "./uiGovernanceSummary";
+import { formatCompactSafetyOverviewLines } from "./uiGovernanceSummary";
 import { formatHumanToAiRatio } from "./uiWorkerEntries";
 
-function percentage(part: number, total: number): string {
-  return total === 0 ? "—" : `${Math.round((part / total) * 100)}%`;
+const MAX_INLINE_ATTENTION_TASKS = 5;
+const MAX_INLINE_TASK_TITLE_CHARS = 68;
+const ANSI_ESCAPE_PATTERN =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f-\x9f]+/g;
+
+function summarizeInlineTaskTitle(raw: string | undefined): string {
+  const clean = (raw ?? "")
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "(untitled task)";
+  if (clean.length <= MAX_INLINE_TASK_TITLE_CHARS) return clean;
+  return `${clean.slice(0, MAX_INLINE_TASK_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
-/** Builds a truthful, investor-friendly view of the current operating system. */
+function resolveInlineTaskTitle(
+  raw: string | undefined,
+  jobsById: ReadonlyMap<string, { readonly task?: string }>,
+  seen: ReadonlySet<string> = new Set()
+): string {
+  const cleaned = (raw ?? "")
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const reviewMatch = cleaned.match(/^Review the result of ([^\s]+) against\b/i);
+  if (reviewMatch) {
+    const refId = reviewMatch[1]!;
+    if (!seen.has(refId)) {
+      const referenced = jobsById.get(refId);
+      if (referenced?.task) {
+        const nextSeen = new Set(seen);
+        nextSeen.add(refId);
+        const refTitle = resolveInlineTaskTitle(referenced.task, jobsById, nextSeen);
+        const maxInner = MAX_INLINE_TASK_TITLE_CHARS - 'Review ""'.length;
+        const inner =
+          refTitle.length <= maxInner
+            ? refTitle
+            : `${refTitle.slice(0, maxInner - 1).trimEnd()}…`;
+        return `Review "${inner}"`;
+      }
+    }
+  }
+  return summarizeInlineTaskTitle(cleaned);
+}
+
+function formatPlainSafetyStopReason(raw: string | undefined): string {
+  const clean = summarizeInlineTaskTitle(raw);
+  if (!raw?.trim()) return "A safety check failed.";
+  if (/deterministic telemetry/i.test(clean)) {
+    return "A safety test failed on a test server (live servers untouched).";
+  }
+  if (/AI-gate rejections/i.test(clean)) {
+    return `Too many AI checks failed (${clean.replace(/\.$/, "")}).`;
+  }
+  return clean;
+}
+
+/** Builds a concise, plain-English, action-first `/overview` for the business. */
 export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const enterprises = listEnterprises();
   const definitions = listBusinessFunctionDefinitions();
@@ -34,11 +89,8 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const runs = listWorkflowRuns();
   const tasks = listHumanTasks();
   const approvals = listApprovalChains();
-  const events = listRuntimeEventStore();
-  const memory = listAllOperationalMemory();
   const completedJobs = jobs.filter((job) => job.status === "completed").length;
   const activeRuntimes = runtimes.filter((runtime) => runtime.state === "running").length;
-  const waiting = approvals.filter((chain) => chain.status === "pending").length;
   const availableWorkers = workers.filter((worker) => isWorkerAvailableForNewTask(worker)).length;
   const humanWorkers = workers.filter((worker) => worker.kind === "human").length;
   const aiWorkers = workers.filter((worker) => worker.kind === "ai" || !worker.kind).length;
@@ -52,6 +104,36 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     (item) => item.verified && item.state.tripped
   );
   const openHumanTasks = tasks.filter((task) => task.status === "open").length;
+  const openHandBacks = listOpenHandBacks().length;
+  const handBackSection = formatHandBackWaitingSection();
+  const pendingSignOffChanges = formatWaitingSignOffChanges();
+
+  // Build deduplicated lists of tasks waiting to start vs. waiting for sign-off.
+  const jobsById = new Map(jobs.map((job) => [job.id, job]));
+  const approvalStartItems: Array<{ readonly id: string; readonly title: string }> = [];
+  const seenApprovalIds = new Set<string>();
+  for (const chain of approvals) {
+    if (chain.status !== "pending" || seenApprovalIds.has(chain.jobId)) continue;
+    seenApprovalIds.add(chain.jobId);
+    const job = jobsById.get(chain.jobId);
+    approvalStartItems.push({
+      id: chain.jobId,
+      title: resolveInlineTaskTitle(job?.task, jobsById),
+    });
+  }
+  for (const job of jobs) {
+    if (job.status !== "awaiting_approval" || seenApprovalIds.has(job.id)) continue;
+    seenApprovalIds.add(job.id);
+    approvalStartItems.push({
+      id: job.id,
+      title: resolveInlineTaskTitle(job.task, jobsById),
+    });
+  }
+
+  const signOffItems = listJobsWaitingForSignOff().map((job) => ({
+    id: job.id,
+    title: resolveInlineTaskTitle(job.task, jobsById),
+  }));
 
   if (enterprises.length === 0) {
     return [
@@ -83,95 +165,203 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     ];
   }
 
+  // 1. Action-first triage: put anything needing a human at the very top.
+  const attentionLines: string[] = [];
+  if (tamperedOversight.length > 0) {
+    // Never interpolate untrusted fields (such as auditAssignee/setBy) from a tampered rule.
+    const labels = tamperedOversight.map(
+      (item) =>
+        definitions.find((def) => def.id === item.rule.functionId)?.label ??
+        "unknown area"
+    );
+    const firstLabel = labels[0] ?? "Area";
+    attentionLines.push(
+      `[SAFETY RULE TAMPERED] ${labels.join(", ")} PAUSED — safety rule FAILED HMAC INTEGRITY (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
+      "  Step 1: Run /human-tasks and /governance to inspect what changed.",
+      `  Step 2: Save a fresh safety rule: /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`
+    );
+  } else if (trippedOversight.length > 0) {
+    const labels = trippedOversight.map(
+      (item) =>
+        definitions.find((def) => def.id === item.rule.functionId)?.label ??
+        item.rule.functionId
+    );
+    const firstTrip = trippedOversight[0]!;
+    const areaDisplay = labels.map((l) => `"${l}"`).join(", ");
+    const taskCountNote =
+      openHumanTasks > 0
+        ? ` (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"})`
+        : "";
+    attentionLines.push(
+      `[STOPPED FOR SAFETY] ${areaDisplay} ${labels.length === 1 ? "was" : "were"} paused${taskCountNote}.`,
+      `Why: ${formatPlainSafetyStopReason(firstTrip.state.tripReason)}`,
+      "Step 1: Run /human-tasks to read what went wrong.",
+      "Step 2: Once fixed, run /resume to turn it back on."
+    );
+  }
+
+  if (approvalStartItems.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push("Tasks waiting for approval to start:");
+    approvalStartItems.slice(0, MAX_INLINE_ATTENTION_TASKS).forEach((item, index) => {
+      attentionLines.push(`${index + 1}. ${item.title}`);
+    });
+    const extraApprovals = approvalStartItems.length - MAX_INLINE_ATTENTION_TASKS;
+    if (extraApprovals > 0) {
+      attentionLines.push(`+${extraApprovals} more (run /approvals to see all)`);
+    }
+    const firstId = approvalStartItems[0]!.id;
+    attentionLines.push(
+      `Run /approve ${firstId} to approve it (or /approvals to inspect).`
+    );
+  }
+
+  if (signOffItems.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push("Tasks waiting for sign-off:");
+    signOffItems.slice(0, MAX_INLINE_ATTENTION_TASKS).forEach((item, index) => {
+      attentionLines.push(`${index + 1}. ${item.title}`);
+    });
+    const extraSignOffs = signOffItems.length - MAX_INLINE_ATTENTION_TASKS;
+    if (extraSignOffs > 0) {
+      attentionLines.push(`+${extraSignOffs} more (run /waiting to see all)`);
+    }
+    attentionLines.push(
+      "Run /signoff to read and sign off a finished task."
+    );
+  }
+
+  if (openHumanTasks > 0 && tamperedOversight.length === 0 && trippedOversight.length === 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push(
+      `${openHumanTasks} human task${openHumanTasks === 1 ? "" : "s"} waiting — run /human-tasks.`
+    );
+  }
+  if (handBackSection) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push(handBackSection);
+  }
+  if (pendingSignOffChanges.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push(...pendingSignOffChanges);
+  }
+
+  // 2. Compact business + work pulse (omit zero-value counters so nothing adds noise).
+  const businessLines: string[] = [];
+  for (const enterprise of enterprises) {
+    const owned = definitions.filter((definition) => definition.enterpriseId === enterprise.id);
+    businessLines.push(enterprise.name);
+    const mission = enterprise.mission || enterprise.description;
+    if (mission) {
+      businessLines.push(`Purpose: ${mission}`);
+    }
+    if (owned.length === 0) {
+      businessLines.push("Areas: none set up yet");
+    } else {
+      const areaStatuses = owned.map((def) => {
+        const rt = runtimes.find((r) => r.id === def.runtimeId || r.id === def.id);
+        const inFlight = jobs.filter(
+          (job) =>
+            job.businessFunctionId === def.id &&
+            (job.status === "running" || job.status === "queued")
+        ).length;
+        const stateLabel =
+          rt?.state === "paused"
+            ? "paused"
+            : rt?.state === "running"
+              ? inFlight > 0
+                ? `working (${inFlight} task${inFlight === 1 ? "" : "s"})`
+                : "ready"
+              : "off";
+        const priority =
+          stateLabel === "paused"
+            ? 0
+            : stateLabel.startsWith("working")
+              ? 1
+              : stateLabel === "off"
+                ? 2
+                : 3;
+        return { label: def.label, stateLabel, priority };
+      });
+      // Show paused or busy areas first if truncated (> 6 areas).
+      const ordered =
+        areaStatuses.length > 6
+          ? [...areaStatuses].sort((a, b) => a.priority - b.priority)
+          : areaStatuses;
+      const visible = ordered.slice(0, 6);
+      const hiddenCount = ordered.length - visible.length;
+      const maxQuotedWidth = Math.max(...visible.map((area) => area.label.length + 2));
+      businessLines.push("Areas:");
+      visible.forEach((area) => {
+        const quoted = `"${area.label}"`;
+        const pad = " ".repeat(Math.max(1, maxQuotedWidth - quoted.length + 1));
+        businessLines.push(`${quoted}${pad}${area.stateLabel}`);
+      });
+      if (hiddenCount > 0) {
+        businessLines.push(`+${hiddenCount} more (run /functions to see all)`);
+      }
+    }
+  }
+
+  const workParts: string[] = [];
+  if (jobs.length > 0) {
+    workParts.push(`${completedJobs}/${jobs.length} tasks done`);
+  }
+  if (workers.length > 0) {
+    workParts.push(`${availableWorkers}/${workers.length} workers ready${workerRatioDetail}`);
+  }
+  if (runs.length > 0) {
+    workParts.push(`${runs.length} workflow${runs.length === 1 ? "" : "s"}`);
+  }
+  if (openHandBacks > 0) {
+    workParts.push(`${openHandBacks} handed back`);
+  }
+  if (workParts.length > 0) {
+    businessLines.push("", `Work   ${workParts.join(" · ")}`);
+  }
+
+  // 3. Compact safety summary with automatic plain-text alerts for any exception.
+  const safetyLines = formatCompactSafetyOverviewLines();
+
+  // 4. Plain-English next step (only when nothing already filled `Needs you now`).
+  const nextStepBody =
+    attentionLines.length > 0
+      ? undefined
+      : definitions.length === 0
+        ? `Run /next "${enterprises[0]!.name}" to set up your first areas of work.`
+        : activeRuntimes === 0
+          ? 'Run /staff to build your team, then /suggest to see what they can do.'
+          : "Everything is running smoothly. Type what you want done in plain English, or run /timeline to see what happened.";
+
   return [
+    ...(attentionLines.length > 0
+      ? [
+          {
+            actor: "Arturo" as const,
+            label: "Needs you now",
+            body: attentionLines.join("\n"),
+          },
+        ]
+      : []),
     {
       actor: "Arturo",
-      label: "Enterprise overview",
-      body: [
-        `${enterprises.length} enterprise${enterprises.length === 1 ? "" : "s"}  ·  ${definitions.length} ongoing Functions  ·  ${activeRuntimes}/${runtimes.length} Functions running`,
-        "",
-        ...enterprises.map((enterprise) => {
-          const owned = definitions.filter((definition) => definition.enterpriseId === enterprise.id);
-          return `${enterprise.name}\n  ${enterprise.mission || enterprise.description || "Mission not yet defined"}\n  ${owned.length} Functions · ${enterprise.status}`;
-        }),
-      ].join("\n"),
-    },
-    {
-      actor: "Work",
-      label: "Execution pulse",
-      body: [
-        `Tasks completed      ${completedJobs}/${jobs.length} (${percentage(completedJobs, jobs.length)})`,
-        `Workflow runs        ${runs.length}`,
-        `Workers available    ${availableWorkers}/${workers.length}${workerRatioDetail}`,
-        `Human tasks          ${tasks.length}`,
-        `Approvals waiting    ${waiting}`,
-        ...(listOpenHandBacks().length ? [formatHandBackCount(listOpenHandBacks().length)] : []),
-      ].join("\n"),
+      label: "Your business",
+      body: businessLines.join("\n"),
     },
     {
       actor: "Governance",
-      label: "Trust layer",
-      body: [
-        ...formatLiveGovernancePostureLines(),
-        "",
-        `${events.length} durable operational events · ${memory.length} retained operational lessons · ${approvals.length} governed decision chain${approvals.length === 1 ? "" : "s"}`,
-        "Every action remains inspectable through /events, /timeline, /tasks, /memory, and /governance.",
-      ].join("\n"),
+      label: "Safety",
+      body: safetyLines.join("\n"),
     },
-    ...(formatHandBackWaitingSection()
-      ? [{
-          actor: "Arturo" as const,
-          label: "What's waiting",
-          body: formatHandBackWaitingSection() as string,
-        }]
+    ...(nextStepBody
+      ? [
+          {
+            actor: "Arturo" as const,
+            label: "Next step",
+            body: nextStepBody,
+          },
+        ]
       : []),
-    ...((): WorkStreamEntry[] => {
-      const signOff = formatSignOffHomeLines();
-      return signOff.length ? [{ actor: "Arturo", label: "Sign-offs", body: signOff.join("\n") }] : [];
-    })(),
-    {
-      actor: "Arturo",
-      label: "Next move",
-      body: tamperedOversight.length > 0
-        ? (() => {
-            // Never interpolate untrusted fields (such as auditAssignee/setBy) from a tampered rule.
-            const labels = tamperedOversight.map(
-              (item) =>
-                definitions.find((def) => def.id === item.rule.functionId)?.label ??
-                "unknown Function"
-            );
-            const firstLabel = labels[0] ?? "Function";
-            return [
-              `${tamperedOversight.length} oversight rule${tamperedOversight.length === 1 ? "" : "s"} FAILED HMAC INTEGRITY — ${labels.join(", ")} PAUSED (${openHumanTasks} open Human Task${openHumanTasks === 1 ? "" : "s"}).`,
-              `Inspect with /human-tasks and /governance, then re-sign oversight as an authorised human:`,
-              `  /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`,
-            ].join("\n");
-          })()
-        : trippedOversight.length > 0
-          ? (() => {
-              const labels = trippedOversight.map(
-                (item) =>
-                  definitions.find((def) => def.id === item.rule.functionId)?.label ??
-                  item.rule.functionId
-              );
-              const firstLabel = labels[0] ?? "Function";
-              const firstAssignee =
-                trippedOversight[0]!.rule.auditAssignee ??
-                trippedOversight[0]!.rule.setBy;
-              return [
-                `${trippedOversight.length} circuit breaker${trippedOversight.length === 1 ? "" : "s"} TRIPPED — ${labels.join(", ")} PAUSED (${openHumanTasks} open Human Task${openHumanTasks === 1 ? "" : "s"}).`,
-                `Inspect with /human-tasks and /governance, then reset when resolved:`,
-                `  /function update "${firstLabel}" --reset-circuit-breaker --as "${firstAssignee}"`,
-              ].join("\n");
-            })()
-          : waiting > 0
-            ? "A human decision is waiting. Use /approvals to inspect the governance gate."
-            : definitions.length === 0
-              ? `Use /next "${enterprises[0].name}" to design the first Functions.`
-              : activeRuntimes === 0
-                ? 'Use /staff to staff the Functions, then /suggest to see what they could do, or /function start "<function-name>" to let one run on its own.'
-                : "The operating model is live. Enter a plain-English objective or inspect /timeline for execution evidence.",
-    },
   ];
 }
 
