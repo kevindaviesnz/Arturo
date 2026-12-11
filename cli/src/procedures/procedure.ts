@@ -12,10 +12,14 @@ export type ProcedureMode =
   | "generative"
   | "deterministic";
 
-/** One deterministic step: a governed capability plus its instruction. */
+/** One deterministic step: a governed capability, optional action/params, and instruction. */
 export type ProcedureStep = {
   readonly capability: string;
   readonly instruction: string;
+  /** Optional deterministic action identifier (e.g. "http.get", "kev-msrc-intake", "canary-health-probe"). */
+  readonly action?: string;
+  /** Optional structured parameters bound into the HMAC-signed Procedure document. */
+  readonly params?: Readonly<Record<string, unknown>>;
 };
 
 export type ProcedureDocument = {
@@ -29,6 +33,10 @@ export type ProcedureDocument = {
   readonly prompt?: string;
   // Deterministic: an ordered sequence of governed capability calls.
   readonly workflow?: readonly ProcedureStep[];
+  /** Human who published and signed this Procedure version (when published via governance). */
+  readonly publishedBy?: string;
+  /** Epoch milliseconds when this Procedure version was published. */
+  readonly publishedAt?: number;
 };
 
 export type ProcedureReference = {
@@ -145,6 +153,20 @@ export function validateProcedureDocument(
   return `Unknown Procedure mode: ${(document as { mode?: string }).mode}`;
 }
 
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeValue);
+  }
+  if (value !== null && typeof value === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = canonicalizeValue((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
 /**
  * Produces a canonical, order-stable serialization of a Procedure document for
  * signing, so the integrity signature is independent of key or list ordering.
@@ -167,7 +189,11 @@ export function canonicalProcedurePayload(
         (step) => ({
           capability: step.capability,
           instruction: step.instruction,
+          ...(step.action !== undefined ? { action: step.action } : {}),
+          ...(step.params !== undefined ? { params: canonicalizeValue(step.params) } : {}),
         })
       ) ?? null,
+    ...(document.publishedBy !== undefined ? { publishedBy: document.publishedBy } : {}),
+    ...(document.publishedAt !== undefined ? { publishedAt: document.publishedAt } : {}),
   });
 }

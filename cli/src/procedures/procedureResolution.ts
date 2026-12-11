@@ -1,4 +1,5 @@
 import {
+  formatProcedureReference,
   parseProcedureReference,
   validateProcedureDocument,
   type ProcedureDocument,
@@ -9,7 +10,7 @@ import {
 } from "./procedureSigning";
 
 import {
-  getProcedure,
+  getProcedureStatus,
 } from "./procedureStore";
 
 export type ProcedureResolution =
@@ -59,29 +60,27 @@ export function resolveProcedureForExecution(
     };
   }
 
-  const signed =
-    getProcedure(
-      reference
+  const status =
+    getProcedureStatus(
+      reference,
+      secret
     );
 
-  if (!signed) {
+  if (!status) {
     return {
       ok: false,
       reason: `Procedure not found: ${procedureRef}`,
     };
   }
 
-  if (
-    !verifyProcedureSignature(
-      signed,
-      secret
-    )
-  ) {
+  if (!status.verified || !status.signed) {
     return {
       ok: false,
       reason: `Procedure ${procedureRef} failed its integrity check and was refused.`,
     };
   }
+
+  const signed = status.signed;
 
   const validationError =
     validateProcedureDocument(

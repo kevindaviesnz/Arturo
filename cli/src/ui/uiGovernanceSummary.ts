@@ -28,6 +28,7 @@ import { getModelRoutingStatus } from "../llm/modelRouting";
 import { listApprovalChains } from "../runtime/approvalChainStore";
 import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import { describeFunctionOversight, listFunctionOversightStatuses } from "../runtime/oversightGovernance";
+import { listProcedureStatuses } from "../procedures/procedureStore";
 import type { Job } from "../runtime/jobQueue";
 import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
@@ -154,6 +155,25 @@ function describeWatchedFolders(): { readonly short?: string; readonly detail?: 
   };
 }
 
+function describeProcedures(): { readonly short?: string; readonly detail?: string } {
+  const statuses = listProcedureStatuses();
+  if (statuses.length === 0) return {};
+  const tampered = statuses.filter((item) => !item.verified).length;
+  const deterministic = statuses.filter(
+    (item) => item.verified && item.signed?.document.mode === "deterministic"
+  ).length;
+  if (tampered > 0) {
+    return {
+      short: `${tampered} Procedure${tampered === 1 ? "" : "s"} TAMPERED`,
+      detail: `${statuses.length - tampered} verified · ${tampered} TAMPERED (fail-closed — run /procedure)`,
+    };
+  }
+  return {
+    short: `${statuses.length} signed Procedure${statuses.length === 1 ? "" : "s"}`,
+    detail: `${statuses.length} verified (${deterministic} deterministic · ${statuses.length - deterministic} generative) — /procedure`,
+  };
+}
+
 function describeFleetOversight(): { readonly short?: string; readonly detail?: string } {
   const statuses = listFunctionOversightStatuses();
   if (statuses.length === 0) return {};
@@ -185,11 +205,13 @@ export function formatStartupGovernanceLine(
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
   const oversight = describeFleetOversight();
+  const procedures = describeProcedures();
   return [
     `Governance: ${model.short}`,
     external.short,
     ...(watched.short ? [watched.short] : []),
     ...(oversight.short ? [oversight.short] : []),
+    ...(procedures.short ? [procedures.short] : []),
     authority.short,
     "/governance",
   ].join(" · ");
@@ -210,6 +232,7 @@ export function formatLiveGovernancePostureLines(
   const authority = describeAuthoritySummary();
   const watched = describeWatchedFolders();
   const oversight = describeFleetOversight();
+  const procedures = describeProcedures();
   const { functionsLine, rulesLines } = describeFunctionsAndRules();
   const policies = loadPolicyRules();
   const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
@@ -219,6 +242,7 @@ export function formatLiveGovernancePostureLines(
     `External access:   ${external.detail}`,
     ...(watched.detail ? [`Watched folders:   ${watched.detail}`] : []),
     ...(oversight.detail ? [`Fleet oversight:   ${oversight.detail}`] : []),
+    ...(procedures.detail ? [`Procedures:        ${procedures.detail}`] : []),
     `Sign-in & roles:   ${authority.detail}`,
     `Functions:         ${functionsLine}`,
     `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,
