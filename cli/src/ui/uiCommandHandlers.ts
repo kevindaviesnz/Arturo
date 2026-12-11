@@ -1,4 +1,5 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
+import { maySignOff } from "../identity/companySignIn";
 import {
   grantEmailReadPermission,
   revokeEmailReadPermission,
@@ -6,6 +7,7 @@ import {
 import {
   describeFunctionOversight,
   getFunctionOversightRule,
+  listFunctionOversightStatuses,
   parseAuditSamplePercent,
   parseCircuitBreakerSpec,
   removeFunctionOversightRule,
@@ -4225,6 +4227,9 @@ type CommandMenuState =
   | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[]; readonly as?: string }
   | { readonly kind: "task"; readonly stage: "signoff-who"; readonly id: string; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "signoff-confirm"; readonly id: string; readonly signer: string }
+  | { readonly kind: "resume"; readonly stage: "pick"; readonly functionIds: readonly string[]; readonly as?: string }
+  | { readonly kind: "resume"; readonly stage: "who"; readonly functionId: string; readonly enterpriseId: string; readonly label: string; readonly names: readonly string[] }
+  | { readonly kind: "resume"; readonly stage: "confirm"; readonly functionId: string; readonly enterpriseId: string; readonly label: string; readonly signer: string }
   | { readonly kind: "task"; readonly stage: "setaside-pick"; readonly ids: readonly string[] }
   | { readonly kind: "task"; readonly stage: "setaside-reason"; readonly id: string; readonly as?: string }
   | { readonly kind: "task"; readonly stage: "setaside-who"; readonly id: string; readonly reason: string; readonly names: readonly string[] }
@@ -4897,6 +4902,7 @@ export function activeCommandMenuModule(): string | undefined {
     startfunctions: "functions",
     invite: "invite",
     signoffrule: "sign-off rule",
+    resume: "resume area",
   };
   return labels[commandMenu.kind];
 }
@@ -4945,6 +4951,9 @@ export function activeCommandMenuProgress(): { readonly current: number; readonl
         return { current: total, total };
       }
       return undefined;
+    case "resume":
+      if (commandMenu.stage === "pick") return { current: 1, total: 2 };
+      return { current: 2, total: 2 };
     case "signoffrule":
       if (commandMenu.stage === "fn-pick") {
         if (commandMenu.action === "terminal-only") return { current: 1, total: 1 };
@@ -5003,6 +5012,7 @@ const MENU_SUBJECTS: Readonly<Record<string, string>> = {
   decision: "signing work off",
   invite: "inviting a team member",
   signoffrule: "updating sign-off rules",
+  resume: "restarting a paused area",
   retry: "picking a name",
 };
 
@@ -5327,6 +5337,232 @@ function formatSignOffTaskPreviewLines(taskId: string): readonly string[] {
     "",
     preview,
     ...(truncated ? ["", `(Preview cut short — run /task inspect ${job.id} to read the full result.)`] : []),
+  ];
+}
+
+/** Lists verified tripped areas that can safely be resumed via `/resume`. */
+function listResumablePausedAreas(): Array<{
+  readonly functionId: string;
+  readonly enterpriseId: string;
+  readonly label: string;
+  readonly reason: string;
+}> {
+  const definitions = listBusinessFunctionDefinitions();
+  return listFunctionOversightStatuses()
+    .filter((item) => item.verified && item.state.tripped)
+    .map((item) => {
+      const def = definitions.find((d) => d.id === item.rule.functionId);
+      return {
+        functionId: item.rule.functionId,
+        enterpriseId: item.rule.enterpriseId,
+        label: def?.label ?? item.rule.functionId,
+        reason: item.state.tripReason ?? "A safety check failed.",
+      };
+    });
+}
+
+function allowedResumeSignersForEnterprise(enterpriseId: string): readonly string[] {
+  return listWorkers()
+    .filter((worker) => worker.kind === "human")
+    .map((worker) => worker.displayName?.trim() || worker.name)
+    .filter((name) => maySignOff(enterpriseId, name));
+}
+
+/**
+ * Starts the plain-English `/resume` flow for restarting an area paused by a
+ * safety stop. Refuses tampered rules fail-closed and auto-uses the logged-in user.
+ */
+export function startResumeAreaMenu(
+  areaQuery?: string,
+  as?: string
+): readonly WorkStreamEntry[] {
+  const loggedIn = getActiveTerminalUserName()?.trim();
+  const explicitAs = as?.trim();
+  if (loggedIn && explicitAs && loggedIn.toLowerCase() !== explicitAs.toLowerCase()) {
+    return [
+      {
+        actor: "Arturo",
+        label: "Area not restarted",
+        body: `You are signed in as ${loggedIn} and cannot restart an area as ${explicitAs}.`,
+      },
+    ];
+  }
+  const effectiveAs = explicitAs || loggedIn;
+
+  const tamperedStatuses = listFunctionOversightStatuses().filter((item) => !item.verified);
+  const resumable = listResumablePausedAreas();
+  const trimmedQuery = areaQuery?.trim();
+
+  if (trimmedQuery) {
+    const queryLower = trimmedQuery.toLowerCase();
+    const matchedTampered = tamperedStatuses.find((item) => {
+      const label = getBusinessFunctionDefinition(item.rule.functionId)?.label ?? "";
+      return (
+        item.rule.functionId.toLowerCase() === queryLower ||
+        label.toLowerCase() === queryLower
+      );
+    });
+    if (matchedTampered) {
+      const label = getBusinessFunctionDefinition(matchedTampered.rule.functionId)?.label ?? trimmedQuery;
+      return [
+        {
+          actor: "Arturo",
+          label: "Cannot resume tampered safety rule",
+          body: [
+            `"${label}" cannot be resumed because its safety rule failed a tamper check (FAILED HMAC INTEGRITY).`,
+            `Save a fresh safety rule instead: /function update "${label}" --circuit-breaker 3/4/20 --as "<your name>"`,
+          ].join("\n"),
+        },
+      ];
+    }
+
+    const target = resumable.find(
+      (area) =>
+        area.functionId.toLowerCase() === queryLower ||
+        area.label.toLowerCase() === queryLower
+    );
+    if (!target) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Area not paused",
+          body: `"${trimmedQuery}" is not paused by a safety stop right now. Run /overview to see all areas.`,
+        },
+      ];
+    }
+
+    const allowedNames = allowedResumeSignersForEnterprise(target.enterpriseId);
+    if (effectiveAs) {
+      const matched = allowedNames.find((name) => name.toLowerCase() === effectiveAs.toLowerCase());
+      if (!matched) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Area not restarted",
+            body: [
+              `"${effectiveAs}" is not allowed to restart a paused area here.`,
+              allowedNames.length > 0
+                ? `People who can restart it: ${allowedNames.join(", ")}.`
+                : "No one with sign-off permission is registered yet.",
+            ].join("\n"),
+          },
+        ];
+      }
+      commandMenu = {
+        kind: "resume",
+        stage: "confirm",
+        functionId: target.functionId,
+        enterpriseId: target.enterpriseId,
+        label: target.label,
+        signer: matched,
+      };
+      return [
+        {
+          actor: "Arturo",
+          label: `Restart "${target.label}"`,
+          body: [
+            `Area: ${target.label}`,
+            `Why it stopped: ${target.reason}`,
+            "",
+            `Turn "${target.label}" back on as ${matched}? Reply yes to restart, or ESC to cancel.`,
+          ].join("\n"),
+        },
+      ];
+    }
+
+    if (allowedNames.length === 0) {
+      return [
+        {
+          actor: "Arturo",
+          label: "No authorised person",
+          body: "No one with sign-off permission is registered to restart paused areas yet.",
+        },
+      ];
+    }
+    commandMenu = {
+      kind: "resume",
+      stage: "who",
+      functionId: target.functionId,
+      enterpriseId: target.enterpriseId,
+      label: target.label,
+      names: allowedNames,
+    };
+    return [
+      {
+        actor: "Arturo",
+        label: `Restart "${target.label}"`,
+        body: [
+          `Area: ${target.label}`,
+          `Why it stopped: ${target.reason}`,
+          "",
+          "Pick who is restarting it:",
+          "",
+          ...allowedNames.map((name, index) => `${index + 1}. ${name}`),
+          "",
+          "Reply with a number, or ESC to cancel.",
+        ].join("\n"),
+      },
+    ];
+  }
+
+  if (resumable.length === 0) {
+    if (tamperedStatuses.length > 0) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Cannot resume tampered safety rule",
+          body: "Paused areas with a tampered safety rule (FAILED HMAC INTEGRITY) cannot be resumed. Check /overview and save a fresh safety rule.",
+        },
+      ];
+    }
+    return [
+      {
+        actor: "Arturo",
+        label: "Nothing paused",
+        body: "No areas are stopped for safety right now.",
+      },
+    ];
+  }
+
+  let validatedAs: string | undefined;
+  if (effectiveAs) {
+    const allowedAll = [
+      ...new Set(resumable.flatMap((area) => allowedResumeSignersForEnterprise(area.enterpriseId))),
+    ];
+    const matched = allowedAll.find((name) => name.toLowerCase() === effectiveAs.toLowerCase());
+    if (!matched) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Area not restarted",
+          body: [
+            `"${effectiveAs}" is not allowed to restart a paused area here.`,
+            allowedAll.length > 0
+              ? `People who can restart it: ${allowedAll.join(", ")}.`
+              : "No one with sign-off permission is registered yet.",
+          ].join("\n"),
+        },
+      ];
+    }
+    validatedAs = matched;
+  }
+
+  commandMenu = {
+    kind: "resume",
+    stage: "pick",
+    functionIds: resumable.map((area) => area.functionId),
+    ...(validatedAs ? { as: validatedAs } : {}),
+  };
+  return [
+    {
+      actor: "Arturo",
+      label: "Which paused area do you want to turn back on?",
+      body: [
+        ...resumable.map((area, index) => `${index + 1}. ${area.label}`),
+        "",
+        "Reply with a number to review why it stopped and restart it, or ESC to cancel.",
+      ].join("\n"),
+    },
   ];
 }
 
@@ -9512,6 +9748,87 @@ export async function handleCommandMenuReply(
   }
 
   // --- Sign-off rule menu (/sign-off-rule) ---
+  if (state.kind === "resume") {
+    if (state.stage === "pick") {
+      const index = menuPick(trimmed, state.functionIds);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Which paused area do you want to turn back on?",
+            body: `Please reply with a number from 1 to ${state.functionIds.length}, or ESC to cancel.`,
+          },
+        ];
+      }
+      const fnId = state.functionIds[index - 1]!;
+      clearCommandMenu();
+      return startResumeAreaMenu(fnId, state.as);
+    }
+
+    if (state.stage === "who") {
+      const index = menuPick(trimmed, state.names);
+      if (!index) {
+        return [
+          {
+            actor: "Arturo",
+            label: `Restart "${state.label}"`,
+            body: `Please reply with a number from 1 to ${state.names.length}, or ESC to cancel.`,
+          },
+        ];
+      }
+      const signer = state.names[index - 1]!;
+      clearCommandMenu();
+      const outcome = resetOversightCircuitBreaker({
+        functionId: state.functionId,
+        enterpriseId: state.enterpriseId,
+        resetBy: signer,
+      });
+      if (!outcome.ok) {
+        return [{ actor: "Arturo", label: "Area not restarted", body: outcome.reason }];
+      }
+      return [
+        {
+          actor: "Arturo",
+          label: "Area restarted",
+          body: `"${state.label}" is ready again (restarted by ${signer}).`,
+        },
+      ];
+    }
+
+    if (state.stage === "confirm") {
+      const answer = trimmed.toLowerCase();
+      if (answer === "no" || answer === "n" || answer === "cancel") {
+        clearCommandMenu();
+        return [{ actor: "Arturo", label: "Cancelled", body: `"${state.label}" stays paused.` }];
+      }
+      if (answer !== "yes" && answer !== "y") {
+        return [
+          {
+            actor: "Arturo",
+            label: `Restart "${state.label}"?`,
+            body: `Reply yes to turn "${state.label}" back on as ${state.signer}, or no / ESC to cancel.`,
+          },
+        ];
+      }
+      clearCommandMenu();
+      const outcome = resetOversightCircuitBreaker({
+        functionId: state.functionId,
+        enterpriseId: state.enterpriseId,
+        resetBy: state.signer,
+      });
+      if (!outcome.ok) {
+        return [{ actor: "Arturo", label: "Area not restarted", body: outcome.reason }];
+      }
+      return [
+        {
+          actor: "Arturo",
+          label: "Area restarted",
+          body: `"${state.label}" is ready again (restarted by ${state.signer}).`,
+        },
+      ];
+    }
+  }
+
   if (state.kind === "signoffrule") {
     if (state.stage === "choose") {
       const choice = menuNumber(trimmed);
@@ -11290,6 +11607,80 @@ export async function handleUiCommand(
       /human task created:/i.test(captured.body)
         ? captured
         : { ...captured, label: "Human task not created" },
+    ];
+  }
+
+  if (command === "/resume") {
+    const areaQuery = args[0] && !args[0].startsWith("--") ? stripSurroundingQuotes(args[0]) : undefined;
+    const as = getUiFlagValue(args, "--as")?.trim();
+    const loggedIn = getActiveTerminalUserName()?.trim();
+    if (loggedIn && as && loggedIn.toLowerCase() !== as.toLowerCase()) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Area not restarted",
+          body: `You are signed in as ${loggedIn} and cannot restart an area as ${as}.`,
+        },
+      ];
+    }
+    const effectiveAs = as || loggedIn;
+    if (isInteractiveSession() && (!areaQuery || !as)) {
+      return startResumeAreaMenu(areaQuery, effectiveAs);
+    }
+    if (!areaQuery || !effectiveAs) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Usage",
+          body: 'Use /resume "<area>" --as "<your name>" (or run /resume in an interactive terminal to pick from a list).',
+        },
+      ];
+    }
+    const tamperedMatch = listFunctionOversightStatuses().find(
+      (item) =>
+        !item.verified &&
+        (item.rule.functionId.toLowerCase() === areaQuery.toLowerCase() ||
+          (getBusinessFunctionDefinition(item.rule.functionId)?.label ?? "").toLowerCase() ===
+            areaQuery.toLowerCase())
+    );
+    if (tamperedMatch) {
+      const label = getBusinessFunctionDefinition(tamperedMatch.rule.functionId)?.label ?? areaQuery;
+      return [
+        {
+          actor: "Arturo",
+          label: "Cannot resume tampered safety rule",
+          body: `"${label}" cannot be resumed because its safety rule failed a tamper check (FAILED HMAC INTEGRITY).`,
+        },
+      ];
+    }
+    const target = listResumablePausedAreas().find(
+      (area) =>
+        area.functionId.toLowerCase() === areaQuery.toLowerCase() ||
+        area.label.toLowerCase() === areaQuery.toLowerCase()
+    );
+    if (!target) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Area not paused",
+          body: `"${areaQuery}" is not paused by a safety stop right now.`,
+        },
+      ];
+    }
+    const outcome = resetOversightCircuitBreaker({
+      functionId: target.functionId,
+      enterpriseId: target.enterpriseId,
+      resetBy: effectiveAs,
+    });
+    if (!outcome.ok) {
+      return [{ actor: "Arturo", label: "Area not restarted", body: outcome.reason }];
+    }
+    return [
+      {
+        actor: "Arturo",
+        label: "Area restarted",
+        body: `"${target.label}" is ready again (restarted by ${effectiveAs}).`,
+      },
     ];
   }
 

@@ -15,7 +15,7 @@ import { enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import { signInSandboxOwner } from "../scenarios/sandboxSession";
 import { clearTerminalUserSession, getActiveTerminalUserName } from "./uiUserSession";
-import { handleCommandMenuReply, handleUiCommand, startTaskSignOffMenu } from "./uiCommandHandlers";
+import { handleCommandMenuReply, handleUiCommand, startResumeAreaMenu, startTaskSignOffMenu } from "./uiCommandHandlers";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
 import {
   createWorkerEntries,
@@ -93,26 +93,42 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(allEntries[0]!.body).toContain("Fleet Watchdog 10");
   });
 
-  it("surfaces human-to-AI ratio in /overview and puts TRIPPED circuit breakers first in Needs you now", () => {
+  it("surfaces human-to-AI ratio in /overview, explains safety stops in plain English, and lets a signed-in owner /resume", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-overview-fleet-"));
     try {
-      seedInspectableClaimsFleetSnapshot(tmpDir);
+      const snapshot = seedInspectableClaimsFleetSnapshot(tmpDir);
       const overview = createUiOverviewEntries();
 
-      // Action-first: Needs you now is the very first card when a breaker is tripped
+      // Action-first: Needs you now is the very first card when an area stops for safety
       expect(overview[0]!.label).toBe("Needs you now");
-      expect(overview[0]!.body).toContain("[ALERT] 1 circuit breaker TRIPPED");
-      expect(overview[0]!.body).toContain("Claims Assessment PAUSED");
-      expect(overview[0]!.body).toContain("/human-tasks");
-      expect(overview[0]!.body).toContain(
-        '/function update "Claims Assessment" --reset-circuit-breaker --as "Priya Nair"'
-      );
+      expect(overview[0]!.body).toContain('[STOPPED FOR SAFETY] "Claims Assessment" was paused');
+      expect(overview[0]!.body).toContain("Why:");
+      expect(overview[0]!.body).toContain("Step 1: Run /human-tasks");
+      expect(overview[0]!.body).toContain("Step 2: Once fixed, run /resume");
       expect(overview[0]!.body).not.toMatch(/\x1b\[/);
 
       const business = overview.find((entry) => entry.label === "Your business");
       expect(business).toBeDefined();
       expect(business!.body).toContain("123/123 workers ready (3 humans · 120 AI · 1:40 ratio)");
       expect(business!.body).not.toContain("Workflow runs");
+
+      // Task-only worker (Sam Taylor) is refused on /resume
+      const refused = startResumeAreaMenu("Claims Assessment", "Sam Taylor");
+      expect(refused[0]!.label).toBe("Area not restarted");
+
+      // Signed-in Owner (Dana Chen) restarts Claims Assessment via bare /resume -> 1 -> yes
+      signInSandboxOwner({
+        enterpriseId: snapshot.seeded.enterprise.id,
+        ownerName: "Dana Chen",
+        email: "dana.chen@southerncross.example",
+      });
+      const pick = startResumeAreaMenu();
+      expect(pick[0]!.body).toContain("1. Claims Assessment");
+      const confirm = await handleCommandMenuReply("1");
+      expect(confirm![0]!.body).toContain('Turn "Claims Assessment" back on as Dana Chen?');
+      const restarted = await handleCommandMenuReply("yes");
+      expect(restarted![0]!.label).toBe("Area restarted");
+      expect(restarted![0]!.body).toContain("restarted by Dana Chen");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -150,7 +166,13 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention!.body).not.toContain("Mallory");
     expect(attention!.body).not.toContain("evil-inject");
     expect(attention!.body).not.toContain("--reset-circuit-breaker");
+    expect(attention!.body).not.toContain("/resume");
     expect(attention!.body).toContain("--circuit-breaker");
+
+    // /resume refuses tampered safety rules fail-closed
+    const tamperedResume = startResumeAreaMenu("Claims Assessment", "Dana Chen");
+    expect(tamperedResume[0]!.label).toBe("Cannot resume tampered safety rule");
+    expect(tamperedResume[0]!.body).toContain("FAILED HMAC INTEGRITY");
   });
 
   it("lists tasks waiting for approval to start and sign-off inline (capped at 5, sanitized, empty groups hidden)", async () => {

@@ -280,6 +280,13 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Only people registered with sign-off permission can sign off work.", "In non-interactive terminals, pass /signoff <task-id> --as \"<your name>\" explicitly."],
     boundaries: ["Signing off records that a person read and accepted the finished result — it does not independently prove factual perfection.", "AI workers and bot mode can never record a human sign-off."],
   },
+  "/resume": {
+    whenToUse: ["After you have checked /human-tasks and fixed whatever caused an area to stop for safety."],
+    workflow: ["Lists areas paused by a verified safety stop.", "Shows why the area stopped and asks you to confirm under your signed-in account.", "Resets the safety stop and turns the area back on once confirmed."],
+    verification: ["Run /overview to confirm the area now shows ready."],
+    failures: ["Only people with sign-off permission can restart a paused area.", "Areas with a tampered safety rule (FAILED HMAC INTEGRITY) cannot be resumed until a fresh safety rule is saved."],
+    boundaries: ["Restarting an area resets its failure streak from now forward; it does not undo or delete past failure records."],
+  },
   "/reject": {
     whenToUse: ["When governed work should not execute in its current form.", "When evidence, authority, scope, or safeguards are insufficient."],
     workflow: ["Resolves the pending chain.", "Requires a non-empty reason.", "Signs and stores the rejection.", "Prevents the pending Task from proceeding under that chain."],

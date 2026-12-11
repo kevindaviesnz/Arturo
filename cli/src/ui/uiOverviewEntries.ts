@@ -36,6 +36,18 @@ function summarizeInlineTaskTitle(raw: string | undefined): string {
   return `${clean.slice(0, MAX_INLINE_TASK_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
+function formatPlainSafetyStopReason(raw: string | undefined): string {
+  const clean = summarizeInlineTaskTitle(raw);
+  if (!raw?.trim()) return "A safety check failed.";
+  if (/deterministic telemetry/i.test(clean)) {
+    return "A safety test failed on a test server (live servers untouched).";
+  }
+  if (/AI-gate rejections/i.test(clean)) {
+    return `Too many AI checks failed (${clean.replace(/\.$/, "")}).`;
+  }
+  return clean;
+}
+
 /** Builds a concise, plain-English, action-first `/overview` for the business. */
 export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const enterprises = listEnterprises();
@@ -129,13 +141,13 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     const labels = tamperedOversight.map(
       (item) =>
         definitions.find((def) => def.id === item.rule.functionId)?.label ??
-        "unknown Function"
+        "unknown area"
     );
-    const firstLabel = labels[0] ?? "Function";
+    const firstLabel = labels[0] ?? "Area";
     attentionLines.push(
-      `[ALERT] ${tamperedOversight.length} safety rule${tamperedOversight.length === 1 ? "" : "s"} FAILED HMAC INTEGRITY — ${labels.join(", ")} PAUSED (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
-      "Check /human-tasks and /governance, then save a fresh safety rule:",
-      `  /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`
+      `[SAFETY RULE TAMPERED] ${labels.join(", ")} PAUSED — safety rule FAILED HMAC INTEGRITY (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
+      "  Step 1: Run /human-tasks and /governance to inspect what changed.",
+      `  Step 2: Save a fresh safety rule: /function update "${firstLabel}" --circuit-breaker 3/4/20 --as "<your name>"`
     );
   } else if (trippedOversight.length > 0) {
     const labels = trippedOversight.map(
@@ -143,14 +155,17 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
         definitions.find((def) => def.id === item.rule.functionId)?.label ??
         item.rule.functionId
     );
-    const firstLabel = labels[0] ?? "Function";
-    const firstAssignee =
-      trippedOversight[0]!.rule.auditAssignee ??
-      trippedOversight[0]!.rule.setBy;
+    const firstTrip = trippedOversight[0]!;
+    const areaDisplay = labels.map((l) => `"${l}"`).join(", ");
+    const taskCountNote =
+      openHumanTasks > 0
+        ? ` (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"})`
+        : "";
     attentionLines.push(
-      `[ALERT] ${trippedOversight.length} circuit breaker${trippedOversight.length === 1 ? "" : "s"} TRIPPED — ${labels.join(", ")} PAUSED (${openHumanTasks} open human task${openHumanTasks === 1 ? "" : "s"}).`,
-      "Check /human-tasks and /governance, then restart it when fixed:",
-      `  /function update "${firstLabel}" --reset-circuit-breaker --as "${firstAssignee}"`
+      `[STOPPED FOR SAFETY] ${areaDisplay} ${labels.length === 1 ? "was" : "were"} paused${taskCountNote}.`,
+      `  Why: ${formatPlainSafetyStopReason(firstTrip.state.tripReason)}`,
+      "  Step 1: Run /human-tasks to read what went wrong.",
+      "  Step 2: Once fixed, run /resume to turn it back on."
     );
   }
 

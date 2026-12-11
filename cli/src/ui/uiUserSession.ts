@@ -230,7 +230,7 @@ function formatWorkerPermissionsSummary(account: Account): string {
     "/artefact add ...",
   ];
   if (canGoAhead) allowed.push("/approvals", "/approve", "/reject");
-  if (canSign) allowed.push("/signoff", "/task inspect", "/task signoff", "/task setaside");
+  if (canSign) allowed.push("/signoff", "/resume", "/task inspect", "/task signoff", "/task setaside");
   allowed.push("/me", "/whoami", "/sign-out");
 
   return [
@@ -657,10 +657,10 @@ export function enforceTerminalSessionAccess(
   }
 
   const canSign = enterpriseId ? maySignOff(enterpriseId, account.workerName) : false;
-  if (canSign && normalized === "/signoff") {
+  if (canSign && (normalized === "/signoff" || normalized === "/resume")) {
     const suppliedAs = readFlag(args, "--as");
     if (suppliedAs && !samePerson(suppliedAs, account.workerName)) {
-      return deny(`You are signed in as ${account.workerName} and cannot sign off as ${suppliedAs}.`);
+      return deny(`You are signed in as ${account.workerName} and cannot act as ${suppliedAs}.`);
     }
     return { allowed: true, args };
   }
