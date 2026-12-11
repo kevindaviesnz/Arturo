@@ -139,7 +139,7 @@ describe("help text", () => {
     // surface; /ask is the one the guide still offers.
     expect(text).not.toContain("/workflow");
     expect(text).toContain("/ask");
-    expect(text).toContain("/artefact");
+    expect(text).toContain("/file");
 
     expect(text).toContain(
       "Use /help all to show low-level developer commands."
