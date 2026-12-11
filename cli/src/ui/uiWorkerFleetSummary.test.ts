@@ -12,7 +12,7 @@ import {
 } from "../scenarios/claimsFleetSeed";
 import { enqueueJob, replaceJob } from "../runtime/jobQueue";
 import { runtimeDb } from "../storage/runtimeDatabase";
-import { handleUiCommand } from "./uiCommandHandlers";
+import { handleUiCommand, startTaskSignOffMenu } from "./uiCommandHandlers";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
 import {
   createWorkerEntries,
@@ -179,7 +179,8 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention?.label).toBe("Needs you now");
     expect(attention!.body).toContain("Tasks waiting for approval to start:");
     expect(attention!.body).toContain(`${approvalJob.id} — Send payout notice Line two`);
-    expect(attention!.body).toContain(`/approve ${approvalJob.id} --as "<your name>"`);
+    expect(attention!.body).toContain(`/approve ${approvalJob.id}`);
+    expect(attention!.body).not.toContain('--as "<your name>"');
     expect(attention!.body).toContain("Tasks waiting for sign-off:");
     expect(attention!.body).toContain("Completed claim review #1");
     expect(attention!.body).toContain("Completed claim review #5");
@@ -187,5 +188,13 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     expect(attention!.body).toContain("+2 more (run /waiting to see all)");
     expect(attention!.body).toContain("/task signoff");
     expect(attention!.body).not.toMatch(/\x1b\[/);
+
+    // Unknown --as on /task signoff fails closed with allowed signers rather than silently opening a picker
+    const unknownSigner = startTaskSignOffMenu(undefined, "kevin");
+    expect(unknownSigner[0]!.label).toBe("Result not signed off");
+    expect(unknownSigner[0]!.body).toContain('"kevin" is not listed as someone who can sign off work here.');
+    expect(unknownSigner[0]!.body).toContain("Dana Chen");
+    expect(unknownSigner[0]!.body).toContain("Priya Nair");
+    expect(unknownSigner[0]!.body).not.toContain("Sam Taylor");
   });
 });

@@ -4216,7 +4216,7 @@ type CommandMenuState =
   | { readonly kind: "function"; readonly stage: "edit-route-as"; readonly name: string; readonly steps: readonly string[] | "off"; readonly stopFirst: "on" | "off"; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "choose" }
   | { readonly kind: "task"; readonly stage: "inspect-pick"; readonly ids: readonly string[] }
-  | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[] }
+  | { readonly kind: "task"; readonly stage: "signoff-pick"; readonly ids: readonly string[]; readonly as?: string }
   | { readonly kind: "task"; readonly stage: "signoff-who"; readonly id: string; readonly names: readonly string[] }
   | { readonly kind: "task"; readonly stage: "setaside-pick"; readonly ids: readonly string[] }
   | { readonly kind: "task"; readonly stage: "setaside-reason"; readonly id: string; readonly as?: string }
@@ -5269,7 +5269,8 @@ function signerNamesForTask(taskId: string): string[] {
 }
 
 /** Starts the guided /task signoff module (asks for task if omitted, then signer). */
-export function startTaskSignOffMenu(taskId?: string): readonly WorkStreamEntry[] {
+export function startTaskSignOffMenu(taskId?: string, as?: string): readonly WorkStreamEntry[] {
+  const trimmedAs = as?.trim();
   if (taskId) {
     const names = signerNamesForTask(taskId);
     if (names.length === 0) {
@@ -5280,6 +5281,28 @@ export function startTaskSignOffMenu(taskId?: string): readonly WorkStreamEntry[
           body: "No Human Workers are registered to sign off work yet. Add a person with /staff first.",
         },
       ];
+    }
+    if (trimmedAs) {
+      const matched = names.find((name) => name.toLowerCase() === trimmedAs.toLowerCase());
+      if (!matched) {
+        return [
+          {
+            actor: "Arturo",
+            label: "Result not signed off",
+            body: [
+              `"${trimmedAs}" is not listed as someone who can sign off work here.`,
+              `People who can sign off: ${names.join(", ")}.`,
+            ].join("\n"),
+          },
+        ];
+      }
+      const signArgs = [taskId, "--as", matched];
+      return promptIfPasswordRequired(
+        matched,
+        signOffTaskResult(signArgs),
+        (password) => signOffTaskResult(signArgs, { password }),
+        (outcome) => [{ actor: "Arturo", label: outcome.signedOff ? "Result signed off" : "Result not signed off", body: outcome.message }],
+      );
     }
     commandMenu = { kind: "task", stage: "signoff-who", id: taskId, names };
     return pickList(`Who is signing off ${taskId}?`, names);
@@ -5294,7 +5317,34 @@ export function startTaskSignOffMenu(taskId?: string): readonly WorkStreamEntry[
       },
     ];
   }
-  commandMenu = { kind: "task", stage: "signoff-pick", ids: candidates.map((task) => task.id) };
+  let validatedAs: string | undefined;
+  if (trimmedAs) {
+    const allowedNames = [
+      ...new Set(candidates.flatMap((task) => signerNamesForTask(task.id))),
+    ];
+    const matched = allowedNames.find((name) => name.toLowerCase() === trimmedAs.toLowerCase());
+    if (!matched) {
+      return [
+        {
+          actor: "Arturo",
+          label: "Result not signed off",
+          body: [
+            `"${trimmedAs}" is not listed as someone who can sign off work here.`,
+            allowedNames.length > 0
+              ? `People who can sign off: ${allowedNames.join(", ")}.`
+              : "No one is registered to sign off work yet. Add a person with /staff first.",
+          ].join("\n"),
+        },
+      ];
+    }
+    validatedAs = matched;
+  }
+  commandMenu = {
+    kind: "task",
+    stage: "signoff-pick",
+    ids: candidates.map((task) => task.id),
+    ...(validatedAs ? { as: validatedAs } : {}),
+  };
   return pickList(
     "Which finished task are you signing off?",
     candidates.map((task) => `${task.id} · ${describeTaskChoice(task)}`)
@@ -7695,7 +7745,7 @@ export async function handleCommandMenuReply(
       }
       const id = state.ids[index - 1];
       clearCommandMenu();
-      return startTaskSignOffMenu(id);
+      return startTaskSignOffMenu(id, state.as);
     }
 
     if (state.stage === "signoff-who") {
@@ -10966,7 +11016,7 @@ export async function handleUiCommand(
       const taskId = subcommandArgs[0] && !subcommandArgs[0].startsWith("--") ? subcommandArgs[0] : undefined;
       const as = getUiFlagValue(subcommandArgs, "--as")?.trim();
       if (isInteractiveSession() && (!taskId || !as)) {
-        return startTaskSignOffMenu(taskId);
+        return startTaskSignOffMenu(taskId, as);
       }
       return promptIfPasswordRequired(
         as,
