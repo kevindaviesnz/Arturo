@@ -134,17 +134,41 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const businessLines: string[] = [];
   for (const enterprise of enterprises) {
     const owned = definitions.filter((definition) => definition.enterpriseId === enterprise.id);
-    const runningForEnt = owned.filter((def) =>
-      runtimes.some((rt) => rt.id === def.id && rt.state === "running")
-    ).length;
-    const areaPart =
-      owned.length > 0
-        ? `${runningForEnt}/${owned.length} areas running`
-        : "no areas set up yet";
-    businessLines.push(`${enterprise.name} · ${areaPart}`);
+    businessLines.push(enterprise.name);
     const mission = enterprise.mission || enterprise.description;
     if (mission) {
       businessLines.push(`  ${mission}`);
+    }
+    if (owned.length === 0) {
+      businessLines.push("Areas  none set up yet");
+    } else {
+      const areaStatuses = owned.map((def) => {
+        const rt = runtimes.find((r) => r.id === def.runtimeId || r.id === def.id);
+        const stateLabel =
+          rt?.state === "running"
+            ? "active"
+            : rt?.state === "paused"
+              ? "paused"
+              : "not started";
+        return { label: def.label, stateLabel };
+      });
+      // Show paused/not-started areas first if truncated (> 6 areas).
+      const ordered =
+        areaStatuses.length > 6
+          ? [
+              ...areaStatuses.filter((a) => a.stateLabel !== "active"),
+              ...areaStatuses.filter((a) => a.stateLabel === "active"),
+            ]
+          : areaStatuses;
+      const visible = ordered.slice(0, 6);
+      const hiddenCount = ordered.length - visible.length;
+      visible.forEach((area, index) => {
+        const prefix = index === 0 ? "Areas  " : "       ";
+        businessLines.push(`${prefix}"${area.label}" ${area.stateLabel}`);
+      });
+      if (hiddenCount > 0) {
+        businessLines.push(`       +${hiddenCount} more (run /functions to see all)`);
+      }
     }
   }
 
