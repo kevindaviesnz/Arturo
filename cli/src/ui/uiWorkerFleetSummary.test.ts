@@ -182,7 +182,7 @@ describe("Fleet-scale /workers summary and /overview triage UX", () => {
     const attention = overview[0];
     expect(attention?.label).toBe("Needs you now");
     expect(attention!.body).toContain("Tasks waiting for approval to start:");
-    expect(attention!.body).toContain(`${approvalJob.id} — Send payout notice Line two`);
+    expect(attention!.body).toContain(`Send payout notice Line two (${approvalJob.id})`);
     expect(attention!.body).toContain(`/approve ${approvalJob.id}`);
     expect(attention!.body).not.toContain('--as "<your name>"');
     expect(attention!.body).toContain("Tasks waiting for sign-off:");

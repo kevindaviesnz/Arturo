@@ -158,7 +158,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push("Tasks waiting for approval to start:");
     for (const item of approvalStartItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
-      attentionLines.push(`  ${item.id} — ${item.title}`);
+      attentionLines.push(`  ${item.title} (${item.id})`);
     }
     const extraApprovals = approvalStartItems.length - MAX_INLINE_ATTENTION_TASKS;
     if (extraApprovals > 0) {
@@ -174,7 +174,7 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push("Tasks waiting for sign-off:");
     for (const item of signOffItems.slice(0, MAX_INLINE_ATTENTION_TASKS)) {
-      attentionLines.push(`  ${item.id} — ${item.title}`);
+      attentionLines.push(`  ${item.title} (${item.id})`);
     }
     const extraSignOffs = signOffItems.length - MAX_INLINE_ATTENTION_TASKS;
     if (extraSignOffs > 0) {

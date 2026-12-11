@@ -5291,10 +5291,20 @@ const SIGNOFF_PREVIEW_MAX_CHARS = 1000;
 const SIGNOFF_ANSI_PATTERN =
   /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
 
+function shortSignOffTaskTitle(taskId: string): string {
+  const job = getJob(taskId);
+  const raw = (job?.task ?? taskId)
+    .replace(SIGNOFF_ANSI_PATTERN, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return taskId;
+  return raw.length <= 60 ? raw : `${raw.slice(0, 59).trimEnd()}…`;
+}
+
 function formatSignOffTaskPreviewLines(taskId: string): readonly string[] {
   const job = getJob(taskId);
   if (!job) {
-    return [`Task ${taskId}`];
+    return [`Task: ${taskId}`];
   }
   const cleanOutput = (withoutEvidenceBanner(job.output) ?? job.output ?? "(no output)")
     .replace(/\r\n/g, "\n")
@@ -5312,7 +5322,7 @@ function formatSignOffTaskPreviewLines(taskId: string): readonly string[] {
     ? `Produced by: ${job.selectedWorker ?? job.worker ?? "Arturo"} (deterministic checklist)`
     : `Written by: ${job.selectedWorker ?? job.worker ?? "AI worker"} (AI model — nobody has checked it yet)`;
   return [
-    `Task: ${job.id} — ${job.task}`,
+    `Task: ${shortSignOffTaskTitle(job.id)} (${job.id})`,
     authorLine,
     "",
     preview,
@@ -5347,6 +5357,7 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
       ];
     }
     const previewLines = formatSignOffTaskPreviewLines(taskId);
+    const taskTitle = shortSignOffTaskTitle(taskId);
     if (effectiveAs) {
       const matched = names.find((name) => name.toLowerCase() === effectiveAs.toLowerCase());
       if (!matched) {
@@ -5365,11 +5376,11 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
       return [
         {
           actor: "Arturo",
-          label: `Review ${taskId} before signing off`,
+          label: `Review "${taskTitle}"`,
           body: [
             ...previewLines,
             "",
-            `Sign off ${taskId} as ${matched}? Reply yes to sign off, or ESC to cancel.`,
+            `Sign off "${taskTitle}" as ${matched}? Reply yes to sign off, or ESC to cancel.`,
           ].join("\n"),
         },
       ];
@@ -5378,7 +5389,7 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
     return [
       {
         actor: "Arturo",
-        label: `Review ${taskId} before signing off`,
+        label: `Review "${taskTitle}"`,
         body: [
           ...previewLines,
           "",
@@ -5434,7 +5445,7 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
       actor: "Arturo",
       label: "Which finished task do you want to sign off?",
       body: [
-        ...candidates.map((task, index) => `${index + 1}. ${task.id} — ${describeTaskChoice(task)}`),
+        ...candidates.map((task, index) => `${index + 1}. ${shortSignOffTaskTitle(task.id)}`),
         "",
         "Reply with a number to read it before signing off, or ESC to cancel.",
       ].join("\n"),
@@ -7841,16 +7852,17 @@ export async function handleCommandMenuReply(
 
     if (state.stage === "signoff-confirm") {
       const answer = trimmed.toLowerCase();
+      const taskTitle = shortSignOffTaskTitle(state.id);
       if (answer === "no" || answer === "n" || answer === "cancel") {
         clearCommandMenu();
-        return [{ actor: "Arturo", label: "Cancelled", body: `${state.id} was not signed off.` }];
+        return [{ actor: "Arturo", label: "Cancelled", body: `"${taskTitle}" was not signed off.` }];
       }
       if (answer !== "yes" && answer !== "y") {
         return [
           {
             actor: "Arturo",
-            label: `Sign off ${state.id} as ${state.signer}?`,
-            body: `Reply yes to sign off ${state.id} as ${state.signer}, or no / ESC to cancel.`,
+            label: `Sign off "${taskTitle}" as ${state.signer}?`,
+            body: `Reply yes to sign off "${taskTitle}" as ${state.signer}, or no / ESC to cancel.`,
           },
         ];
       }
