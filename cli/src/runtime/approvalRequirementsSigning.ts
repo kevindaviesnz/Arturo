@@ -51,7 +51,8 @@ export function createApprovalRequirementsPayload(
   jobId: string,
   requiredApprovals: number,
   policy: ApprovalPolicy | undefined,
-  governancePolicyId: string | undefined
+  governancePolicyId: string | undefined,
+  jobContentHash?: string
 ): string {
   return JSON.stringify({
     jobId,
@@ -63,6 +64,7 @@ export function createApprovalRequirementsPayload(
     governancePolicyId:
       governancePolicyId ??
       null,
+    ...(jobContentHash !== undefined ? { jobContentHash } : {}),
   });
 }
 
@@ -76,7 +78,8 @@ export function signApprovalRequirements(
   requiredApprovals: number,
   policy: ApprovalPolicy | undefined,
   governancePolicyId: string | undefined,
-  secret: string
+  secret: string,
+  jobContentHash?: string
 ): string {
   return crypto
     .createHmac(
@@ -88,7 +91,8 @@ export function signApprovalRequirements(
         jobId,
         requiredApprovals,
         policy,
-        governancePolicyId
+        governancePolicyId,
+        jobContentHash
       )
     )
     .digest(
@@ -113,7 +117,8 @@ export function withRequirementsSignature(
         chain.requiredApprovals,
         chain.policy,
         chain.governancePolicyId,
-        secret
+        secret,
+        chain.jobContentHash
       ),
   };
 }
@@ -141,7 +146,8 @@ export function verifyApprovalRequirementsSignature(
       chain.requiredApprovals,
       chain.policy,
       chain.governancePolicyId,
-      secret
+      secret,
+      chain.jobContentHash
     );
 
   const expectedBuffer =

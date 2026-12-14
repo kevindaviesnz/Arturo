@@ -13,8 +13,13 @@ import type {
 } from "../control/workers";
 
 import {
+  clearApprovalChains,
+} from "./approvalChainStore";
+import {
   createJobApprovalChain,
+  registerApprovalJobLookup,
 } from "./approvalRuntime";
+import { computeApprovalJobContentHash } from "./approvalJobBinding";
 
 import type {
   ApprovalPolicy,
@@ -742,7 +747,9 @@ export function enqueueJob(
     createJobApprovalChain(
       job.id,
       routing.requiredApprovals ?? 1,
-      routing.approvalPolicy
+      routing.approvalPolicy,
+      undefined,
+      computeApprovalJobContentHash(job)
     );
   }
 
@@ -817,6 +824,8 @@ export function getJob(
     (job) => job.id === id
   );
 }
+
+registerApprovalJobLookup(getJob);
 
 /**
  * Lists all jobs.
@@ -1337,6 +1346,8 @@ export function clearJobs():
   clearNextActions();
   // So is the record of who wrote its result.
   clearTaskAuthors();
+  // And any approval chain bound to those Task ids.
+  clearApprovalChains();
 }
 
 export const jobQueue = {

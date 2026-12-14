@@ -22,7 +22,9 @@ import {
 import {
   generateWithConfiguredLlm,
   resolveConfiguredModel,
+  resolveConfiguredProvider,
 } from "../llm/llmClient";
+import { areExternalModelsAllowed } from "../work/practiceSetting";
 
 import {
   getWorker,
@@ -674,12 +676,25 @@ export async function executeWorkerJob(
           throw new Error(`${repeatOnNamedWorkRefusal(job.id)} Nothing more was sent.`);
         }
       }
+      const configuredRoute = resolveConfiguredProvider();
+      if (
+        configuredRoute.provider !== "ollama" &&
+        executionJob.enterpriseId &&
+        !areExternalModelsAllowed(executionJob.enterpriseId)
+      ) {
+        throw new Error(
+          `External AI model (${configuredRoute.provider}/${resolveConfiguredModel(request.model)}) is blocked for this business. Allow external models for this business first, or switch back to a local model with /model. Nothing was sent.`
+        );
+      }
       modelCalls += 1;
       recordProviderSend(executionJob, "task", modelCalls, Date.now(), resolveConfiguredModel(request.model));
       if (job.workId) {
         recordWorkSend(executionJob, modelCalls);
       }
-      return generateWithConfiguredLlm(request);
+      return generateWithConfiguredLlm({
+        ...request,
+        ...(executionJob.enterpriseId ? { enterpriseId: executionJob.enterpriseId } : {}),
+      });
     };
 
     const externalTools:

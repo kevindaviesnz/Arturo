@@ -1,4 +1,5 @@
-import type { ApprovalDecisionKind } from "./approvalChainStore";
+import { getApprovalChain, type ApprovalDecisionKind } from "./approvalChainStore";
+import { computeApprovalJobContentHash } from "./approvalJobBinding";
 import { approveJob, replaceJob, type Job } from "./jobQueue";
 
 /**
@@ -49,6 +50,22 @@ export function releaseApprovedJob(
   job: Job,
   reviewOutput: string
 ): Job {
+  const chain = getApprovalChain(job.id);
+  if (chain) {
+    const currentHash = computeApprovalJobContentHash(job);
+    const hashTampered =
+      (chain.jobContentHash !== undefined && chain.jobContentHash !== currentHash) ||
+      chain.decisions.some(
+        (decision) =>
+          decision.jobContentHash !== undefined &&
+          decision.jobContentHash !== currentHash
+      );
+    if (hashTampered) {
+      throw new Error(
+        `Task ${job.id} failed approval integrity check before release.`
+      );
+    }
+  }
   return isGovernedExecutionJob(job)
     ? replaceJob({
         ...job,

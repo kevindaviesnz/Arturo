@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
  * Standalone, zero-dependency Outbound Bridge for Arturo (`~/Arturo signed-off/`).
+ * Status: Experimental.
  *
- * Watches ONLY Arturo's human-signed-off folder (`~/Arturo signed-off/`) and
- * creates a threaded Gmail Draft (safe default!) — or sends via TLS SMTP only
- * when explicitly run with `--send` AND `EMAIL_OUTBOUND_ALLOW_SEND=true`.
+ * Watches ONLY Arturo's human-signed-off folder (`~/Arturo signed-off/`),
+ * verifies each export's body SHA-256 and HMAC-SHA256 signature against
+ * `APPROVAL_SIGNING_SECRET` (or `ARTURO_EXPORT_SIGNING_SECRET`), and creates a
+ * threaded Gmail Draft (safe default!) — or sends via TLS SMTP only when
+ * explicitly run with `--send` AND `EMAIL_OUTBOUND_ALLOW_SEND=true`.
  *
  * Arturo itself never holds mailbox credentials and never sends outbound mail
  * directly from an AI worker.
@@ -30,6 +33,7 @@ import {
   buildReplyRfc2822,
   matchesRecipientAllowlist,
   parseSignedOffMarkdown,
+  verifySignedOffExportMac,
 } from "./outboundParser.mjs";
 
 export function loadOutboundState(statePath) {
@@ -87,6 +91,7 @@ export async function processSignedOffFile({
   filePath,
   fromAddress,
   state,
+  signingSecret,
   allowlist = [],
   mode = "draft",
   dryRun = false,
@@ -98,7 +103,12 @@ export async function processSignedOffFile({
     return { status: "skipped", reason: parsed.reason, filePath };
   }
 
-  const key = `${path.resolve(filePath)}|${parsed.resultSha256}`;
+  const macCheck = verifySignedOffExportMac(parsed, signingSecret);
+  if (!macCheck.ok) {
+    return { status: "rejected", reason: macCheck.reason, filePath };
+  }
+
+  const key = `${path.resolve(filePath)}|${parsed.bodySha256}|${parsed.exportHmac}`;
   if (state.deliveredKeys.includes(key)) {
     return { status: "skipped", reason: "already-delivered", filePath };
   }
@@ -162,6 +172,7 @@ async function runOnce(config) {
       filePath,
       fromAddress: config.user,
       state,
+      signingSecret: config.signingSecret,
       allowlist: config.allowlist,
       mode: config.mode,
       dryRun: config.dryRun,
@@ -200,6 +211,8 @@ async function runOnce(config) {
       );
     } else if (result.status === "filtered") {
       console.log(`Filtered ${path.basename(filePath)}: ${result.reason}`);
+    } else if (result.status === "rejected") {
+      console.error(`Rejected ${path.basename(filePath)}: ${result.reason}`);
     }
   }
 
@@ -230,6 +243,18 @@ async function main() {
     process.exit(1);
   }
 
+  const signingSecret = (
+    process.env.ARTURO_EXPORT_SIGNING_SECRET ||
+    process.env.APPROVAL_SIGNING_SECRET ||
+    ""
+  ).trim();
+  if (!signingSecret) {
+    console.error(
+      "Refused: APPROVAL_SIGNING_SECRET (or ARTURO_EXPORT_SIGNING_SECRET) is required to verify signed-off export HMAC signatures."
+    );
+    process.exit(1);
+  }
+
   const config = {
     dir: path.resolve(cli.dir || process.env.ARTURO_SIGNED_OFF_DIRECTORY || path.join(os.homedir(), "Arturo signed-off")),
     singleFile: cli.file,
@@ -238,6 +263,7 @@ async function main() {
     ),
     user: user || "dry-run@example.com",
     password,
+    signingSecret,
     imapHost: (process.env.EMAIL_BRIDGE_HOST || "imap.gmail.com").trim(),
     imapPort: Number.parseInt(process.env.EMAIL_BRIDGE_PORT || "993", 10) || 993,
     draftsMailbox: (process.env.EMAIL_OUTBOUND_DRAFTS_MAILBOX || "[Gmail]/Drafts").trim(),

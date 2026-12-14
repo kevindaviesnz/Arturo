@@ -1,119 +1,104 @@
 # Arturo
 
-> The open-source command-line operating system for governed AI-native companies.
+> **Arturo takes the donkey work off a solo professional's desk — morning intake triage, first drafts of routine replies, and the Friday round-up — and nothing leaves in your name until you've signed it off.**
+>
+> *Long-term ambition: the open-source command-line operating system for governed AI-native companies.*
 
-Arturo helps people organise work done by humans and AI from the terminal.
-
-You give Arturo a company mission, define the ongoing Functions the company needs, staff AI and Human Workers, create bounded Tasks, and enforce deterministic Governance policies and a person's signed go-ahead before consequential work runs. A person's sign-off of a finished result and an AI worker's acceptance (only where the owner allows one) are recorded separately; neither proves the result is correct, and only a person's sign-off releases work outside Arturo. Arturo keeps persistent SQLite records so you can inspect and audit everything that happened.
+Arturo runs locally on your computer from the terminal, backed by SQLite. It organises recurring work into clear business areas (**Functions**), runs AI and Human **Workers** behind deterministic **Governance** rules, requires a signed **go-ahead** bound to the exact task definition before consequential work runs, and records a separate signed **sign-off** before any finished result is exported outside Arturo.
 
 New to Arturo? Read [Arturo in plain English](./docs/START_HERE.md) and the [glossary](./docs/GLOSSARY.md).
 
-Arturo models the company, not only the AI:
-
 ```text
 Mission → ongoing Functions → bounded Tasks → Workers
-                              ↘ approvals, Events, Memory, Health
+                              ↘ signed go-aheads, separate sign-offs, Events, Memory, Health
 ```
 
-## Quick start
+## Try Arturo in two minutes
 
-Requirements: Node.js, npm, and [Ollama](https://ollama.com/) (for local models) or an optional external API key.
+Requirements: **Node.js 22+**, npm, and [Ollama](https://ollama.com/) with a local model (for example `ollama pull llama3.2:latest`). Local signing secrets auto-provision on first run — you do not need to create `.env` secrets just to try Arturo.
 
 ```bash
-cd cli
+git clone https://github.com/kevindaviesnz/Arturo.git
+cd Arturo/cli
 npm install
-npm run ui
-```
-
-To try a pre-seeded sandbox example immediately (a fictional one-lawyer practice in its own `.data/harbour` directory, leaving your main data untouched):
-
-```bash
-cd cli
 npm run try
 ```
 
-Arturo uses your terminal's native scrollback and text selection, so output can be copied normally. Start with:
+`npm run try` launches a pre-seeded one-lawyer sandbox in its own isolated `.data/harbour` folder (never touching your real data) and signs you in automatically so you can explore `/overview`, `/signoff`, `/files`, `/governance`, and `/me` immediately.
 
-```text
-/overview
-/enterprise create "Northstar" --mission "Turn complex customer signals into decisive action"
-/next "Northstar"
-/staff
-/function start "<function-name>"
-/overview
+To start with your own business from scratch:
+
+```bash
+cd cli
+npm run ui
 ```
 
-`/overview` shows real persisted Arturo records. For worked walkthroughs, see the [progressive scenarios](./docs/investor-scenarios/README.md), [Arturo Builds Arturo](./docs/ARTURO_BUILDS_ARTURO.md), and the [CLI tutorials](./cli/docs/tutorial.md).
+Then run `/setup` to walk through naming your business, setting up areas of work, staffing your team, and creating your first task.
 
-### Local configuration and secrets
+Other pre-seeded sandboxes you can try:
+- `npm run try:patch-tuesday` — governed Patch Tuesday control plane (deterministic checklists, Ring 0 safety stop + rollback, signed production gates)
+- `npm run try:claims-fleet` — 3 humans governing 120 AI workers with circuit breakers and random human audit sampling
 
-Arturo reads local configuration from `cli/.env`. This file may contain API keys and must never be committed.
+### Optional configuration (`cli/.env`)
 
-- `.env`, `cli/.env`, and `.env.*` are gitignored;
-- `cli/.env.example` is tracked and contains placeholders only; and
-- model aliases can be configured with `ARTURO_MODEL_PROFILES_JSON` in `cli/.env`.
-
-Start from the template:
+For custom local settings (model overrides, outbound HTTP host allowlist, governed web search, or optional cloud API keys), copy the placeholder template:
 
 ```bash
 cd cli
 cp .env.example .env
 ```
 
-See [Model Routing](./docs/Model_Routing.md) for local-first routing, approved model aliases, external escalation controls, and session call limits.
+`.env`, `cli/.env`, and `.env.*` are gitignored; `cli/.env.example` contains placeholders only. See [Getting Started](./cli/docs/getting_started.md) and [Model Routing](./docs/Model_Routing.md) for full details.
 
 ### Documentation map
 
-- [`cli/README.md`](./cli/README.md) — installing, running, and developing the CLI;
-- [`cli/docs/README.md`](./cli/docs/README.md) — current CLI documentation and command reference;
-- [`cli/docs/email.md`](./cli/docs/email.md) — connecting Gmail/IMAP via decoupled inbound and human-signed-off outbound bridges;
+- [`cli/docs/getting_started.md`](./cli/docs/getting_started.md) — installation, prerequisites, and contributor setup;
+- [`cli/docs/command-reference.md`](./cli/docs/command-reference.md) — every command on the primary terminal surface;
+- [`cli/docs/email.md`](./cli/docs/email.md) — experimental decoupled Gmail/IMAP intake and HMAC-verified signed-off outbound bridges;
+- [`cli/docs/off-terminal-own-tunnel.md`](./cli/docs/off-terminal-own-tunnel.md) — opt-in passkey sign-off from another device behind your own tunnel;
 - [`cli/docs/scenarios/README.md`](./cli/docs/scenarios/README.md) — scenario exercise index; and
 - [`docs/README.md`](./docs/README.md) — conceptual chapters and architecture guide.
 
 ## Why Arturo matters
 
-AI tools easily turn into an untraceable pile of chats, prompts, and autonomous scripts. Arturo gives each part of the company a clear purpose: it shows which Function owns the outcome, which Worker performed the Task, what evidence supports the result, and where a Human gave go-ahead approval or signed off the finished output.
+AI chats easily turn into an untraceable pile of prompts and unchecked drafts. Arturo keeps the boundary clear:
 
-## Current capabilities
+- **Morning intake triage:** sort overnight enquiries with every assumption labelled — nothing leaves your computer.
+- **First drafts of routine replies:** draft standard responses ready to inspect and sign off with `/signoff` — never sent by Arturo on its own.
+- **Friday round-up:** see what moved, what is waiting on you, and what stopped for safety in `/overview` and `/timeline`.
 
-The CLI supports:
+## Current capabilities (v0.5.0)
 
-- Enterprise mission definition and ongoing Function design;
-- AI and Human Worker registration with explicit archetypes and capabilities;
-- persistent Tasks, Events, Function operating state, Delegations, Human Tasks, approvals, Memory, Health, and audit Timeline;
-- persistent daily and weekly Task schedules with explicit IANA timezones, reusable completed Tasks, Worker reselection, recorded skipped occurrences, and single-run catch-up after downtime;
-- reusable ordered Workflows that can pause for named Human file creation and exact-version Human review;
-- versioned Artefact records for local files and HTTPS references, including local SHA-256 verification, `.docx` text extraction, clause-by-clause review checks, Human Task attachments, signed post-output review, and approval-gated downstream Tasks;
-- governed public Web Search through Brave Search or an operator-controlled SearXNG service, with explicit Worker authority, source-domain controls, process-local call limits, and captured evidence Artefacts;
-- deterministic Governance policies around model-generated work, with HMAC integrity checks for persisted policy rules and rule order;
-- separate signed **go-ahead approval** (`/approve`) and **result sign-off** (`/task signoff` / `/task setaside`), plus `/task reply` for conversational clarification loops;
-- human-only signed-off export (`~/Arturo signed-off/`) and decoupled zero-dependency email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) for read-only IMAP intake and Gmail Drafts replies without storing mailbox credentials in Arturo;
-- fail-closed AI Worker execution guard for host filesystem/process capabilities pending a production sandbox;
-- evidence labels that distinguish unverified model synthesis from stronger provenance;
-- read-only Worker Chat (`/chat`);
-- local-first model routing with bounded external escalation through approved aliases; and
-- built-in `/help <command>` guidance for the primary command surface (`/help all` exposes low-level kernel and replay commands).
+The maintained terminal interface (`npm run ui`) supports:
+
+- **Guided business & client setup:** `/setup`, Enterprises, ongoing Functions, Clients (`/talk`, `/assistant`, `/clients`, `/client`), and named matters/work with "no AI" locks (`/work`);
+- **AI and Human Workers:** 16 single-archetype roles, strict opt-in `email-read` permission (assistant-only), and read-only Worker Chat (`/chat`);
+- **Deterministic Governance & safety stops:** pure-code policy rules signed over content and evaluation order, HMAC-signed deterministic Procedures (`/procedure`), oversight circuit breakers with `/resume`, and random human audit sampling;
+- **Separate signed go-aheads and sign-offs:** `/approve` binds a canonical SHA-256 hash of the exact task definition (instruction, capabilities, worker, procedure, web-search query, artefacts) and re-verifies at release and execution; `/signoff` binds the finished result hash and exports only human-signed-off copies to `~/Arturo signed-off/`;
+- **Identity & off-terminal sign-off (opt-in):** owner and invited-worker sign-in (`/owner-password`, `/invite`, `/sign-in`, `/me`) with scrypt password hashing, wrong-guess limits, and hash-chained authority log, plus opt-in passkey-verified off-terminal sign-off (`/off-terminal`) on a localhost-only listener;
+- **Files, schedules & intake:** versioned local files (`/files`, `/file read`, `/file open`) with SHA-256 integrity checks and `.docx` text extraction, watched-folder intake, and persistent daily/weekly local-time schedules (`/schedule`);
+- **Model routing & external fences:** local-first Ollama default; persisted cloud `/model` choices enforce a fail-closed session call cap and a per-business signed `externalModelsAllowed` fence (blocked by default);
+- **Governed integrations:** opt-in public Web Search (Brave/SearXNG) with domain allowlists and process-local call caps, HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`), and **experimental** zero-dependency inbound/outbound email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) verified with body SHA-256 + export HMAC-SHA256; and
+- **Built-in help & auditability:** `/help <command>` for the primary surface (`/help all` for low-level kernel/replay tools), `/timeline`, `/events`, `/memory`, and `/health`.
 
 ## What Arturo does not claim
 
-Arturo is pre-release open-source software. It does not:
+Arturo is pre-release open-source software designed for local single-operator or small-team use. It does not:
 
 - make model output true merely because a Task completed;
-- turn approval to execute a Task into approval of its eventual result;
-- verify a Human Worker's identity or professional authority;
-- grant an AI Worker undeclared tools or external authority;
-- provide a production OS/container sandbox for AI Worker host filesystem or process access;
-- copy, upload, back up, preview, or independently verify external Artefact files;
-- open search-result pages, sign in to social platforms, or bypass website restrictions;
-- guarantee provider quota, availability, price, privacy, or output quality;
-- provide production multi-tenant isolation or a hosted service; or
-- replace legal, financial, medical, security, or other professional review.
+- turn a go-ahead to run work into approval of its eventual result;
+- provide asymmetric per-person non-repudiation yet — current local HMAC signing uses one symmetric key for tamper-evidence against database-only edits (see [THREAT_MODEL.md](./THREAT_MODEL.md));
+- verify a person's real-world legal identity or professional authority unless opt-in sign-in / passkeys are configured (and even then identity is trust-on-first-use owned by the local operator);
+- isolate Operational Memory strictly by client or matter yet (memory is currently enterprise- or global-scoped and unsigned);
+- provide a production OS/container sandbox for AI host filesystem or shell execution (host file/shell capabilities fail closed by default);
+- provide production multi-tenant isolation or a hosted cloud service; or
+- replace legal, financial, medical, security, or other professional judgement.
 
-External model calls may transfer Enterprise context, Worker context, prompts, invalid model responses, and validation errors to the configured provider. Keep external escalation disabled unless that transfer is permitted.
+External model calls transfer prompt context to the configured provider. Keep external models disabled for any business whose confidentiality rules forbid external transfer.
 
 ## Contributing, roadmap, and licence
 
 - **Licence:** [Apache License 2.0](./LICENSE)
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md)
 - **Roadmap:** See [ROADMAP.md](./ROADMAP.md)
-- **Security:** See [SECURITY.md](./SECURITY.md)
+- **Security & Threat Model:** See [SECURITY.md](./SECURITY.md) and [THREAT_MODEL.md](./THREAT_MODEL.md)

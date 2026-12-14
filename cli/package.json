@@ -4,6 +4,9 @@
   "description": "Open-source CLI runtime for governed AI agents",
   "private": false,
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "main": "dist/cli.js",
   "bin": {
     "arturo": "dist/cli.js"

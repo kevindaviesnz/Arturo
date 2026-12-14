@@ -3,6 +3,8 @@ import { generateWithGemini } from "./geminiClient";
 import { generateWithOllama } from "./ollamaClient";
 import { generateWithConfiguredLlm, generateWithPaidEscalation } from "./llmClient";
 import { getModelRoutingStatus, resetModelRoutingUsage } from "./modelRouting";
+import { clearSelectedModel, setSelectedModel } from "./modelSelection";
+import { clearPracticeSettings, saveSignedPracticeSetting } from "../work/practiceSetting";
 
 vi.mock("./geminiClient", () => ({ generateWithGemini: vi.fn() }));
 vi.mock("./ollamaClient", () => ({ generateWithOllama: vi.fn() }));
@@ -14,6 +16,7 @@ const keys = [
   "ARTURO_PAID_ESCALATION_ENABLED",
   "ARTURO_PAID_ESCALATION_MODEL",
   "ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION",
+  "ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION",
   "GEMINI_API_KEY",
 ] as const;
 let original: Record<string, string | undefined>;
@@ -31,6 +34,8 @@ afterEach(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+  clearSelectedModel();
+  clearPracticeSettings();
   resetModelRoutingUsage();
 });
 
@@ -153,5 +158,70 @@ describe("a paid escalation to a model Arturo has never heard of", () => {
     }).catch((error: Error) => error.message);
 
     expect(failure).not.toContain("not a model Arturo knows about");
+  });
+});
+
+describe("H3: persisted cloud /model session cap and per-business external-model fence", () => {
+  it("enforces the fail-closed session cap on persisted cloud /model selections", async () => {
+    process.env.ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION = "1";
+    setSelectedModel({ provider: "gemini", model: "gemini-2.5-flash" });
+    vi.mocked(generateWithGemini).mockResolvedValue({ response: "cloud-1" });
+
+    await expect(
+      generateWithConfiguredLlm({ model: "ignored", prompt: "first" })
+    ).resolves.toEqual({ response: "cloud-1" });
+    expect(getModelRoutingStatus().cloudModelCallsUsed).toBe(1);
+    expect(getModelRoutingStatus().cloudModelCallsRemaining).toBe(0);
+
+    await expect(
+      generateWithConfiguredLlm({ model: "ignored", prompt: "second" })
+    ).rejects.toThrow(/session call cap exhausted/i);
+    expect(generateWithGemini).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks persisted cloud /model calls when the configured cap is 0", async () => {
+    process.env.ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION = "0";
+    setSelectedModel({ provider: "gemini", model: "gemini-2.5-flash" });
+
+    await expect(
+      generateWithConfiguredLlm({ model: "ignored", prompt: "blocked" })
+    ).rejects.toThrow(/session cap is 0/i);
+    expect(generateWithGemini).not.toHaveBeenCalled();
+  });
+
+  it("blocks cloud /model calls for any business until externalModelsAllowed is signed true", async () => {
+    setSelectedModel({ provider: "gemini", model: "gemini-2.5-flash" });
+    vi.mocked(generateWithGemini).mockResolvedValue({ response: "cloud-ok" });
+
+    // Default (no practice setting) -> fail closed
+    await expect(
+      generateWithConfiguredLlm({
+        model: "ignored",
+        prompt: "client matter note",
+        enterpriseId: "enterprise-solo",
+      })
+    ).rejects.toThrow(/blocked for this business/i);
+    expect(generateWithGemini).not.toHaveBeenCalled();
+    expect(getModelRoutingStatus().cloudModelCallsUsed).toBe(0);
+
+    // Explicitly signed externalModelsAllowed: true -> permitted and counted against cap
+    saveSignedPracticeSetting({
+      enterpriseId: "enterprise-solo",
+      lawPractice: false,
+      externalModelsAllowed: true,
+      customMatterTypes: [],
+      version: 1,
+      changedBy: "Kahu Wiremu",
+      at: Date.now(),
+    });
+    await expect(
+      generateWithConfiguredLlm({
+        model: "ignored",
+        prompt: "client matter note",
+        enterpriseId: "enterprise-solo",
+      })
+    ).resolves.toEqual({ response: "cloud-ok" });
+    expect(generateWithGemini).toHaveBeenCalledTimes(1);
+    expect(getModelRoutingStatus().cloudModelCallsUsed).toBe(1);
   });
 });

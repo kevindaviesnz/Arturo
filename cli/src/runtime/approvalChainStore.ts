@@ -45,6 +45,12 @@ export type ApprovalDecision = {
    * Absent on older records: shown as "Name typed: X (not checked)" unless true.
    */
   identityChecked?: boolean;
+  /**
+   * Canonical SHA-256 hash of the Job definition when this decision was signed,
+   * binding the human go-ahead to the exact instruction, capabilities, worker,
+   * and references approved. Absent only on legacy pre-binding records.
+   */
+  jobContentHash?: string;
 };
 
 export type ApprovalChainStatus =
@@ -59,9 +65,13 @@ export type ApprovalChain = {
   status: ApprovalChainStatus;
   policy?: ApprovalPolicy;
   governancePolicyId?: string;
-  // HMAC over {jobId, requiredApprovals, policy, governancePolicyId} — binds the
-  // approval *requirements* so they cannot be tampered (e.g. lowering the count)
-  // once the chain is persisted. Set by the runtime when the chain is created.
+  // Canonical SHA-256 hash of the Job definition at chain creation, signed
+  // inside requirementsSignature so the job row cannot be swapped behind an
+  // existing approval chain.
+  jobContentHash?: string;
+  // HMAC over {jobId, requiredApprovals, policy, governancePolicyId, jobContentHash}
+  // — binds both the approval *requirements* and *what* is being approved once
+  // the chain is persisted. Set by the runtime when the chain is created.
   requirementsSignature?: string;
 };
 
@@ -79,7 +89,8 @@ export function createApprovalChain(
   jobId: string,
   requiredApprovals: number,
   policy?: ApprovalPolicy,
-  governancePolicyId?: string
+  governancePolicyId?: string,
+  jobContentHash?: string
 ): ApprovalChain {
   return {
     jobId,
@@ -88,6 +99,7 @@ export function createApprovalChain(
     status: "pending",
     policy,
     governancePolicyId,
+    ...(jobContentHash !== undefined ? { jobContentHash } : {}),
   };
 }
 

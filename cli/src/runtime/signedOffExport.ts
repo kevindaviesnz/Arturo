@@ -12,6 +12,7 @@
  * acceptances can never trigger an outbound draft or email.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +26,7 @@ import { sanitizedRecordSegment } from "../identity/ownerAuditRecord";
 import { writePrivateFileAtomic } from "../storage/atomicFile";
 import { getJob, type Job } from "./jobQueue";
 import { hashResult, readResultSignOffStanding } from "./resultSignOff";
+import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 import { withoutEvidenceBanner } from "./taskExecutor";
 
 export type EmailSubmissionOrigin = {
@@ -116,6 +118,49 @@ export function traceEmailSubmissionOrigin(job: Job): EmailSubmissionOrigin | un
   return undefined;
 }
 
+/** Computes SHA-256 over the trimmed exported body text. PURE. */
+export function hashSignedOffBody(rawBody: string): string {
+  return crypto.createHash("sha256").update(rawBody.trim(), "utf8").digest("hex");
+}
+
+/**
+ * Computes the domain-separated HMAC-SHA256 over a signed-off export's routing,
+ * attribution, and body hash so external bridges (such as
+ * `examples/email-outbound-bridge/`) verify authenticity rather than trusting
+ * folder contents. PURE.
+ */
+export function computeSignedOffExportHmac(
+  fields: {
+    readonly businessName: string;
+    readonly functionLabel: string;
+    readonly taskId: string;
+    readonly signedOffBy: string;
+    readonly signedAtText: string;
+    readonly resultSha256: string;
+    readonly bodySha256: string;
+    readonly replyToFrom?: string;
+    readonly originalSubject?: string;
+    readonly inReplyTo?: string;
+  },
+  secret: string
+): string {
+  const payload = JSON.stringify({
+    purpose: "signed-off-export",
+    version: 1,
+    businessName: fields.businessName,
+    functionLabel: fields.functionLabel,
+    taskId: fields.taskId,
+    signedOffBy: fields.signedOffBy,
+    signedAtText: fields.signedAtText,
+    resultSha256: fields.resultSha256,
+    bodySha256: fields.bodySha256,
+    replyToFrom: fields.replyToFrom ?? null,
+    originalSubject: fields.originalSubject ?? null,
+    inReplyTo: fields.inReplyTo ?? null,
+  });
+  return crypto.createHmac("sha256", secret).update(payload, "utf8").digest("hex");
+}
+
 /** Formats one human-signed-off Task as a self-contained Markdown document. PURE. */
 export function formatSignedOffMarkdown(input: {
   readonly job: Job;
@@ -125,6 +170,7 @@ export function formatSignedOffMarkdown(input: {
   readonly signedAt: number;
   readonly resultSha256: string;
   readonly emailOrigin?: EmailSubmissionOrigin;
+  readonly signingSecret?: string;
 }): string {
   const title =
     input.emailOrigin?.subject ||
@@ -132,6 +178,24 @@ export function formatSignedOffMarkdown(input: {
     input.job.id;
   const worker = input.job.worker ?? input.job.selectedWorker ?? "Unassigned";
   const rawBody = (input.job.rawOutput ?? withoutEvidenceBanner(input.job.output) ?? input.job.output ?? "").trim();
+  const signedAtText = formatNzTime(input.signedAt);
+  const bodySha256 = hashSignedOffBody(rawBody);
+  const secret = input.signingSecret ?? getLocalApprovalSigningSecret();
+  const exportHmac = computeSignedOffExportHmac(
+    {
+      businessName: input.businessName,
+      functionLabel: input.functionLabel,
+      taskId: input.job.id,
+      signedOffBy: input.signedOffBy,
+      signedAtText,
+      resultSha256: input.resultSha256,
+      bodySha256,
+      replyToFrom: input.emailOrigin?.from,
+      originalSubject: input.emailOrigin?.subject,
+      inReplyTo: input.emailOrigin?.messageId,
+    },
+    secret
+  );
 
   return [
     `# ${title}`,
@@ -141,8 +205,10 @@ export function formatSignedOffMarkdown(input: {
     `- **Task ID:** ${input.job.id}`,
     `- **Worker:** ${worker}`,
     `- **Signed off by:** ${input.signedOffBy}`,
-    `- **Signed off at:** ${formatNzTime(input.signedAt)}`,
+    `- **Signed off at:** ${signedAtText}`,
     `- **Result SHA-256:** ${input.resultSha256}`,
+    `- **Export Body SHA-256:** ${bodySha256}`,
+    `- **Export HMAC-SHA256:** ${exportHmac}`,
     ...(input.emailOrigin
       ? [
           `- **Reply-To-From:** ${input.emailOrigin.from}`,
