@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { describeModelReadiness, TRY_DATA_DIRECTORY } from "./tryArturo";
+import {
+  describeModelReadiness,
+  isExistingSignedSandboxRefusal,
+  TRY_DATA_DIRECTORY,
+} from "./tryArturo";
 
 describe("npm run try", () => {
   it("keeps the example in its own directory, never the default one", () => {
     expect(TRY_DATA_DIRECTORY).toMatch(/harbour$/);
     expect(TRY_DATA_DIRECTORY).not.toBe(".data");
+  });
+
+  it("recognises when seeding refused only because the sandbox already holds signed decisions", () => {
+    expect(
+      isExistingSignedSandboxRefusal(
+        new Error("Demo seeding refused: These records include sign-offs or go-aheads, so the demonstration will not wipe them.")
+      )
+    ).toBe(true);
+    expect(isExistingSignedSandboxRefusal(new Error("SQLite disk full"))).toBe(false);
   });
 
   it("warns before any approval when the local model is not running", () => {
