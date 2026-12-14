@@ -707,29 +707,57 @@ export function getUiCommandGuidance(command: string): UiCommandGuidance {
 }
 
 export const UI_CORE_HELP_GROUPS: readonly UiCommandHelpGroup[] = [
-  { title: "Start and design", commands: ["/overview", "/setup", "/functions", "/staff"] },
-  { title: "Work and people", commands: ["/suggest", "/tasks", "/task", "/approvals", "/approve", "/human-tasks"] },
-  { title: "Oversight and terminal", commands: ["/timeline", "/model", "/owner-change", "/help"] },
+  { title: "Your business", commands: ["/overview", "/setup", "/functions", "/staff"] },
+  {
+    title: "Doing and checking work",
+    commands: ["/task", "/tasks", "/suggest", "/files", "/approvals", "/approve", "/signoff", "/human-tasks"],
+  },
+  {
+    title: "Safety and account",
+    commands: ["/governance", "/resume", "/timeline", "/model", "/me", "/help"],
+  },
 ];
+
+const CORE_HELP_SUMMARIES: Readonly<Record<string, string>> = {
+  "/overview": "See what needs you now, your areas of work, and safety status.",
+  "/setup": "Set up a business in four simple steps.",
+  "/functions": "List the areas of work in your business.",
+  "/staff": "Put AI and human workers on your business areas.",
+  "/task": "Give Arturo a job to do, or read a finished task in full.",
+  "/tasks": "See all tasks and what state they are in.",
+  "/suggest": "Ask Arturo to suggest useful tasks your team can do now.",
+  "/files": "See saved files attached to your work (or /file read <id>).",
+  "/approvals": "See tasks waiting for your go-ahead to start.",
+  "/approve": "Give the go-ahead for a waiting task to run.",
+  "/signoff": "Read a finished task and sign it off as yourself.",
+  "/human-tasks": "See tasks waiting for a person to handle.",
+  "/governance": "See or change the safety rules for your business.",
+  "/resume": "Turn a paused area back on after fixing a safety stop.",
+  "/timeline": "See what happened recently, newest first.",
+  "/model": "Pick which AI model Arturo uses (free local or paid cloud).",
+  "/me": "See your signed-in account, role, and password options.",
+  "/help": "Show this quickstart (/help full for every command).",
+};
 
 /** Formats the concise everyday quickstart shown by bare /help. */
 export function formatCoreHelpText(): string {
   return [
     "Arturo quickstart",
     "",
-    "Everyday commands to set up a business, run Tasks, and review approvals:",
+    "Everyday commands to run your business, check work, and stay in control:",
     "",
     ...UI_CORE_HELP_GROUPS.flatMap((group) => [
-      group.title,
+      `${group.title}:`,
       ...group.commands.map((command) => {
         const detail = findUiCommandHelp(command);
-        return `  ${command.padEnd(20)} ${detail?.summary ?? ""}`;
+        const summary = CORE_HELP_SUMMARIES[command] ?? detail?.summary ?? "";
+        return `  ${command.padEnd(14)} ${summary}`;
       }),
       "",
     ]),
-    "Use /help <command> for syntax, examples, prerequisites, and safety notes (e.g. /help task).",
-    "Use /help full for the complete primary command guide, or /help all for developer and kernel commands.",
-    "Tip: press Tab after / to complete command names.",
+    "Run /help <command> for examples and details (for example: /help signoff).",
+    "Run /help full for every everyday command, or /help all for developer commands.",
+    "Tip — press Tab after / to finish a command name.",
   ].join("\n").trim();
 }
 

@@ -293,6 +293,11 @@ describe("terminal help", () => {
     expect(core.label).toBe("Help");
     expect(core.body).toContain("Arturo quickstart");
     expect(core.body).toContain("/setup");
+    expect(core.body).toContain("/signoff");
+    expect(core.body).toContain("/files");
+    expect(core.body).toContain("/resume");
+    expect(core.body).toContain("/me");
+    expect(core.body).toContain("/governance");
     expect(core.body).toContain("/help full");
     expect(core.body).toContain("/help all");
     expect(core.body).not.toContain("/kernel-");
