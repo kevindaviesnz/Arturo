@@ -43,6 +43,7 @@ export function createApprovalDecisionPayload(
       decision.timestamp,
     ...(decision.identityChecked !== undefined ? { identityChecked: decision.identityChecked } : {}),
     ...(decision.jobContentHash !== undefined ? { jobContentHash: decision.jobContentHash } : {}),
+    ...(decision.personalKeyId !== undefined ? { personalKeyId: decision.personalKeyId } : {}),
   });
 }
 

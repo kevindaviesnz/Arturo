@@ -10,7 +10,10 @@ import {
   clearRuntimeEventStore,
   getRuntimeEventStore,
   listRuntimeEventStore,
+  verifyRuntimeEventStoreIntegrity,
 } from "./runtimeEventStore";
+import { verifyRuntimeEventLogIntegrity } from "./runtimeEventLog";
+import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 
 /**
  * Creates test runtime event input.
@@ -121,5 +124,50 @@ describe("runtimeEventStore", () => {
       nextSequence: 1,
       events: [],
     });
+  });
+
+  it("hash-chains and signs appended events and detects edits, deletions, or reordering", () => {
+    const e1 = appendRuntimeEventToStore(createEventInput("event-1"));
+    const e2 = appendRuntimeEventToStore({ ...createEventInput("event-2"), message: "Second event" });
+    const e3 = appendRuntimeEventToStore({ ...createEventInput("event-3"), message: "Third event" });
+
+    expect(e1.prevHash).toBe("genesis");
+    expect(e2.prevHash).toBe(e1.eventHash);
+    expect(e3.prevHash).toBe(e2.eventHash);
+    expect(verifyRuntimeEventStoreIntegrity()).toEqual({
+      ok: true,
+      chainedCount: 3,
+      legacyCount: 0,
+    });
+
+    const secret = getLocalApprovalSigningSecret();
+    const log = getRuntimeEventStore();
+
+    // Tampered message
+    const edited = {
+      ...log,
+      events: log.events.map((ev) =>
+        ev.sequence === 2 ? { ...ev, message: "Forged event" } : ev
+      ),
+    };
+    const editedCheck = verifyRuntimeEventLogIntegrity(edited, secret);
+    expect(editedCheck.ok).toBe(false);
+    if (!editedCheck.ok) expect(editedCheck.brokenAtSequence).toBe(2);
+
+    // Deleted middle event -> breaks prevHash link on event #3
+    const deleted = {
+      ...log,
+      events: [log.events[0]!, log.events[2]!],
+    };
+    const deletedCheck = verifyRuntimeEventLogIntegrity(deleted, secret);
+    expect(deletedCheck.ok).toBe(false);
+    if (!deletedCheck.ok) expect(deletedCheck.brokenAtSequence).toBe(3);
+
+    // Reordered events
+    const reordered = {
+      ...log,
+      events: [log.events[1]!, log.events[0]!, log.events[2]!],
+    };
+    expect(verifyRuntimeEventLogIntegrity(reordered, secret).ok).toBe(false);
   });
 });

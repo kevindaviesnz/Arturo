@@ -1,53 +1,88 @@
 ```markdown
-# Stage 4 Code Review — Phase 3: Production Patch Control Plane
+# Code Review & Security Audit — Arturo v0.6 Depth & Trust Hardening
 
-- **Line/Function:** `cli/src/security/patchEngineAdapters.ts:234-258` (`dispatchPatchRing`)
+- **Line/Function:** `cli/src/runtime/approvalGate.ts:103-116` (`verifyApprovalChainIntegrity`) & `cli/src/identity/personSigningKeys.ts:435-467` (`verifyPersonalKeySignature`)
 - **Severity:** High
 - **Category:** Security Vulnerabilities
-- **Explanation:** For `ring-2-prod` deployments, `dispatchPatchRing` verifies that `signedOffTaskId` exists and has `readResultSignOffStanding(job).state === "signed"`, but it never checks that the signed-off Task corresponds to the requested `cveId`, `kbId`, or Enterprise. A caller can reuse any previously signed-off Task ID from an unrelated patch or Business Function to authorize a production deployment for an arbitrary CVE and KB.
+- **Explanation:** Personal Ed25519 co-signature verification is conditional on `decision.personalKeyId !== undefined || decision.personalSignature !== undefined`. If a person has an active personal Ed25519 signing key enrolled, an attacker who obtains the shared local `APPROVAL_SIGNING_SECRET` can downgrade and forge an approval under that person's name simply by omitting both personal-signature fields. In addition, `verifyPersonalKeySignature` does not verify `expectedEnterpriseId`, allowing a key enrolled in one local Enterprise to verify against another Enterprise that shares a person's name.
 
-- **Line/Function:** `cli/src/security/patchEngineAdapters.ts:234-258` (`dispatchPatchRing`)
+- **Line/Function:** `cli/src/memory/operationalMemory.ts:50-64` (`verifyOperationalMemoryIntegrity`) & `cli/src/memory/operationalMemoryStore.ts:50-59` (`isOperationalMemoryEligibleForExecution`)
 - **Severity:** High
 - **Category:** Security Vulnerabilities
-- **Explanation:** The human sign-off gate only executes when `input.ring === "ring-2-prod" && input.action === "deploy"`. A `rollback` action targeting `ring-2-prod` bypasses human sign-off completely without requiring either a verified human sign-off or a verified active tripped circuit breaker, allowing unapproved production mutations.
+- **Explanation:** When `entry.integritySignature` is `undefined`, `verifyOperationalMemoryIntegrity` returns `"legacy"`, and `isOperationalMemoryEligibleForExecution` only rejects `"tampered"`. An attacker with write access to SQLite can strip `integrity_signature` (setting it to `NULL`) while modifying `content` on any `manual` or `verified:` entry, bypassing HMAC tamper detection and injecting altered instructions into AI prompts.
 
-- **Line/Function:** `cli/src/security/patchEngineAdapters.ts:347-420` (`createPatchEngineProcedureHandlers`)
+- **Line/Function:** `cli/src/memory/operationalMemory.ts:72-83` (`isOperationalMemoryScopedForContext`)
 - **Severity:** High
 - **Category:** Security Vulnerabilities
-- **Explanation:** Neither `patch-ring-dispatch` nor `patch-ring-rollback` verifies that `ctx.step.capability === "execution"`. Because `executeDeterministicProcedure` authorizes Workers against the capability declared on each step, a Procedure that declares a non-execution capability (such as `monitoring` or `research`) on a `patch-ring-dispatch` step would allow a non-execution Worker to invoke live patch-engine dispatches.
+- **Explanation:** The `if (entry.workId !== undefined)` branch returns immediately after comparing `context.workId === entry.workId` without also checking `entry.clientId`. If a memory entry carries both `workId` and `clientId` and a caller supplies a matching `workId` under a different or absent `clientId`, the `clientId` boundary check is skipped.
 
-- **Line/Function:** `cli/src/security/patchTuesdayFeeds.ts:244-267` (`buildCvrfProductNameMap`)
+- **Line/Function:** `cli/src/integrations/httpCapabilityAdapter.ts:216-226` (`isBlockedIpAddress`)
+- **Severity:** High
+- **Category:** Security Vulnerabilities
+- **Explanation:** The IPv6 branch does not inspect IPv4-mapped IPv6 addresses (such as `::ffff:127.0.0.1`, `::ffff:169.254.169.254`, or `::ffff:10.0.0.1`). Because `net.isIP()` classifies those literals as IPv6 (`6`) and they do not match `::`, `::1`, `fc*`, `fd*`, `fe[89ab]*`, or `ff*`, `isBlockedIpAddress` returns `false`, enabling an SSRF bypass when a DNS resolver or dual-stack target returns an IPv4-mapped private IPv6 address.
+
+- **Line/Function:** `cli/src/integrations/httpCapabilityAdapter.ts:368-371` (`createPinnedFetchFunction`)
+- **Severity:** High
+- **Category:** Security Vulnerabilities
+- **Explanation:** Request headers are constructed as `{ host: parsed.host, ...(options.headers ?? {}) }`. Because `options.headers` is spread after `host`, any caller-supplied `host` or `Host` header overrides the validated `parsed.host`, weakening host-header pinning against virtual-host confusion.
+
+- **Line/Function:** `cli/src/runtime/runtimeEventLog.ts:138-156` (`verifyRuntimeEventLogIntegrity`)
+- **Severity:** High
+- **Category:** Security Vulnerabilities
+- **Explanation:** Leading events without `prevHash`, `eventHash`, and `signature` are unconditionally tolerated as legacy events. An attacker with write access to `runtime-events.json` can strip the chain fields from the entire file (or a leading prefix) and rewrite those events, and `verifyRuntimeEventLogIntegrity` will still return `{ ok: true }`. Additionally, the function does not validate strictly monotonic `sequence` numbers or detect silent truncation of trailing events (which requires an external anchor; severity classified under worst-case local-file tampering assumptions).
+
+- **Line/Function:** `cli/src/storage/verifiedBackup.ts:173-290` (`createVerifiedBackup` & `verifyBackupManifest`)
 - **Severity:** Medium
 - **Category:** Security Vulnerabilities
-- **Explanation:** The inner `collect(node)` helper recursively traverses nested `Branch` and `FullProductName` structures from external MSRC CVRF JSON with no recursion depth limit or visited-node cap. A deeply nested external JSON payload within the 8 MiB response ceiling can exhaust the JavaScript call stack and throw a `RangeError`.
+- **Explanation:** `backup-manifest.json` records per-file SHA-256 hashes but is not itself HMAC-signed, so integrity verification protects against accidental file corruption rather than an attacker who modifies both the database file and `backup-manifest.json`. Furthermore, `verifyBackupManifest` uses `fs.existsSync` (which follows symlinks inside the backup folder) instead of rejecting symlinks via `lstatSync`, and returns `ok: true` even when the manifest itself recorded `integrity.auditChainOk === false` or `integrity.tamperedMemoryCount > 0`.
 
-- **Line/Function:** `cli/src/runtime/taskExecutor.ts:829-860` (`executeWorkerJob`)
+- **Line/Function:** `cli/src/identity/personSigningKeys.ts:148-187` (`deriveWrappingKey`, `encryptPrivateKeyPem`, `decryptPrivateKeyPem`)
 - **Severity:** Medium
 - **Category:** Security Vulnerabilities
-- **Explanation:** When executing a queued Task referencing a `deterministic` Procedure, `executeWorkerJob` does not check whether `executionJob.businessFunctionId` currently has a tripped oversight circuit breaker (`isOversightCircuitBreakerTripped`) before running `executeDeterministicProcedure`. Assuming worst-case direct execution of a previously queued Task after a telemetry circuit breaker trips (runtime caller gating context varies across entrypoints), a deterministic Procedure could still execute on a paused Function.
+- **Explanation:** Three cryptographic hygiene gaps exist in private-key wrapping: (1) `scryptSync` uses `N: 16384`, which is below current OWASP recommendations for password-based key wrapping; (2) KDF cost parameters (`N`, `r`, `p`) are hardcoded rather than stored in `EncryptedPrivateKeyEnvelope`, making future cost upgrades break decryption of existing keys; and (3) AES-256-GCM encryption does not set Additional Authenticated Data (AAD) binding the ciphertext to `keyId`, `enterpriseId`, and `personName`.
 
-- **Line/Function:** `cli/src/security/patchEngineAdapters.ts:110-119` (`resolveSecretAliasForRing`)
+- **Line/Function:** `cli/src/identity/personSigningKeys.ts:284` (`enrollPersonSigningKey`) & `cli/src/storage/personSigningKeyRepository.ts:17` (`savePersonSigningKeyRow`)
 - **Severity:** Medium
 - **Category:** Security Vulnerabilities
-- **Explanation:** When `ring === "ring-1-pilot"` and `scope.ring1SecretName` is omitted, `resolveSecretAliasForRing` silently falls back to `r0` (`ring-0-canary` secret alias) instead of failing closed. This weakens strict per-ring credential isolation between Canary and Pilot rings.
+- **Explanation:** `keyId` uses only 4 random bytes (32 bits of entropy) and `savePersonSigningKeyRow` executes `INSERT OR REPLACE`. On collision (or crafted reuse), an existing signing key row would be silently overwritten without checking uniqueness.
 
-- **Line/Function:** `cli/src/security/patchTuesdayFeeds.ts:547-698` (`fetchLiveKevAndMsrcFeeds` and `fetchLiveKevAndMsrcCvrf`)
+- **Line/Function:** `cli/src/integrations/httpCapabilityAdapter.ts:391-411` (`createPinnedFetchFunction`)
 - **Severity:** Medium
 - **Category:** Maintainability
-- **Explanation:** `fetchLiveKevAndMsrcCvrf` duplicates the CISA KEV and MSRC `/cvrf/v3.0/updates` allowlisted HTTP requests, timeout clamping, error formatting, and `msrcUpdatesCount` extraction already implemented in `fetchLiveKevAndMsrcFeeds`, creating two separate code paths that can drift over time.
+- **Explanation:** `createPinnedFetchFunction` eagerly converts the Node `IncomingMessage` stream with `Readable.toWeb(res)` while also exposing a `text()` helper that iterates `for await (const chunk of res)`. Converting `res` to a Web `ReadableStream` puts the underlying Node stream into web-stream consumption mode, so any caller that invokes `response.text()` instead of consuming `response.body` risks stream-consumption conflicts or truncated reads.
 
-- **Line/Function:** `cli/src/runtime/oversightGovernance.ts:655-700` (`evaluateFunctionOversightAfterTelemetry`)
-- **Severity:** Medium
+- **Line/Function:** `cli/src/integrations/webSearch.ts:81-109` (`readBoundedWebSearchBody`)
+- **Severity:** Low
 - **Category:** Maintainability
-- **Explanation:** Line 686 uses an unexplained magic offset (`timestamp: now + 1`) to order the telemetry event after `evaluateFunctionOversightAfterVerdict`, and the guard `if (!input.passed && evaluation.circuitBreakerTripped)` emits a new `runtime.oversight.telemetry_breaker_tripped` event on every subsequent failing probe even when the circuit breaker was already tripped prior to the call.
+- **Explanation:** The thrown error message hardcodes `"the 2 MiB limit"` even though `limitBytes` is a configurable parameter (`limitBytes: number = MAX_WEB_SEARCH_RESPONSE_BYTES`). When callers or tests supply a different byte limit, the reported error message contradicts the enforced limit.
 
-- **Line/Function:** `cli/src/scenarios/patchTuesdaySeed.ts:324` (`seedPatchTuesdayEnterprise`)
+- **Line/Function:** `cli/src/runtime/runtimeEventLog.ts:99-111` (`computeRuntimeEventHash`)
 - **Severity:** Low
-- **Category:** Documentation & Comments
-- **Explanation:** The inline comment states `Publish 3 HMAC-signed deterministic Procedures (signed by CISO Kahu Wiremu)`, which is stale and contradicts the implementation that now publishes 8 HMAC-signed deterministic Procedures across Phase 2 and Phase 3.
+- **Category:** Maintainability
+- **Explanation:** `JSON.stringify` is invoked directly on `record.payload` without recursively canonicalizing nested object key ordering. Any future re-serialization that alters key order inside `payload` will break hash-chain verification on legitimate events.
 
-- **Line/Function:** `cli/src/security/patchTuesdayFeeds.ts:244` (`buildCvrfProductNameMap`) and `cli/src/security/patchEngineAdapters.ts:90, 122, 127` (`resolveSecretAliasForRing`, `redactSecretValue`, `buildEngineEndpointAndPayload`)
+- **Line/Function:** `cli/src/memory/operationalMemoryStore.ts:43-47` (`countTamperedOperationalMemoryEntries`) & `cli/src/ui/uiGovernanceSummary.ts:241-249` (`formatLiveGovernancePostureLines`)
 - **Severity:** Low
+- **Category:** Performance & Efficiency
+- **Explanation:** Every call to `/governance` recomputes HMAC-SHA256 across all Operational Memory entries and all runtime events synchronously on the main thread. While negligible for small local workspaces, large long-lived logs or memory stores will add linear latency to `/governance` and backup calls (worst-case severity assumed for multi-thousand-event workspaces).
+
+- **Line/Function:** `cli/src/integrations/httpCapabilityAdapter.ts:421-430` (`validateHttpCapabilityRequest`)
+- **Severity:** High
 - **Category:** Documentation & Comments
-- **Explanation:** These security-relevant internal helpers omit explanatory comments for non-obvious invariants, including the 4-character minimum redaction threshold in `redactSecretValue`, the `parsedBase.origin` stripping of path/query/credentials in `buildEngineEndpointAndPayload`, and the `ProductTree` recursive mapping behavior in `buildCvrfProductNameMap`.
+- **Explanation:** The JSDoc header explicitly declares `PURE: No side effects.`, which directly contradicts the implementation: line 470 calls `refuseLoopbackHttp()` (which reads `process.env` and inspects SQLite/filesystem state via `liveTrustedHostDevFacts`) and line 491 calls `getAllowedHttpHosts()` (which reads `process.env`).
+
+- **Line/Function:** `cli/src/runtime/runtimeEventLog.ts:92-119` (`computeRuntimeEventHash`, `signRuntimeEventHash`)
+- **Severity:** Medium
+- **Category:** Documentation & Comments
+- **Explanation:** Both newly exported cryptographic functions lack JSDoc headers describing parameters, return values, and domain-separation format, breaking consistency with every other exported function in `runtimeEventLog.ts`.
+
+- **Line/Function:** `cli/src/storage/verifiedBackup.ts:116-123` (`createVerifiedBackup`), `cli/src/storage/verifiedBackup.ts:201-206` (`verifyBackupManifest`), `cli/src/identity/personSigningKeys.ts:207-418` (multiple exported functions)
+- **Severity:** Medium
+- **Category:** Documentation & Comments
+- **Explanation:** Several newly exported security-sensitive functions (`createVerifiedBackup`, `verifyBackupManifest`, `enrollPersonSigningKey`, `rotatePersonSigningKey`, `revokePersonSigningKey`, `unlockPersonSigningKey`, `signPayloadWithPersonalKey`) omit explicit parameter/return/side-effect annotations (`SIDE EFFECT: Reads/writes SQLite` or filesystem) that are standard across sibling modules in `cli/src/runtime/` and `cli/src/storage/`.
+
+- **Line/Function:** `cli/src/scenarios/scenarioSmoke.test.ts:40-260` & `cli/src/identity/personSigningKeys.test.ts`
+- **Severity:** Low
+- **Category:** Testability
+- **Explanation:** `personSigningKeys.test.ts` has only 2 tests covering the core enrolment/rotation/revocation path; it lacks dedicated unit tests for wrong-password unlock refusal, non-owner enrolment/revocation refusal when sign-in is enabled, cross-enterprise key verification refusal, and SQLite registry tampering detection.
 ```

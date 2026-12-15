@@ -60,12 +60,69 @@ export type WebSearchResponse = {
     readonly WebSearchResult[];
 };
 
+export const MAX_WEB_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024;
+
 export type WebSearchFetchResponse = {
   readonly status: number;
+  readonly headers?: { readonly get: (name: string) => string | null };
+  readonly body?: ReadableStream<Uint8Array> | null;
   readonly text:
     () =>
       Promise<string>;
 };
+
+function formatWebSearchLimitError(limitBytes: number): string {
+  const label =
+    limitBytes === MAX_WEB_SEARCH_RESPONSE_BYTES
+      ? "the 2 MiB limit"
+      : `${limitBytes} bytes`;
+  return `Web Search provider response exceeded ${label}.`;
+}
+
+/** Reads a web-search response stream while enforcing a strict byte ceiling before buffering. */
+export async function readBoundedWebSearchBody(
+  response: WebSearchFetchResponse,
+  signal: AbortSignal,
+  limitBytes: number = MAX_WEB_SEARCH_RESPONSE_BYTES
+): Promise<string> {
+  const contentLength = response.headers?.get("content-length");
+  if (contentLength && Number(contentLength) > limitBytes) {
+    if (response.body) void response.body.cancel().catch(() => {});
+    throw new Error(formatWebSearchLimitError(limitBytes));
+  }
+  if (!response.body) {
+    const text = await response.text();
+    signal.throwIfAborted();
+    if (Buffer.byteLength(text, "utf8") > limitBytes) {
+      throw new Error(formatWebSearchLimitError(limitBytes));
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    signal.throwIfAborted();
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return Buffer.concat(chunks, bytes).toString("utf8");
+      bytes += value.byteLength;
+      if (bytes > limitBytes) {
+        cancel();
+        throw new Error(formatWebSearchLimitError(limitBytes));
+      }
+      chunks.push(value);
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
 
 export type WebSearchFetch = (
   input:
@@ -567,30 +624,22 @@ export async function performGovernedWebSearch(
             "manual",
         }
       );
-    const body =
-      await response.text();
-
     if (
       response.status <
         200 ||
       response.status >=
         300
     ) {
+      if (response.body) void response.body.cancel().catch(() => {});
       throw new Error(
         `Web Search provider returned HTTP ${response.status}.`
       );
     }
-    if (
-      Buffer.byteLength(
-        body,
-        "utf8"
-      ) >
-      2 * 1024 * 1024
-    ) {
-      throw new Error(
-        "Web Search provider response exceeded the 2 MiB limit."
-      );
-    }
+    const body = await readBoundedWebSearchBody(
+      response,
+      controller.signal,
+      MAX_WEB_SEARCH_RESPONSE_BYTES
+    );
 
     let parsed:
       unknown;

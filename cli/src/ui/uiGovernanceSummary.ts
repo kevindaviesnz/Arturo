@@ -29,6 +29,8 @@ import { listApprovalChains } from "../runtime/approvalChainStore";
 import { listWatchedFolders } from "../intake/watchedFolderRuntime";
 import { describeFunctionOversight, listFunctionOversightStatuses } from "../runtime/oversightGovernance";
 import { listProcedureStatuses } from "../procedures/procedureStore";
+import { countTamperedOperationalMemoryEntries } from "../memory/operationalMemoryStore";
+import { verifyRuntimeEventStoreIntegrity } from "../runtime/runtimeEventStore";
 import type { Job } from "../runtime/jobQueue";
 import { getPassOnRule, passOnOf } from "../runtime/passOnRules";
 import { readResultSignOffStanding } from "../runtime/resultSignOff";
@@ -236,6 +238,17 @@ export function formatLiveGovernancePostureLines(
   const { functionsLine, rulesLines } = describeFunctionsAndRules();
   const policies = loadPolicyRules();
   const pendingApprovals = listApprovalChains().filter((chain) => chain.status === "pending").length;
+  const auditIntegrity = verifyRuntimeEventStoreIntegrity();
+  const tamperedMemoryCount = countTamperedOperationalMemoryEntries();
+  const auditLine = !auditIntegrity.ok
+    ? `Audit log:         [ALERT] Audit log integrity FAILED at event #${auditIntegrity.brokenAtSequence} — records may have been altered.`
+    : auditIntegrity.legacyCount > 0
+      ? `Audit log:         [ALERT] ${auditIntegrity.legacyCount} unsigned event${auditIntegrity.legacyCount === 1 ? "" : "s"} present (${auditIntegrity.chainedCount} verified chained) — inspect for signature stripping.`
+      : `Audit log:         Verified (${auditIntegrity.chainedCount} chained event${auditIntegrity.chainedCount === 1 ? "" : "s"})`;
+  const memoryLine =
+    tamperedMemoryCount > 0
+      ? `Memory:            [ALERT] ${tamperedMemoryCount} memory item${tamperedMemoryCount === 1 ? "" : "s"} failed tamper check and ${tamperedMemoryCount === 1 ? "is" : "are"} excluded from AI prompts.`
+      : "Memory:            Signed & client-isolated";
 
   return [
     `Model boundary:    ${model.detail}`,
@@ -247,6 +260,8 @@ export function formatLiveGovernancePostureLines(
     `Functions:         ${functionsLine}`,
     `Custom policies:   ${policies.length} rule${policies.length === 1 ? "" : "s"} · ${pendingApprovals} approval${pendingApprovals === 1 ? "" : "s"} waiting`,
     ...(rulesLines.length ? [`Signed handoffs:   ${rulesLines.join("; ")}`] : []),
+    auditLine,
+    memoryLine,
   ];
 }
 

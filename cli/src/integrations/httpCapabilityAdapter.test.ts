@@ -10,6 +10,8 @@ import {
   createHttpSuccessResult,
   createHttpResultFromResponse,
   parseHttpJsonBody,
+  refuseLoopbackHttp,
+  resolveValidatedHttpDestination,
   validateHttpCapabilityRequest,
   isAllowedLocalHttpUrl,
   validateHttpDestinationAddresses,
@@ -234,5 +236,73 @@ describe("httpCapabilityAdapter", () => {
       error:
         "Response body is not valid JSON",
     });
+  });
+
+  it("M8: gates loopback HTTP behind trusted-host-dev style refusals and pins validated DNS IPs", async () => {
+    const cleanFacts = {
+      offTerminalOn: false,
+      lawPractice: false,
+      hasLockedWork: false,
+      hasNoAiWork: false,
+    };
+
+    // Blocked by default without explicit opt-in
+    expect(refuseLoopbackHttp({}, cleanFacts)).toContain("blocked by default");
+    // Allowed only when explicitly opted in with clean dev facts
+    expect(refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true" }, cleanFacts)).toBeUndefined();
+    // Refused in production, off-terminal, law practice, locked work, or no-AI work
+    expect(
+      refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true", NODE_ENV: "production" }, cleanFacts)
+    ).toContain("production");
+    expect(
+      refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true" }, { ...cleanFacts, offTerminalOn: true })
+    ).toContain("off-terminal");
+    expect(
+      refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true" }, { ...cleanFacts, lawPractice: true })
+    ).toContain("law practice");
+    expect(
+      refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true" }, { ...cleanFacts, hasLockedWork: true })
+    ).toContain("locked work");
+    expect(
+      refuseLoopbackHttp({ ARTURO_HTTP_ALLOW_LOOPBACK: "true" }, { ...cleanFacts, hasNoAiWork: true })
+    ).toContain("no AI");
+
+    // DNS pinning returns the validated public IP and rejects mixed public+private answers
+    const pinned = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["93.184.216.34"]
+    );
+    expect(pinned).toEqual({ ok: true, pinnedAddress: "93.184.216.34" });
+
+    const rebinding = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["93.184.216.34", "127.0.0.1"]
+    );
+    expect(rebinding.ok).toBe(false);
+
+    // IPv4-mapped IPv6 addresses to loopback/metadata/private ranges must also be blocked
+    const mappedLoopback = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["::ffff:127.0.0.1"]
+    );
+    expect(mappedLoopback.ok).toBe(false);
+
+    const mappedMetadata = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["::ffff:169.254.169.254"]
+    );
+    expect(mappedMetadata.ok).toBe(false);
+
+    const mappedHexLoopback = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["::ffff:7f00:0001"]
+    );
+    expect(mappedHexLoopback.ok).toBe(false);
+
+    const mappedPublic = await resolveValidatedHttpDestination(
+      createHttpGetRequest("https://example.com/api", 1000),
+      async () => ["::ffff:93.184.216.34"]
+    );
+    expect(mappedPublic).toEqual({ ok: true, pinnedAddress: "::ffff:93.184.216.34" });
   });
 });

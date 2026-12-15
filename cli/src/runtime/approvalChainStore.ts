@@ -51,6 +51,10 @@ export type ApprovalDecision = {
    * and references approved. Absent only on legacy pre-binding records.
    */
   jobContentHash?: string;
+  /** Optional enrolled per-person Ed25519 key ID that co-signed this decision. */
+  personalKeyId?: string;
+  /** Optional hex Ed25519 signature over the canonical decision payload. */
+  personalSignature?: string;
 };
 
 export type ApprovalChainStatus =

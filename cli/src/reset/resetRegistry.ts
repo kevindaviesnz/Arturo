@@ -38,6 +38,7 @@ import { clearEnterprises } from "../enterprise/enterpriseStore";
 import { clearJobCompletionEventRules } from "../events/jobCompletionEventRuleStore";
 import { clearSignIn } from "../identity/companySignIn";
 import { clearIdentityRecords } from "../identity/organisationIdentity";
+import { clearPersonSigningKeys } from "../identity/personSigningKeys";
 import { resetWebSearchSessionUsage } from "../integrations/webSearch";
 import { clearWatchedFolders } from "../intake/watchedFolderRuntime";
 import { getKernelSnapshotFile } from "../kernel/kernelPersistence";
@@ -127,6 +128,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("email-acceptances", "emailed-acceptance notes", ["email_acceptances"], ["emailAcceptanceRepository"], clearEmailAcceptances),
   db("set-asides", "set-aside results", ["result_set_asides"], ["resultSetAsideRepository"], clearResultSetAsides),
   db("sign-in", "sign-in, passwords, invites, sign-off and go-ahead rights and the record of who changed them", ["company_sign_in", "sign_in_passwords", "sign_in_invites", "sign_off_grants", "go_ahead_rights", "authority_changes"], ["signInRepository", "goAheadRightRepository"], clearSignIn),
+  db("person-signing-keys", "personal Ed25519 signing keys", ["person_signing_keys"], ["personSigningKeyRepository"], clearPersonSigningKeys),
   db("identity", "accounts, sessions and the identity decision record", ["identity_users", "enterprise_user_memberships", "enterprise_worker_memberships", "identity_sessions", "identity_decision_audit"], [], clearIdentityRecords),
   db("keep-signed-records", "the keep-signed-records setting", ["keep_signed_records"], ["keepSignedRecordsRepository"], clearKeepSignedRecords),
   // The record of each change of owner outside the data folder stays (THREAT_MODEL item 4); only the working copy goes.

@@ -29,6 +29,12 @@ export function toOperationalMemoryRow(
       entry.content,
     source:
       entry.source ?? null,
+    clientId:
+      entry.clientId ?? null,
+    workId:
+      entry.workId ?? null,
+    integritySignature:
+      entry.integritySignature ?? null,
     createdAt:
       entry.createdAt,
     updatedAt:
@@ -59,6 +65,9 @@ export function fromOperationalMemoryRow(
       row.content,
     source:
       row.source ?? undefined,
+    ...(row.clientId ? { clientId: row.clientId } : {}),
+    ...(row.workId ? { workId: row.workId } : {}),
+    ...(row.integritySignature ? { integritySignature: row.integritySignature } : {}),
     createdAt:
       row.createdAt,
     updatedAt:
@@ -88,6 +97,9 @@ export function saveOperationalMemoryEntry(
         scope_id,
         content,
         source,
+        client_id,
+        work_id,
+        integrity_signature,
         created_at,
         updated_at
       )
@@ -96,6 +108,9 @@ export function saveOperationalMemoryEntry(
         @scopeId,
         @content,
         @source,
+        @clientId,
+        @workId,
+        @integritySignature,
         @createdAt,
         @updatedAt
       )
@@ -128,6 +143,9 @@ export function loadOperationalMemoryEntries(): readonly OperationalMemoryEntry[
           scope_id as scopeId,
           content,
           source,
+          client_id as clientId,
+          work_id as workId,
+          integrity_signature as integritySignature,
           created_at as createdAt,
           updated_at as updatedAt
         FROM operational_memory

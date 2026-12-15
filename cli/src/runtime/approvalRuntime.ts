@@ -10,8 +10,14 @@ import {
 } from "./approvalChainStore";
 
 import {
+  createApprovalDecisionPayload,
   createSignedApprovalDecision,
 } from "./approvalDecisionSigning";
+import {
+  getActivePersonalKeyEnrolledAt,
+  getUnlockedPersonalKeyId,
+  signPayloadWithPersonalKey,
+} from "../identity/personSigningKeys";
 
 import {
   withRequirementsSignature,
@@ -188,6 +194,7 @@ export function approveJobInChain(
     );
   }
 
+  const liveJob = approvalJobLookup?.(jobId);
   const liveHash = resolveJobContentHash(jobId);
   if (
     chain.jobContentHash !== undefined &&
@@ -199,19 +206,40 @@ export function approveJobInChain(
     );
   }
   const boundHash = liveHash ?? chain.jobContentHash;
+  const personalKeyId = getUnlockedPersonalKeyId(liveJob?.enterpriseId, worker);
+  if (
+    !personalKeyId &&
+    getActivePersonalKeyEnrolledAt(liveJob?.enterpriseId, worker) !== undefined
+  ) {
+    throw new Error(
+      `${worker} has an active personal signing key that is locked. Unlock your personal key before recording an approval.`
+    );
+  }
+  const baseDecision = {
+    worker,
+    ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
+    ...(kind ? { kind } : {}),
+    decision: "approved" as const,
+    timestamp,
+    ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
+    ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
+    ...(personalKeyId ? { personalKeyId } : {}),
+  };
+  const personalSigned = personalKeyId
+    ? signPayloadWithPersonalKey(
+        liveJob?.enterpriseId,
+        worker,
+        createApprovalDecisionPayload(baseDecision, jobId)
+      )
+    : undefined;
 
   return storeApprovalChain(
     addApprovalDecision(
       chain,
       createSignedApprovalDecision(
         {
-          worker,
-          ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
-          ...(kind ? { kind } : {}),
-          decision: "approved",
-          timestamp,
-          ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
-          ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
+          ...baseDecision,
+          ...(personalSigned ? { personalKeyId: personalSigned.keyId, personalSignature: personalSigned.signature } : {}),
         },
         jobId,
         getRuntimeApprovalSigningSecret()

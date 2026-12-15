@@ -28,6 +28,10 @@ import {
   signOut,
   type Account,
 } from "../identity/companySignIn";
+import {
+  formatPersonalKeySummaryForAccount,
+  lockPersonSigningKey,
+} from "../identity/personSigningKeys";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import { getHumanTask, listHumanTasks, type HumanTask } from "../runtime/humanTaskStore";
 import { formatNzTime } from "../core/nzTime";
@@ -138,6 +142,7 @@ export function clearUserSignInPrompt(): void {
 /** Ends the active terminal session (if any) and clears any open sign-in prompt. */
 export function clearTerminalUserSession(): void {
   if (activeSession) {
+    lockPersonSigningKey(activeSession.enterpriseId, activeSession.workerName);
     signOut(activeSession.token);
     activeSession = undefined;
   }
@@ -422,6 +427,10 @@ export function handleMeCommand(): readonly WorkStreamEntry[] {
         "  Sign out           /sign-out",
       ];
 
+  const personalKeyLine = enterpriseId
+    ? formatPersonalKeySummaryForAccount(enterpriseId, account.workerName)
+    : "Not set up — approvals use the shared computer key (tamper-checked, not personal-key signed).";
+
   return [
     entry(
       "Your account",
@@ -429,6 +438,7 @@ export function handleMeCommand(): readonly WorkStreamEntry[] {
         `Name          ${displayName}`,
         `Role          ${owner ? "Owner" : "Team member"} at ${business}`,
         `Permissions   ${permissionsLine}`,
+        `Personal key  ${personalKeyLine}`,
         "",
         "Account actions",
         ...actionLines,
