@@ -29,6 +29,7 @@ import { recoveryCodeShownOnce } from "../identity/ownerRecoveryCode";
 import { isSetupOwnerPasswordSecret } from "../setup/setupFlow";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import { activeUserSignInPromptKind, clearUserSignInPrompt, isUserSignInSecret } from "./uiUserSession";
+import { clearPersonalKeyPrompt, isPersonalKeySecret } from "./uiPersonalKeyFlow";
 import type { OwnerPromptKind } from "./uiPromptState";
 import type { WorkStreamEntry } from "./uiState";
 
@@ -63,6 +64,7 @@ function clearAllPromptStates(): void {
 export function clearOwnerSignIn(): void {
   clearAllPromptStates();
   clearUserSignInPrompt();
+  clearPersonalKeyPrompt();
 }
 
 /** SIDE EFFECT: Reads the clock. */
@@ -84,7 +86,7 @@ export function isOwnerSignInOpen(now = Date.now()): boolean {
  * must hide it and not keep it. Covers /owner-password too.
  */
 export function isOwnerSignInSecret(): boolean {
-  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner") || isSetupOwnerPasswordSecret() || isDecisionPasswordSecret() || isHandoverPasswordSecret() || isRecoverySecret() || isUserSignInSecret();
+  return pending?.stage === "password" || (passwordPending !== undefined && passwordPending.stage !== "owner") || isSetupOwnerPasswordSecret() || isDecisionPasswordSecret() || isHandoverPasswordSecret() || isRecoverySecret() || isUserSignInSecret() || isPersonalKeySecret();
 }
 
 /** Reports which owner sign-in / secret prompt is active for the terminal prompt badge. */

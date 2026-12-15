@@ -116,6 +116,7 @@ given at a business, each new Task waits for one (see `/approvals`).
 | Command | What it does |
 |---|---|
 | `/me` | Show your signed-in account, role, permissions, and password/sign-out instructions. |
+| `/my-key` | Set up, unlock, lock, replace (rotate), or cancel (revoke) your personal Ed25519 signing key with hidden-password prompts. |
 | `/clear` | Clear the terminal display without deleting Arturo records. |
 | `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |

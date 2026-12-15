@@ -1,6 +1,6 @@
 {
   "name": "arturo-cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Open-source CLI runtime for governed AI agents",
   "private": false,
   "license": "Apache-2.0",
