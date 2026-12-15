@@ -25,8 +25,11 @@ import {
 
 import {
   computeApprovalJobContentHash,
+  lookupApprovalBoundJob,
+  registerApprovalJobLookup,
   type ApprovalBoundJobFields,
 } from "./approvalJobBinding";
+export { registerApprovalJobLookup } from "./approvalJobBinding";
 
 import type {
   ApprovalPolicy,
@@ -36,21 +39,9 @@ import {
   getLocalApprovalSigningSecret,
 } from "./runtimeSecrets";
 
-type ApprovalJobLookup = (jobId: string) => ApprovalBoundJobFields | undefined;
-let approvalJobLookup: ApprovalJobLookup | undefined;
-
-/**
- * Registers the live job lookup used when binding approval chains and
- * decisions to a Job's canonical content hash without introducing a circular
- * import with `jobQueue.ts`.
- */
-export function registerApprovalJobLookup(lookup: ApprovalJobLookup): void {
-  approvalJobLookup = lookup;
-}
-
 function resolveJobContentHash(jobId: string, explicitHash?: string): string | undefined {
   if (explicitHash !== undefined) return explicitHash;
-  const job = approvalJobLookup?.(jobId);
+  const job = lookupApprovalBoundJob(jobId);
   return job ? computeApprovalJobContentHash(job) : undefined;
 }
 
@@ -124,7 +115,7 @@ export function refuseApprovalRelease(
   chain: ApprovalChain,
   job?: ApprovalBoundJobFields
 ): string | undefined {
-  const liveJob = job ?? approvalJobLookup?.(chain.jobId);
+  const liveJob = job ?? lookupApprovalBoundJob(chain.jobId);
   if (liveJob) {
     const liveHash = computeApprovalJobContentHash(liveJob);
     if (chain.jobContentHash !== undefined && chain.jobContentHash !== liveHash) {
@@ -194,7 +185,7 @@ export function approveJobInChain(
     );
   }
 
-  const liveJob = approvalJobLookup?.(jobId);
+  const liveJob = lookupApprovalBoundJob(jobId);
   const liveHash = resolveJobContentHash(jobId);
   if (
     chain.jobContentHash !== undefined &&

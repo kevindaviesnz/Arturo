@@ -17,8 +17,10 @@ import {
 } from "./approvalChainStore";
 import {
   createJobApprovalChain,
-  registerApprovalJobLookup,
 } from "./approvalRuntime";
+import {
+  registerApprovalJobLookup,
+} from "./approvalJobBinding";
 import { computeApprovalJobContentHash } from "./approvalJobBinding";
 
 import type {
