@@ -7,18 +7,27 @@
   "engines": {
     "node": ">=22.0.0"
   },
-  "main": "dist/cli.js",
+  "main": "dist/ui/lineInterface.js",
   "bin": {
-    "arturo": "dist/cli.js"
+    "arturo": "dist/ui/lineInterface.js"
   },
+  "files": [
+    "dist",
+    "README.md",
+    ".env.example",
+    "scenario_harness/assets"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "prompts:export": "ts-node scripts/exportPrompts.ts",
-    "start": "node dist/cli.js",
+    "start": "node dist/ui/lineInterface.js",
+    "start:repl": "node dist/cli.js",
     "dev": "ts-node src/cli.ts",
     "repl": "ts-node src/cli.ts",
     "test": "vitest",
     "test:run": "APPROVAL_SIGNING_SECRET=test-approval-secret-000000000000 HUMAN_TASK_TOKEN_SECRET=test-human-task-secret-000000000000 RUNTIME_REPLAY_ATTESTATION_SECRET=test-replay-secret-000000000000000 API_SECRET_ENCRYPTION_KEY=test-api-secret-encryption-key-00000000 ARTURO_HTTP_ALLOWED_HOSTS=example.com vitest run --fileParallelism=false --pool=forks",
+    "test:bridges": "node --test ../examples/email-intake-bridge/bridge.test.mjs ../examples/email-outbound-bridge/bridge.test.mjs",
     "kernel:test": "ts-node src/kernel/testKernel.ts",
     "test-email": "ts-node scripts/testEmail.ts",
     "ui": "ts-node src/ui/lineInterface.ts",
@@ -40,13 +49,11 @@
     "@simplewebauthn/server": "^14.1.0",
     "better-sqlite3": "^12.10.0",
     "dotenv": "^17.4.2",
-    "fs-extra": "^11.3.4",
     "nodemailer": "^9.1.1",
     "openai": "^6.48.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
-    "@types/fs-extra": "^11.0.4",
     "@types/node": "^20.0.0",
     "@types/nodemailer": "^8.0.0",
     "ts-node": "^10.9.0",
