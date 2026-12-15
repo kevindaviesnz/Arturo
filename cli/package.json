@@ -46,9 +46,9 @@
     "identity": "ts-node src/identity/identityAdmin.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.113.0",
-    "@google/genai": "^2.9.0",
-    "@simplewebauthn/server": "^14.1.0",
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@google/genai": "^3.9.0",
+    "@simplewebauthn/server": "^14.2.0",
     "better-sqlite3": "^12.10.0",
     "dotenv": "^17.4.2",
     "nodemailer": "^9.1.1",
