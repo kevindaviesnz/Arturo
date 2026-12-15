@@ -668,7 +668,7 @@ export function decideApproval(
     // The decision is recorded above; whether the work may now run is a
     // separate question, and until this guard existed the answer was assumed.
     const releaseRefusal =
-      refuseApprovalRelease(chain);
+      refuseApprovalRelease(chain, getJob(id));
 
     if (releaseRefusal) {
       say(

@@ -8,8 +8,10 @@ import {
 import {
   getModelRoutingStatus,
   reservePaidEscalation,
+  reserveSelectedCloudModelCall,
   type PaidEscalationReason,
 } from "./modelRouting";
+import { areExternalModelsAllowed } from "../work/practiceSetting";
 
 import {
   getSelectedModel,
@@ -67,28 +69,41 @@ export function resolveLlmProvider(
 export async function generateWithConfiguredLlm(input: {
   readonly model: string;
   readonly prompt: string;
+  readonly enterpriseId?: string;
 }): Promise<{
   readonly response: string;
 }> {
-  // An operator who explicitly picked a paid model through /model, and supplied
-  // its API key there, gets it directly. This is a deliberate primary choice,
-  // not an automatic fallback, so it is not bound by the escalation budget
-  // (which exists to cap *automatic* paid use). It is still never a default —
-  // only ever an informed opt-in made in /model with the cost stated.
+  // Enforce both the per-business external-model fence (fail-closed by default)
+  // and the session call cap before any cloud provider call leaves this machine.
+  const assertExternalAllowed = (
+    provider: "gemini" | "anthropic" | "openai",
+    model: string
+  ): void => {
+    if (input.enterpriseId && !areExternalModelsAllowed(input.enterpriseId)) {
+      throw new Error(
+        `External AI model (${provider}/${model}) is blocked for this business. Allow external models for this business first, or switch back to a local model with /model. Nothing was sent.`
+      );
+    }
+    reserveSelectedCloudModelCall(provider, model);
+  };
+
   const selected = getSelectedModel();
   if (selected?.provider === "gemini") {
+    assertExternalAllowed("gemini", selected.model);
     return generateWithGemini({
       model: selected.model,
       prompt: input.prompt,
     });
   }
   if (selected?.provider === "anthropic") {
+    assertExternalAllowed("anthropic", selected.model);
     return generateWithAnthropic({
       model: selected.model,
       prompt: input.prompt,
     });
   }
   if (selected?.provider === "openai") {
+    assertExternalAllowed("openai", selected.model);
     return generateWithOpenAi({
       model: selected.model,
       prompt: input.prompt,
@@ -108,9 +123,11 @@ export async function generateWithConfiguredLlm(input: {
       process.env.ARTURO_LLM_PROVIDER
     );
 
-  return provider === "gemini"
-    ? generateWithGemini(input)
-    : generateWithOllama(input);
+  if (provider === "gemini") {
+    assertExternalAllowed("gemini", input.model);
+    return generateWithGemini(input);
+  }
+  return generateWithOllama(input);
 }
 
 /**

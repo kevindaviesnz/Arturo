@@ -17,18 +17,35 @@ export type ModelRoutingStatus = {
   readonly maxPaidCallsPerSession: number;
   readonly paidCallsUsed: number;
   readonly paidCallsRemaining: number;
+  readonly cloudModelSessionCap: number;
+  readonly cloudModelCallsUsed: number;
+  readonly cloudModelCallsRemaining: number;
   readonly configured: boolean;
   readonly configurationError?: string;
   readonly lastEscalationReason?: PaidEscalationReason;
 };
 
+/** Safe bounded session cap for direct cloud `/model` calls when no env cap is configured. */
+export const DEFAULT_CLOUD_MODEL_SESSION_CAP = 20;
+
 let paidCallsUsed = 0;
+let cloudModelCallsUsed = 0;
 let lastEscalationReason: PaidEscalationReason | undefined;
 
 function nonNegativeInteger(value: string | undefined): number {
   if (!value?.trim()) return 0;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function resolveCloudModelSessionCap(): number {
+  if (process.env.ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION !== undefined) {
+    return nonNegativeInteger(process.env.ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION);
+  }
+  if (process.env.ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION !== undefined) {
+    return nonNegativeInteger(process.env.ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION);
+  }
+  return DEFAULT_CLOUD_MODEL_SESSION_CAP;
 }
 
 /** Reads the fail-closed model-routing policy from the process environment. */
@@ -49,6 +66,8 @@ export function getModelRoutingStatus(): ModelRoutingStatus {
     maxPaidCallsPerSession < 1 ? "paid escalation call budget is zero" : undefined,
   ].filter((item): item is string => Boolean(item));
   const paidCallsRemaining = Math.max(0, maxPaidCallsPerSession - paidCallsUsed);
+  const cloudModelSessionCap = resolveCloudModelSessionCap();
+  const cloudModelCallsRemaining = Math.max(0, cloudModelSessionCap - cloudModelCallsUsed);
 
   return {
     mode,
@@ -71,6 +90,9 @@ export function getModelRoutingStatus(): ModelRoutingStatus {
     maxPaidCallsPerSession,
     paidCallsUsed,
     paidCallsRemaining,
+    cloudModelSessionCap,
+    cloudModelCallsUsed,
+    cloudModelCallsRemaining,
     configured: errors.length === 0,
     configurationError: errors.join("; ") || undefined,
     lastEscalationReason,
@@ -97,8 +119,32 @@ export function reservePaidEscalation(reason: PaidEscalationReason): ModelRoutin
   return getModelRoutingStatus();
 }
 
+/**
+ * Reserves one call against the fail-closed cloud `/model` session cap before
+ * network I/O so persisted cloud selections can never run unbounded.
+ */
+export function reserveSelectedCloudModelCall(
+  provider: "gemini" | "anthropic" | "openai",
+  model: string
+): ModelRoutingStatus {
+  const cap = resolveCloudModelSessionCap();
+  if (cap < 1) {
+    throw new Error(
+      `External cloud model calls (${provider}/${model}) are blocked because the session cap is 0. Raise ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION (or switch back to a local model with /model).`
+    );
+  }
+  if (cloudModelCallsUsed >= cap) {
+    throw new Error(
+      `Cloud model session call cap exhausted (${cloudModelCallsUsed}/${cap} calls used for ${provider}/${model}). Switch to a local model with /model or restart with a higher ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION.`
+    );
+  }
+  cloudModelCallsUsed += 1;
+  return getModelRoutingStatus();
+}
+
 /** Resets process-local routing usage. Intended for tests and application reset. */
 export function resetModelRoutingUsage(): void {
   paidCallsUsed = 0;
+  cloudModelCallsUsed = 0;
   lastEscalationReason = undefined;
 }

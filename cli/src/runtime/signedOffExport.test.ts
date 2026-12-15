@@ -104,6 +104,8 @@ describe("human-only signed-off export", () => {
         const text = fs.readFileSync(exported.filePath, "utf8");
         expect(text).toContain("# A story");
         expect(text).toContain("- **Signed off by:** Kevin Davies");
+        expect(text).toContain("- **Export Body SHA-256:** ");
+        expect(text).toContain("- **Export HMAC-SHA256:** ");
         expect(text).toContain("- **Reply-To-From:** Kevin D <kdaviesnz@gmail.com>");
         expect(text).toContain("- **In-Reply-To:** <msg-123@gmail.com>");
         expect(text).toContain("Once upon a time, Ken the kiwi met Ollie.");

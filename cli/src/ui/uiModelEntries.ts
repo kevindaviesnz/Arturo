@@ -351,12 +351,15 @@ function selectCloudModel(
   model: string
 ): readonly WorkStreamEntry[] {
   setSelectedModel({ provider, model });
+  const routing = getModelRoutingStatus();
   return [
     {
       actor: "Arturo",
       label: "Model changed",
       body: [
         `Arturo now thinks using ${model} on ${providerLabel(provider)} — a paid online service.`,
+        `Session call cap: ${routing.cloudModelCallsRemaining}/${routing.cloudModelSessionCap} calls remaining in this session.`,
+        "Per-business safety: Tasks for any business stay blocked from external models until that business explicitly allows them.",
         "You can switch back to a free local model any time by running /model.",
         ...formatPausedPassOnNotice(model),
       ].join("\n"),

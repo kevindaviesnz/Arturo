@@ -73,8 +73,13 @@ remembered across sessions.
 - A configured local model that is not downloaded yet is offered with an
   explicit download confirmation (model files can be several GB).
 - An external paid profile is clearly marked, requires an explicit yes that
-  names the cost, and every call still reserves budget from the fail-closed
-  session cap. Arturo never routes to a paid model by default.
+  names the cost, and every call reserves from a fail-closed session cap
+  (`ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION`, falling back to
+  `ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION` when set, or a bounded default
+  of 20 calls per session). Tasks belonging to a business are additionally
+  blocked from external providers until that business's signed practice setting
+  explicitly sets `externalModelsAllowed: true`. Arturo never routes to a paid
+  model by default.
 
 The built-in aliases are:
 

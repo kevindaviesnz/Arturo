@@ -1,43 +1,76 @@
 # Getting started
 
-How to install Arturo and confirm it runs. Once it starts, go to
+How to install Arturo and try it in two minutes. Once it starts, go to
 [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
 
-Arturo is open-source, pre-release software that runs on your computer. The
-terminal interface is designed for one operator.
+Arturo is open-source, pre-release software that runs locally on your computer.
 
 ## What you need
 
-- a current version of Node.js;
-- npm, which comes with Node.js; and
-- Ollama if you want to use a local AI model.
+- **Node.js 22 or later** (`node -v` to check);
+- **npm** (included with Node.js); and
+- **[Ollama](https://ollama.com/)** if you want free, private local AI models.
 
-## 1. Install Arturo
+## 1. Install and try the pre-seeded sandbox (2 minutes)
 
 From the `cli` directory:
 
 ```bash
 npm install
-npm run build
-npm run test:run
+ollama pull llama3.2:latest
+npm run try
 ```
 
-All tests should pass. If the build or tests fail, fix that before using Arturo
-for a demonstration.
+Local signing secrets auto-provision in Arturo's data directory on first run, so
+you do **not** need to generate `.env` secrets just to try Arturo.
 
-## 2. Create your private settings file
+`npm run try` opens a fictional one-lawyer practice in its own isolated
+`.data/harbour` folder (leaving your main data untouched) and signs you in
+automatically. Try:
 
-Copy the safe example:
+```text
+/overview
+/signoff
+/files
+/me
+/help
+```
+
+To stop Arturo, type `/exit`.
+
+## 2. Start your own business
+
+```bash
+npm run ui
+```
+
+Run `/setup` to walk through naming your business, creating areas of work,
+staffing your team, and creating your first task.
+
+You can switch AI models at any time inside Arturo with `/model`. Local Ollama
+models are free and stay on your computer. Cloud models are never used by
+default, enforce a session call cap, and remain blocked for each business until
+external models are explicitly allowed for that business.
+
+## 3. Optional private settings (`cli/.env`)
+
+Copy the safe placeholder template if you want to configure custom settings
+(model overrides, governed Web Search, outbound HTTP host allowlists, or
+explicit server/CI secrets):
 
 ```bash
 cp .env.example .env
 ```
 
-The new `.env` file is ignored by Git. It is where your private settings and
-API keys belong.
+`.env` is gitignored and must never be committed. Everything in `.env` is
+optional and off by default. See [Configuration](./configuration.md) for
+outbound web access, governed Web Search, and headless operation.
 
-Some secure features need secret values. Use four different random values.
-Each must be at least 32 characters:
+## 4. For contributors and server-style setups
+
+If you are developing Arturo or running CI/server deployments, you can supply
+explicit 32+ character secrets in `.env` (or `APPROVAL_SIGNING_SECRET_FILE`
+outside Arturo's data directory):
 
 ```dotenv
 APPROVAL_SIGNING_SECRET=<random non-placeholder value>
@@ -47,64 +80,19 @@ API_SECRET_ENCRYPTION_KEY=<different random non-placeholder value>
 ARTURO_HTTP_ALLOWED_HOSTS=
 ```
 
-Do not commit, share, or reuse these secrets.
-
-For server-style use, `APPROVAL_SIGNING_SECRET_FILE` may point to a private
-file outside Arturo's data directory instead of putting the approval signing
-secret directly in `.env`.
-
-Arturo stops secure signing features when a required secret is missing. This
-is safer than silently using a weak default.
-
-Everything else in `.env` is optional and off by default. See
-[Configuration](./configuration.md) for outbound web access, governed Web
-Search, network addresses, and headless operation.
-
-## 3. Start the local AI model
-
-Arturo needs a model to do its thinking. If you use Ollama:
+Build and run the full test suite from `cli/`:
 
 ```bash
-ollama pull llama3.2:latest
-ollama serve
+npm run build
+npm run test:run
 ```
 
-If the Ollama app is already running, `ollama serve` may say that the address
-is in use. That usually means the service is ready already.
-
-Your `.env` should include:
-
-```dotenv
-ARTURO_LLM_PROVIDER=ollama
-ARTURO_LLM_MODEL=llama3.2:latest
-ARTURO_LLM_ROUTING_MODE=local-first
-```
-
-You can change the model later from inside Arturo with `/model`. Nothing paid
-is ever used unless you choose it there and confirm the cost.
-
-## 4. Start Arturo
-
-```bash
-npm run ui
-```
-
-You should get the `arturo ›` prompt. Check it works:
-
-```text
-/help
-```
-
-`/help` lists the commands by purpose, and `/help <command>` explains one in
-full. The same list is written down in the
-[command reference](./command-reference.md).
-
-To stop Arturo, type `/exit`.
+If `better-sqlite3` fails to build on install, confirm you are on Node.js 22+
+with native build tools installed (Xcode Command Line Tools on macOS, or
+`build-essential` and `python3` on Linux), then re-run `npm install`.
 
 ## Installed. What now?
 
-Go to [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md)
-and set up a business.
-
-Commands in the lessons are written without the `arturo ›` prompt. Type only
-the command.
+- Explore the [command reference](./command-reference.md) or run `/help <command>` inside Arturo.
+- Walk through [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
+- Commands in the lessons are written without the `arturo ›` prompt — type only the command.

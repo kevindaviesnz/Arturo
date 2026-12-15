@@ -21,6 +21,10 @@ import {
 } from "./approvalRequirementsSigning";
 
 import {
+  computeApprovalJobContentHash,
+} from "./approvalJobBinding";
+
+import {
   getLocalApprovalSigningSecret,
 } from "./runtimeSecrets";
 
@@ -152,6 +156,29 @@ export function resolveApprovalGate(
     )
   ) {
     return "awaiting_approval";
+  }
+
+  // Re-verify that the Job definition still matches the canonical content hash
+  // bound inside the signed requirements and signed decisions. An attacker who
+  // rewrites the job row in SQLite without the signing key cannot reuse an
+  // existing approval to execute substituted work.
+  const currentJobHash = computeApprovalJobContentHash(job);
+  if (
+    chain.jobContentHash !== undefined &&
+    chain.jobContentHash !== currentJobHash
+  ) {
+    return "rejected";
+  }
+  const decisionHashInvalid = chain.decisions.some(
+    (decision) =>
+      (decision.jobContentHash !== undefined &&
+        decision.jobContentHash !== currentJobHash) ||
+      (chain.jobContentHash !== undefined &&
+        decision.decision === "approved" &&
+        decision.jobContentHash === undefined)
+  );
+  if (decisionHashInvalid) {
+    return "rejected";
   }
 
   // Approval, by contrast, is never taken from the unsigned `status` field.

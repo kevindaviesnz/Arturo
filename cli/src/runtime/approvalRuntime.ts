@@ -17,6 +17,11 @@ import {
   withRequirementsSignature,
 } from "./approvalRequirementsSigning";
 
+import {
+  computeApprovalJobContentHash,
+  type ApprovalBoundJobFields,
+} from "./approvalJobBinding";
+
 import type {
   ApprovalPolicy,
 } from "./approvalPolicy";
@@ -24,6 +29,24 @@ import type {
 import {
   getLocalApprovalSigningSecret,
 } from "./runtimeSecrets";
+
+type ApprovalJobLookup = (jobId: string) => ApprovalBoundJobFields | undefined;
+let approvalJobLookup: ApprovalJobLookup | undefined;
+
+/**
+ * Registers the live job lookup used when binding approval chains and
+ * decisions to a Job's canonical content hash without introducing a circular
+ * import with `jobQueue.ts`.
+ */
+export function registerApprovalJobLookup(lookup: ApprovalJobLookup): void {
+  approvalJobLookup = lookup;
+}
+
+function resolveJobContentHash(jobId: string, explicitHash?: string): string | undefined {
+  if (explicitHash !== undefined) return explicitHash;
+  const job = approvalJobLookup?.(jobId);
+  return job ? computeApprovalJobContentHash(job) : undefined;
+}
 
 /**
  * Gets the approval signing secret at decision-signing time.
@@ -50,15 +73,18 @@ export function createJobApprovalChain(
   jobId: string,
   requiredApprovals: number,
   policy?: ApprovalPolicy,
-  governancePolicyId?: string
+  governancePolicyId?: string,
+  jobContentHash?: string
 ): ApprovalChain {
+  const effectiveJobHash = resolveJobContentHash(jobId, jobContentHash);
   return storeApprovalChain(
     withRequirementsSignature(
       createApprovalChain(
         jobId,
         requiredApprovals,
         policy,
-        governancePolicyId
+        governancePolicyId,
+        effectiveJobHash
       ),
       getRuntimeApprovalSigningSecret()
     )
@@ -89,8 +115,27 @@ export function createJobApprovalChain(
  * PURE: No side effects.
  */
 export function refuseApprovalRelease(
-  chain: ApprovalChain
+  chain: ApprovalChain,
+  job?: ApprovalBoundJobFields
 ): string | undefined {
+  const liveJob = job ?? approvalJobLookup?.(chain.jobId);
+  if (liveJob) {
+    const liveHash = computeApprovalJobContentHash(liveJob);
+    if (chain.jobContentHash !== undefined && chain.jobContentHash !== liveHash) {
+      return `Task ${chain.jobId} changed after approval was requested. Release refused; submit and approve a fresh Task.`;
+    }
+    const decisionMismatch = chain.decisions.some(
+      (decision) =>
+        (decision.jobContentHash !== undefined && decision.jobContentHash !== liveHash) ||
+        (chain.jobContentHash !== undefined &&
+          decision.decision === "approved" &&
+          decision.jobContentHash === undefined)
+    );
+    if (decisionMismatch) {
+      return `Task ${chain.jobId} no longer matches what was signed. Release refused; submit and approve a fresh Task.`;
+    }
+  }
+
   if (chain.status === "approved") return undefined;
 
   if (chain.status === "rejected") {
@@ -143,6 +188,18 @@ export function approveJobInChain(
     );
   }
 
+  const liveHash = resolveJobContentHash(jobId);
+  if (
+    chain.jobContentHash !== undefined &&
+    liveHash !== undefined &&
+    chain.jobContentHash !== liveHash
+  ) {
+    throw new Error(
+      `Task ${jobId} changed after approval was requested — refusing to record approval on a modified Task.`
+    );
+  }
+  const boundHash = liveHash ?? chain.jobContentHash;
+
   return storeApprovalChain(
     addApprovalDecision(
       chain,
@@ -154,6 +211,7 @@ export function approveJobInChain(
           decision: "approved",
           timestamp,
           ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
+          ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
         },
         jobId,
         getRuntimeApprovalSigningSecret()
@@ -194,6 +252,9 @@ export function rejectJobInChain(
     );
   }
 
+  const liveHash = resolveJobContentHash(jobId);
+  const boundHash = liveHash ?? chain.jobContentHash;
+
   return storeApprovalChain(
     addApprovalDecision(
       chain,
@@ -206,6 +267,7 @@ export function rejectJobInChain(
           reason,
           timestamp,
           ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
+          ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
         },
         jobId,
         getRuntimeApprovalSigningSecret()
