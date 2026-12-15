@@ -1,18 +1,45 @@
-# UX Specification — Phase 3: Production Patch Control Plane (Live MSRC CVRF KB Correlation, Intune & Ansible AWX Ring Adapters, Telemetry Circuit Breakers + Auto-Rollback, and Live `/task --procedure`)
+# UX Specification — Arturo v0.6 Depth & Trust Hardening (Days 61–90)
 
-- **Document Path:** `docs/pipeline/02-UX-SPEC.md`
-- **Pipeline Stage:** Stage 2 — UX Designer (from `docs/pipeline/01-BRD.md`)
-- **Target Audience:** CISO (`Kahu Wiremu`), Change Manager (`Meera Patel`), task-only Ops Engineer (`Liam Brooks`), and enterprise platform/security engineers operating Arturo's native terminal (`npm run ui`) during live Patch Tuesday windows.
+**Date:** 15 December 2026
+**Author:** UX Designer (Team Lead Pipeline — Stage 2)
+**Input BRD:** `docs/pipeline/01-BRD.md`
+**Target Audience:** Solo professionals (lawyers, accountants, consultants) and security-conscious evaluators operating Arturo in a local terminal.
+**Status:** Ready for User Approval (Stage 2 Gate)
 
 ---
 
 ### 1. Pain Point Analysis
-For `01-BRD.md`'s target audience operating Arturo across real enterprise patch engines (**Microsoft Intune** and **Ansible AWX**) and live monthly **MSRC CVRF** releases, three high-stakes usability risks emerge under Nielsen Norman Group's **Visibility of System Status**, **Error Prevention**, and **Help Users Recognize, Diagnose, and Recover from Errors** heuristics. First, once `/task create ... --procedure <proc-id@version>` executes deterministic multi-step Procedures live inside `taskExecutor.ts`, operators inspecting `/task inspect <id>` need immediate confirmation that **zero LLM calls** occurred and need to see which exact step passed or failed without digging through raw JSON logs. Second, when dispatching changes toward real external engines (Intune / Ansible AWX), any visual or textual ambiguity between **dry-run planning** vs. **live API dispatch**, **Ring 0 (Canary)** vs. **Ring 2 (Prod)**, or **AI gate rejection** vs. **direct machine-telemetry circuit-breaker rollback** creates severe operator error risk at 2 a.m. Third, live `--live` CVRF runs pulling monthly Microsoft releases need concise, noise-free reporting of the exact release ID (e.g., `2026-Dec`), live KEV-matched KB numbers, and allowlist status rather than dumping megabytes of raw CVRF XML/JSON onto the terminal.
+
+Cryptographic upgrades (Ed25519 key enrolment/rotation, hash-chained audit logs, client-scoped memory, DNS-pinned networking, and SQLite backups) easily fail non-technical solo professionals when exposed as raw cryptography jargon (Nielsen's *Match between system and the real world* and *Visibility of system status*). Assuming a solo principal uses Arturo daily between client calls without a dedicated security team, three high-friction failure modes emerge: (1) users cannot tell at a glance whether a past sign-off is backed by their own personal signing key or the shared local key; (2) silent tampering or client-memory leakage erodes trust if audit/memory integrity errors stay hidden in raw logs instead of surfacing plainly; and (3) backup commands that tell users to copy `.db` files directly risk silent SQLite corruption or forgotten signing keys during recovery.
+
+---
 
 ### 2. Design Recommendations
-1. **Scannable Deterministic Execution Receipts in `/task inspect` (`taskExecutor.ts`) (Visibility of System Status & Auditability):** Format every completed or failed deterministic `--procedure` Task output as a concise, borderless receipt headed `VERIFIED EVIDENCE — Deterministic Procedure <proc-id@version> (0 LLM calls)`, followed by numbered step outcomes (`1. [PASS] kev-msrc-intake — ...` or `2. [FAIL] patch-ring-dispatch — ...`) and any registered Artefact reference (`artefact-<n>@1`). *Hypothesis:* presenting deterministic receipts with explicit `(0 LLM calls)` provenance lets `Kahu Wiremu` and `Meera Patel` verify repeatable machine execution at a glance inside `/task inspect` and `/timeline` without reading raw logs.
-2. **Explicit Mode, Engine, Ring & Rollback Signifiers for Patch Dispatch & Telemetry Breakers (Error Prevention & Recovery):** Require every Intune / Ansible AWX dispatch and telemetry rollback output — plus `/human-tasks` escalations and `/overview` `Next move` — to print unambiguous plain-text badges: `[DRY-RUN]` vs. `[LIVE DISPATCH]`, engine (`intune` or `ansible-awx`), target ring (`ring-0-canary` vs. `ring-2-prod`), credential alias only (never secret material), human sign-off attribution for Prod (`signed off by Kahu Wiremu`), and `TELEMETRY TRIPPED · ROLLBACK EXECUTED · 0 Prod hosts touched` whenever `evaluateFunctionOversightAfterTelemetry` halts a failing canary. *Hypothesis:* making dry-run vs. live state, target ring, and automatic rollback explicit in plain text eliminates mode confusion and lets operators triage failed canaries in seconds.
-3. **Upgraded Four-Block Phase 3 Proof Report & Concise `--live` CVRF Digest (Recognition Rather Than Recall):** Extend `npm run scenario:patch-tuesday` (and `--live`) while keeping the exact borderless, 80-column-safe plain-text layout: (a) **Live / Offline MSRC CVRF + KEV Grounding** showing the exact release ID, live/offline KB count matched against KEV, and bespoke customizations flagged, (b) **Per-Ring Intune & Ansible AWX Dispatch** showing separate ring secret aliases, `[REFUSED]` Prod-without-sign-off, and signed Prod unlock, (c) **Direct Telemetry Circuit Breaker + Auto-Rollback & Live `/task --procedure`** verdicts (`[TELEMETRY PAUSED]`, `[ROLLBACK]`, `[PASS]`), and (d) zero-`#` copy-pasteable sandbox launch commands. *Hypothesis:* extending the familiar four-block report keeps executive evaluation scannable while proving every Phase 3 production control end to end.
+
+1. **Plain-English Personal Key & Provenance Labels (US-1 — `/me`, `/signoff`, `/governance`):**
+   - Replace cryptographic jargon with scannable 12-year-old-level labels across `/me` and approval/sign-off records:
+     - Active personal key: `Personal key   Active (<short-id>, enrolled <date>) — your approvals are signed with your own key.`
+     - No personal key yet: `Personal key   Not set up — approvals use the shared computer key (tamper-checked, not personal-key signed).`
+     - Retired historical key: `Signed with personal key <short-id> (retired <date> — still verified).`
+     - Revoked key: `[ALERT] Personal key <short-id> was revoked on <date>.`
+   - Keep key enrolment and rotation behind simple, guided plain-English prompts (no PEM blobs or hex dumps printed to the default screen).
+
+2. **Action-First Integrity & Scope Badges (US-2 & US-3 — `/governance`, `/memory`):**
+   - In `/governance`, add two compact, honest lines that stay quiet when healthy and break out into explicit plain-text `[ALERT]` rows only on failure:
+     - Healthy: `Audit log        Verified (<N> chained events)` and `Memory           Signed & client-isolated`
+     - Tampered: `[ALERT] Audit log integrity FAILED at event #<seq> — records may have been altered.` / `[ALERT] <N> memory item(s) failed tamper check and are excluded from AI prompts.`
+   - In `/memory`, display explicit scope badges (`Client: <name>`, `Work: <name>`, `Business`, or `Global`) so a solo lawyer can confirm in one second that client notes stay inside that client's boundary.
+
+3. **One-Command Safe Backup & Plain-English Recovery Checklist (US-5 — `npm run backup` & `docs/BACKUP_AND_RECOVERY.md`):**
+   - Make `npm run backup` output a crisp, 3-line plain-English receipt showing:
+     1. Where the safe SQLite snapshot + SHA-256 manifest were saved (`Backup saved   <path>`),
+     2. That integrity checks passed (`Integrity      Verified (SQLite snapshot + audit chain OK)`), and
+     3. One clear reminder to store the backup folder and any separate `APPROVAL_SIGNING_SECRET_FILE` in a safe encrypted place (never committed to Git).
+   - Keep `docs/BACKUP_AND_RECOVERY.md` scannable with numbered 3-step backup and 3-step restore checklists written at ~12-year-old reading level.
+
+---
 
 ### 3. Edge Case & Accessibility Concern
-**Secret Exposure in Error Traces, Dry-Run vs. Live Mode Confusion, and Non-Colour-Dependent Incident Triage (WCAG 1.3.1 Info & Relationships, 1.4.1 Use of Color, 3.3.4 Error Prevention):** Under overnight incident stress, screen-reader navigation (macOS VoiceOver), or `NO_COLOR=1` CI/SSH sessions, relying on colour to separate `[DRY-RUN]` from `[LIVE DISPATCH]`, `ring-0-canary` from `ring-2-prod`, or a `[PASS]` step from a `[TELEMETRY PAUSED]` rollback risks dangerous operator misjudgment; meanwhile, surfacing raw HTTP failure details from authenticated Intune/AWX requests risks leaking bearer tokens or unstripped ANSI control codes from live MSRC CVRF strings into terminal logs and audit Artefacts. During QA testing, verify that: (a) encrypted secret values retrieved from `apiSecretStore` never appear anywhere in Task receipts, runtime events, error messages, or CLI output (only secret alias names appear), (b) every critical mode and safety tag (`[DRY-RUN]`, `[LIVE DISPATCH]`, `ring-0-canary`, `ring-2-prod`, `TELEMETRY`, `ROLLBACK`, `0 Prod hosts touched`, `[REFUSED]`, `[BLOCKED]`) is expressed strictly in plain text with zero ANSI escape codes under `NO_COLOR=1`, and (c) all strings parsed from live MSRC CVRF documents are sanitized of ANSI escapes and control characters before storage or display.
+
+**Color-Only Trust & Tamper Signals (WCAG 1.4.1 — Use of Color) and `NO_COLOR=1` / Screen-Reader Clarity:**
+Every integrity warning (revoked personal key, broken runtime event hash chain, tampered Operational Memory entry, or blocked loopback/DNS-rebinding refusal) must lead with an explicit plain-text prefix (`[ALERT]`, `[BLOCKED]`, or `Verified`) rather than relying on ANSI green/red terminal colors, and must never emit raw ANSI escape codes into stored entry bodies or logs. Additionally, during key rotation or backup verification on narrow (<80-column) terminals, keep key IDs shortened to 12 characters (`key-<8-hex>`) so lines never wrap mid-label and break column alignment.

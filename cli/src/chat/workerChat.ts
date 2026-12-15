@@ -16,8 +16,7 @@ import type { WorkerChatMessage } from "./workerChatMessage";
 import { loadEnterprises } from "../storage/enterpriseRepository";
 import {
   DEFAULT_OPERATIONAL_MEMORY_SCOPE,
-  isOperationalMemoryEligibleForExecution,
-  listOperationalMemory,
+  listEligibleOperationalMemoryForContext,
 } from "../memory/operationalMemoryStore";
 
 export const WORKER_CHAT_PREFIX =
@@ -125,10 +124,12 @@ export function buildWorkerChatPrompt(
     ] : []),
     ...jobs.flatMap(getAuthoritativeContextForJob),
   ])];
-  const additionalMemory = [
-    ...listOperationalMemory(DEFAULT_OPERATIONAL_MEMORY_SCOPE),
-    ...(enterprise ? listOperationalMemory(enterprise.id) : []),
-  ].filter(isOperationalMemoryEligibleForExecution).map((entry) => entry.content);
+  const additionalMemory = listEligibleOperationalMemoryForContext({
+    scopeIds: [
+      DEFAULT_OPERATIONAL_MEMORY_SCOPE,
+      ...(enterprise ? [enterprise.id] : []),
+    ],
+  }).map((entry) => entry.content);
   const memory = [...new Set([...additionalMemory, ...jobs.flatMap(getOperationalMemoryForJob)])];
   const jobContext = jobs.map((job) => [
     `Task ${job.id}`,

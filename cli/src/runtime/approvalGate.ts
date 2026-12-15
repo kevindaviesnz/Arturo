@@ -13,8 +13,13 @@ import {
 } from "./approvalChainStore";
 
 import {
+  createApprovalDecisionPayload,
   verifyApprovalDecisionSignature,
 } from "./approvalDecisionSigning";
+import {
+  getActivePersonalKeyEnrolledAt,
+  verifyPersonalKeySignature,
+} from "../identity/personSigningKeys";
 
 import {
   verifyApprovalRequirementsSignature,
@@ -71,7 +76,8 @@ export function hasApprovalDecisionSignature(
  * SIDE EFFECT: Reads APPROVAL_SIGNING_SECRET from process.env.
  */
 export function verifyApprovalChainIntegrity(
-  chain: ApprovalChain
+  chain: ApprovalChain,
+  enterpriseId?: string
 ): boolean {
   const secret =
     getLocalApprovalSigningSecret();
@@ -86,11 +92,44 @@ export function verifyApprovalChainIntegrity(
         return false;
       }
 
-      return verifyApprovalDecisionSignature(
-        decision,
-        chain.jobId,
-        secret
-      );
+      if (
+        !verifyApprovalDecisionSignature(
+          decision,
+          chain.jobId,
+          secret
+        )
+      ) {
+        return false;
+      }
+
+      // If co-signed with a personal Ed25519 key (or carrying partial personal
+      // signature fields), verify the personal signature fail-closed and bind
+      // both personName and enterpriseId.
+      if (decision.personalKeyId !== undefined || decision.personalSignature !== undefined) {
+        if (!decision.personalKeyId || !decision.personalSignature) {
+          return false;
+        }
+        const check = verifyPersonalKeySignature(
+          decision.personalKeyId,
+          createApprovalDecisionPayload(decision, chain.jobId),
+          decision.personalSignature,
+          decision.worker,
+          enterpriseId
+        );
+        if (!check.ok) {
+          return false;
+        }
+      } else if (enterpriseId && decision.decision === "approved") {
+        // Downgrade defense: once a person has an active personal signing key
+        // enrolled for this business, an approval recorded at or after their
+        // enrolment cannot omit the personal Ed25519 co-signature.
+        const enrolledAt = getActivePersonalKeyEnrolledAt(enterpriseId, decision.worker);
+        if (enrolledAt !== undefined && decision.timestamp >= enrolledAt) {
+          return false;
+        }
+      }
+
+      return true;
     }
   );
 }
@@ -128,7 +167,8 @@ export function resolveApprovalGate(
 
   if (
     !verifyApprovalChainIntegrity(
-      chain
+      chain,
+      job.enterpriseId
     )
   ) {
     return "rejected";

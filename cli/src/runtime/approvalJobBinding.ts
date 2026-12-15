@@ -61,3 +61,31 @@ export function computeApprovalJobContentHash(
 
   return crypto.createHash("sha256").update(canonical).digest("hex");
 }
+
+export type ApprovalJobLookup = (
+  jobId: string
+) => ApprovalBoundJobFields | undefined;
+
+let approvalJobLookup: ApprovalJobLookup | undefined;
+
+/**
+ * Registers the live job lookup used when binding approval chains and
+ * decisions to a Job's canonical content hash. Lives in this leaf module so
+ * `jobQueue.ts` never collides with circular imports through `approvalRuntime.ts`.
+ *
+ * SIDE EFFECT: Sets module-level lookup callback.
+ */
+export function registerApprovalJobLookup(lookup: ApprovalJobLookup): void {
+  approvalJobLookup = lookup;
+}
+
+/**
+ * Looks up a live Job's approval-bound fields using the registered lookup.
+ *
+ * SIDE EFFECT: Calls the registered job lookup callback.
+ */
+export function lookupApprovalBoundJob(
+  jobId: string
+): ApprovalBoundJobFields | undefined {
+  return approvalJobLookup?.(jobId);
+}

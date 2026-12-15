@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "dist",
+    "worker-cli",
+    "worker-ui",
+    "src.ui",
+    "tests",
+    "src/**/*.test.ts",
+    "src/**/*.spec.ts"
+  ]
+}

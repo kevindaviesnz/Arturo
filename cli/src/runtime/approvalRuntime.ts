@@ -10,8 +10,14 @@ import {
 } from "./approvalChainStore";
 
 import {
+  createApprovalDecisionPayload,
   createSignedApprovalDecision,
 } from "./approvalDecisionSigning";
+import {
+  getActivePersonalKeyEnrolledAt,
+  getUnlockedPersonalKeyId,
+  signPayloadWithPersonalKey,
+} from "../identity/personSigningKeys";
 
 import {
   withRequirementsSignature,
@@ -19,8 +25,11 @@ import {
 
 import {
   computeApprovalJobContentHash,
+  lookupApprovalBoundJob,
+  registerApprovalJobLookup,
   type ApprovalBoundJobFields,
 } from "./approvalJobBinding";
+export { registerApprovalJobLookup } from "./approvalJobBinding";
 
 import type {
   ApprovalPolicy,
@@ -30,21 +39,9 @@ import {
   getLocalApprovalSigningSecret,
 } from "./runtimeSecrets";
 
-type ApprovalJobLookup = (jobId: string) => ApprovalBoundJobFields | undefined;
-let approvalJobLookup: ApprovalJobLookup | undefined;
-
-/**
- * Registers the live job lookup used when binding approval chains and
- * decisions to a Job's canonical content hash without introducing a circular
- * import with `jobQueue.ts`.
- */
-export function registerApprovalJobLookup(lookup: ApprovalJobLookup): void {
-  approvalJobLookup = lookup;
-}
-
 function resolveJobContentHash(jobId: string, explicitHash?: string): string | undefined {
   if (explicitHash !== undefined) return explicitHash;
-  const job = approvalJobLookup?.(jobId);
+  const job = lookupApprovalBoundJob(jobId);
   return job ? computeApprovalJobContentHash(job) : undefined;
 }
 
@@ -118,7 +115,7 @@ export function refuseApprovalRelease(
   chain: ApprovalChain,
   job?: ApprovalBoundJobFields
 ): string | undefined {
-  const liveJob = job ?? approvalJobLookup?.(chain.jobId);
+  const liveJob = job ?? lookupApprovalBoundJob(chain.jobId);
   if (liveJob) {
     const liveHash = computeApprovalJobContentHash(liveJob);
     if (chain.jobContentHash !== undefined && chain.jobContentHash !== liveHash) {
@@ -188,6 +185,7 @@ export function approveJobInChain(
     );
   }
 
+  const liveJob = lookupApprovalBoundJob(jobId);
   const liveHash = resolveJobContentHash(jobId);
   if (
     chain.jobContentHash !== undefined &&
@@ -199,19 +197,40 @@ export function approveJobInChain(
     );
   }
   const boundHash = liveHash ?? chain.jobContentHash;
+  const personalKeyId = getUnlockedPersonalKeyId(liveJob?.enterpriseId, worker);
+  if (
+    !personalKeyId &&
+    getActivePersonalKeyEnrolledAt(liveJob?.enterpriseId, worker) !== undefined
+  ) {
+    throw new Error(
+      `${worker} has an active personal signing key that is locked. Unlock your personal key before recording an approval.`
+    );
+  }
+  const baseDecision = {
+    worker,
+    ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
+    ...(kind ? { kind } : {}),
+    decision: "approved" as const,
+    timestamp,
+    ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
+    ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
+    ...(personalKeyId ? { personalKeyId } : {}),
+  };
+  const personalSigned = personalKeyId
+    ? signPayloadWithPersonalKey(
+        liveJob?.enterpriseId,
+        worker,
+        createApprovalDecisionPayload(baseDecision, jobId)
+      )
+    : undefined;
 
   return storeApprovalChain(
     addApprovalDecision(
       chain,
       createSignedApprovalDecision(
         {
-          worker,
-          ...(identity?.userId ?? authenticatedUserId() ? { userId: identity?.userId ?? authenticatedUserId() } : {}),
-          ...(kind ? { kind } : {}),
-          decision: "approved",
-          timestamp,
-          ...(identity ? { identityChecked: identity.checked } : { identityChecked: false }),
-          ...(boundHash !== undefined ? { jobContentHash: boundHash } : {}),
+          ...baseDecision,
+          ...(personalSigned ? { personalKeyId: personalSigned.keyId, personalSignature: personalSigned.signature } : {}),
         },
         jobId,
         getRuntimeApprovalSigningSecret()

@@ -1,7 +1,14 @@
 import { executeWithRetry } from "./apiRetryExecutor";
 import type { ApiRetryPolicy } from "./apiRetryPolicy";
+import {
+  liveTrustedHostDevFacts,
+  type TrustedHostDevFacts,
+} from "../runtime/workerSandboxPolicy";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import dns from "node:dns/promises";
+import { Readable } from "node:stream";
 
 export type HttpMethod =
   | "GET"
@@ -208,6 +215,19 @@ export function isBlockedIpAddress(
 
   if (net.isIP(normalized) === 6) {
     const value = normalized.toLowerCase();
+    // Extract IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:0001)
+    // and enforce the IPv4 private/loopback blocklist against them.
+    const dottedMapped = /^(?:0*:){0,5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+    if (dottedMapped?.[1] && net.isIP(dottedMapped[1]) === 4) {
+      return isBlockedIpAddress(dottedMapped[1]);
+    }
+    const hexMapped = /^(?:0*:){0,5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
+    if (hexMapped?.[1] && hexMapped[2]) {
+      const hi = parseInt(hexMapped[1], 16);
+      const lo = parseInt(hexMapped[2], 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isBlockedIpAddress(ipv4);
+    }
     return (
       value === "::" ||
       value === "::1" ||
@@ -246,17 +266,57 @@ export async function resolveHttpHostname(
   return records.map((record) => record.address);
 }
 
-/** Rejects DNS names that resolve to local, private, or otherwise non-public addresses. */
-export async function validateHttpDestinationAddresses(
+/**
+ * Why local loopback HTTP (`http://localhost` / `127.0.0.1` / `[::1]`) is
+ * refused, or undefined when explicitly permitted for local development.
+ * Applies the same strict safety boundaries as `trusted-host-dev`.
+ *
+ * PURE: Reads only the supplied values.
+ */
+export function refuseLoopbackHttp(
+  env: NodeJS.ProcessEnv = process.env,
+  facts: Pick<TrustedHostDevFacts, "offTerminalOn" | "lawPractice" | "hasLockedWork" | "hasNoAiWork"> = liveTrustedHostDevFacts(env)
+): string | undefined {
+  if (env.ARTURO_HTTP_ALLOW_LOOPBACK?.trim().toLowerCase() !== "true") {
+    return "Local loopback HTTP is blocked by default. Set ARTURO_HTTP_ALLOW_LOOPBACK=true only for trusted local development.";
+  }
+  if (env.NODE_ENV?.trim().toLowerCase() === "production") {
+    return "Local loopback HTTP is refused because NODE_ENV is production.";
+  }
+  if (facts.offTerminalOn) {
+    return "Local loopback HTTP is refused because off-terminal sign-off is on.";
+  }
+  if (facts.lawPractice) {
+    return "Local loopback HTTP is refused because a business here is a law practice.";
+  }
+  if (facts.hasLockedWork) {
+    return "Local loopback HTTP is refused because this data folder has locked work.";
+  }
+  if (facts.hasNoAiWork) {
+    return "Local loopback HTTP is refused because this data folder has work with \"no AI\" on.";
+  }
+  return undefined;
+}
+
+export type ValidatedHttpDestination =
+  | { readonly ok: true; readonly pinnedAddress?: string }
+  | { readonly ok: false; readonly failure: HttpCapabilityFailure };
+
+/**
+ * Resolves and validates every DNS address for an HTTPS hostname, returning a
+ * pinned public IP address so the subsequent connection cannot re-resolve to a
+ * private or loopback IP (DNS rebinding protection).
+ */
+export async function resolveValidatedHttpDestination(
   request: HttpCapabilityRequest,
   resolver: HttpHostnameResolver =
     process.env.VITEST === "true"
       ? async () => ["93.184.216.34"]
       : resolveHttpHostname
-): Promise<HttpCapabilityFailure | undefined> {
+): Promise<ValidatedHttpDestination> {
   const parsed = new URL(request.url);
   if (parsed.protocol !== "https:" || net.isIP(parsed.hostname)) {
-    return undefined;
+    return { ok: true };
   }
 
   try {
@@ -265,15 +325,121 @@ export async function validateHttpDestinationAddresses(
       addresses.length === 0 ||
       addresses.some((address) => isBlockedIpAddress(address))
     ) {
-      return createHttpFailureResult(
-        "HTTPS destination resolves to a private or non-public address"
-      );
+      return {
+        ok: false,
+        failure: createHttpFailureResult(
+          "HTTPS destination resolves to a private or non-public address"
+        ),
+      };
     }
+    return { ok: true, pinnedAddress: addresses[0] };
   } catch {
-    return createHttpFailureResult("HTTPS destination could not be resolved safely");
+    return {
+      ok: false,
+      failure: createHttpFailureResult("HTTPS destination could not be resolved safely"),
+    };
   }
+}
 
-  return undefined;
+/** Rejects DNS names that resolve to local, private, or otherwise non-public addresses. */
+export async function validateHttpDestinationAddresses(
+  request: HttpCapabilityRequest,
+  resolver: HttpHostnameResolver =
+    process.env.VITEST === "true"
+      ? async () => ["93.184.216.34"]
+      : resolveHttpHostname
+): Promise<HttpCapabilityFailure | undefined> {
+  const resolved = await resolveValidatedHttpDestination(request, resolver);
+  return resolved.ok ? undefined : resolved.failure;
+}
+
+/**
+ * Creates a fetch-compatible transport pinned to a pre-validated IP address
+ * using a custom `lookup` callback so TLS SNI and the `Host` header stay bound
+ * to `expectedHostname` without performing a second DNS lookup.
+ */
+export function createPinnedFetchFunction(
+  pinnedAddress: string,
+  expectedHostname: string
+): HttpFetchFunction {
+  const family = net.isIP(pinnedAddress) === 6 ? 6 : 4;
+  return (url, options) =>
+    new Promise<HttpFetchResponse>((resolve, reject) => {
+      const parsed = new URL(url);
+      if (parsed.hostname.toLowerCase() !== expectedHostname.toLowerCase()) {
+        reject(new Error("Pinned fetch hostname mismatch"));
+        return;
+      }
+      const sanitizedHeaders: Record<string, string> = {};
+      for (const [headerName, headerValue] of Object.entries(options.headers ?? {})) {
+        if (headerName.toLowerCase() === "host") continue;
+        sanitizedHeaders[headerName] = headerValue;
+      }
+      sanitizedHeaders.host = parsed.host;
+
+      const transport = parsed.protocol === "https:" ? https : http;
+      const req = transport.request(
+        {
+          protocol: parsed.protocol,
+          hostname: parsed.hostname,
+          port: parsed.port || undefined,
+          path: `${parsed.pathname}${parsed.search}`,
+          method: options.method,
+          headers: sanitizedHeaders,
+          signal: options.signal,
+          ...(parsed.protocol === "https:" ? { servername: parsed.hostname } : {}),
+          lookup: ((_host: string, opts: unknown, cb?: unknown) => {
+            const callback = (typeof opts === "function" ? opts : cb) as (
+              err: NodeJS.ErrnoException | null,
+              address: unknown,
+              family?: number
+            ) => void;
+            const wantsAll =
+              typeof opts === "object" &&
+              opts !== null &&
+              (opts as { all?: boolean }).all === true;
+            if (wantsAll) {
+              callback(null, [{ address: pinnedAddress, family }]);
+            } else {
+              callback(null, pinnedAddress, family);
+            }
+          }) as typeof import("node:dns").lookup,
+        },
+        (res) => {
+          const webBody = Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>;
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: {
+              get(name: string): string | null {
+                const raw = res.headers[name.toLowerCase()];
+                if (raw === undefined) return null;
+                return Array.isArray(raw) ? raw.join(", ") : raw;
+              },
+            },
+            body: webBody,
+            text: async () => {
+              const reader = webBody.getReader();
+              const chunks: Uint8Array[] = [];
+              try {
+                for (;;) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  if (value) chunks.push(value);
+                }
+              } finally {
+                reader.releaseLock();
+              }
+              return Buffer.concat(chunks).toString("utf8");
+            },
+          });
+        }
+      );
+      req.on("error", reject);
+      if (options.body) {
+        req.write(options.body);
+      }
+      req.end();
+    });
 }
 
 /**
@@ -283,7 +449,8 @@ export async function validateHttpDestinationAddresses(
  * @returns HTTP failure result when invalid,
  * otherwise undefined.
  *
- * PURE: No side effects.
+ * SIDE EFFECT: Reads process.env and local runtime state when evaluating
+ * loopback HTTP or host allowlist rules.
  */
 export function validateHttpCapabilityRequest(
   request: HttpCapabilityRequest
@@ -322,6 +489,13 @@ export function validateHttpCapabilityRequest(
     return createHttpFailureResult(
       "Only HTTPS or local HTTP URLs are allowed"
     );
+  }
+
+  if (isLocalHttp) {
+    const loopbackRefusal = refuseLoopbackHttp();
+    if (loopbackRefusal) {
+      return createHttpFailureResult(loopbackRefusal);
+    }
   }
 
   if (
@@ -563,15 +737,23 @@ export async function executeBoundedHttpRequest(
   if (request.signal?.aborted) abort();
   const execute = async (): Promise<HttpCapabilityResult> => {
     controller.signal.throwIfAborted();
-    const addressFailure = await validateHttpDestinationAddresses(request, resolver);
+    const resolvedDestination = await resolveValidatedHttpDestination(request, resolver);
     controller.signal.throwIfAborted();
-    if (addressFailure) return addressFailure;
+    if (!resolvedDestination.ok) return resolvedDestination.failure;
+    const effectiveFetch: HttpFetchFunction =
+      resolvedDestination.pinnedAddress &&
+      (fetchFn as unknown) === (globalThis.fetch as unknown)
+        ? createPinnedFetchFunction(
+            resolvedDestination.pinnedAddress,
+            new URL(request.url).hostname
+          )
+        : fetchFn;
     const options = prepareOptions();
     if (!options.ok) return createHttpFailureResult(options.error);
     const attempt = async (): Promise<HttpCapabilityResult> => {
       controller.signal.throwIfAborted();
       status = undefined;
-      const response = await fetchFn(request.url, { ...options.options, redirect: "manual", signal: controller.signal });
+      const response = await effectiveFetch(request.url, { ...options.options, redirect: "manual", signal: controller.signal });
       if (controller.signal.aborted) {
         cancelResponse(response);
         controller.signal.throwIfAborted();

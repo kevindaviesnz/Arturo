@@ -1,5 +1,6 @@
 import {
   addOperationalMemory,
+  checkOperationalMemoryIntegrity,
   isOperationalMemoryEligibleForExecution,
   listAllOperationalMemory,
   removeOperationalMemory,
@@ -38,12 +39,21 @@ export function formatOperationalMemoryWithProvenance(
         : entry.source?.startsWith("runtime-outcome:")
           ? "An AI model worked this out from an earlier result — check it before relying on it"
           : "Where this came from was never recorded — check it before relying on it";
+      const integrity = checkOperationalMemoryIntegrity(entry);
+      const scopeParts = [
+        definition ? `${definition.label} (${entry.scopeId})` : enterprise ? `${enterprise.name} (${entry.scopeId})` : entry.scopeId,
+        ...(entry.clientId ? [`Client: ${entry.clientId}`] : []),
+        ...(entry.workId ? [`Work: ${entry.workId}`] : []),
+      ];
       return [
         `${index + 1}. ${entry.content}`,
         `   ID: ${entry.id}`,
-        `   Scope: ${definition ? `${definition.label} (${entry.scopeId})` : enterprise ? `${enterprise.name} (${entry.scopeId})` : entry.scopeId}`,
+        `   Scope: ${scopeParts.join(" · ")}`,
         `   Source: ${entry.source ?? "unspecified"}`,
         `   Evidence: ${evidence}`,
+        ...(integrity === "tampered"
+          ? ["   Integrity: [ALERT] Tamper check failed — excluded from AI prompts"]
+          : []),
         `   Given to Workers: ${isOperationalMemoryEligibleForExecution(entry) ? "Yes" : "No — held back until someone vouches for it"}`,
         `   Created: ${new Date(entry.createdAt).toISOString()}`,
         ...(index < entries.length - 1 ? [""] : []),

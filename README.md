@@ -24,7 +24,31 @@ npm install
 npm run try
 ```
 
-`npm run try` launches a pre-seeded one-lawyer sandbox in its own isolated `.data/harbour` folder (never touching your real data) and signs you in automatically so you can explore `/overview`, `/signoff`, `/files`, `/governance`, and `/me` immediately.
+`npm run try` launches a pre-seeded one-lawyer sandbox in its own isolated `.data/harbour` folder (never touching your real data) and signs you in automatically so you can explore `/overview`, `/signoff`, `/files`, `/governance`, and `/me` immediately:
+
+```text
+arturo [Principal Lawyer] › /overview
+
+◆ Needs you now
+Tasks waiting for approval to start
+1. Review the supplied draft services agreement and list the clauses t…
+Run /approve task-1 to approve it (or /approvals to inspect).
+
+◆ Your business
+Harbour Legal
+Purpose       Run a one-lawyer practice that gives small businesses clear, affordable commercial advice.
+Areas
+"Client Intake"           off
+"Client Advice"           off
+"Contract Review"         off
+"Practice Administration" off
+
+Work   0/1 tasks done · 6/6 workers ready (1 human · 5 AI · 1:5 ratio)
+
+◆ Safety
+Local AI only (qwen2.5:14b) · Internet blocked · Sign-in on (Owner: Principal Lawyer)
+Run /governance to see every safety rule.
+```
 
 To start with your own business from scratch:
 
@@ -98,7 +122,7 @@ External model calls transfer prompt context to the configured provider. Keep ex
 
 ## Contributing, roadmap, and licence
 
-- **Licence:** [Apache License 2.0](./LICENSE)
-- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md)
+- **Licence:** [Apache License 2.0](./LICENSE) — all source code and documentation in this repository are licensed under the Apache License 2.0 unless otherwise noted.
+- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
 - **Roadmap:** See [ROADMAP.md](./ROADMAP.md)
 - **Security & Threat Model:** See [SECURITY.md](./SECURITY.md) and [THREAT_MODEL.md](./THREAT_MODEL.md)

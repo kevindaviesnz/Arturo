@@ -1,8 +1,10 @@
 import {
   appendRuntimeEvent,
   listRuntimeEvents,
+  verifyRuntimeEventLogIntegrity,
   type RuntimeEventInput,
   type RuntimeEventLog,
+  type RuntimeEventLogIntegrityResult,
   type RuntimeEventRecord,
 } from "./runtimeEventLog";
 
@@ -11,6 +13,7 @@ import {
   loadRuntimeEventLog,
   saveRuntimeEventLog,
 } from "../storage/runtimeEventRepository";
+import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 
 let runtimeEventLog:
   RuntimeEventLog =
@@ -32,7 +35,8 @@ export function appendRuntimeEventToStore(
   const updated =
     appendRuntimeEvent(
       runtimeEventLog,
-      input
+      input,
+      getLocalApprovalSigningSecret()
     );
 
   runtimeEventLog =
@@ -43,6 +47,14 @@ export function appendRuntimeEventToStore(
   return updated.events[
     updated.events.length - 1
   ];
+}
+
+/** Verifies the hash chain and HMAC signatures of the persisted runtime event log. */
+export function verifyRuntimeEventStoreIntegrity(): RuntimeEventLogIntegrityResult {
+  return verifyRuntimeEventLogIntegrity(
+    runtimeEventLog,
+    getLocalApprovalSigningSecret()
+  );
 }
 
 /**

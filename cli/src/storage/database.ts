@@ -960,6 +960,15 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS person_signing_keys (
+      key_id TEXT PRIMARY KEY,
+      enterprise_id TEXT NOT NULL,
+      person_name TEXT NOT NULL,
+      status TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      enrolled_at INTEGER NOT NULL
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");
@@ -1187,6 +1196,10 @@ export function migrateRuntimeDatabase(
     "assigned_at",
     "INTEGER"
   );
+
+  addColumnIfMissing(db, "operational_memory", "client_id", "TEXT");
+  addColumnIfMissing(db, "operational_memory", "work_id", "TEXT");
+  addColumnIfMissing(db, "operational_memory", "integrity_signature", "TEXT");
 
   addColumnIfMissing(
     db,

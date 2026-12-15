@@ -47,8 +47,7 @@ import { getBusinessFunctionDefinition } from "../business/businessFunctionDefin
 import { getEnterprise } from "../enterprise/enterpriseStore";
 import {
   DEFAULT_OPERATIONAL_MEMORY_SCOPE,
-  isOperationalMemoryEligibleForExecution,
-  listOperationalMemory,
+  listEligibleOperationalMemoryForContext,
 } from "../memory/operationalMemoryStore";
 
 import {
@@ -308,11 +307,15 @@ export function getOperationalMemoryForJob(job: Job): readonly string[] {
   const definition = runtime
     ? getBusinessFunctionDefinitionByRuntimeId(runtime.id)
     : ownedDefinition;
-  const entries = [
-    ...listOperationalMemory(DEFAULT_OPERATIONAL_MEMORY_SCOPE),
-    ...(definition ? listOperationalMemory(definition.enterpriseId) : []),
-    ...(runtime ? listOperationalMemory(runtime.id) : []),
-  ].filter(isOperationalMemoryEligibleForExecution);
+  const entries = listEligibleOperationalMemoryForContext({
+    scopeIds: [
+      DEFAULT_OPERATIONAL_MEMORY_SCOPE,
+      ...(definition ? [definition.enterpriseId] : []),
+      ...(runtime ? [runtime.id] : []),
+    ],
+    ...(job.clientId ? { clientId: job.clientId } : {}),
+    ...(job.workId ? { workId: job.workId } : {}),
+  });
 
   return [
     ...new Set(entries.map((entry) => entry.content)),
