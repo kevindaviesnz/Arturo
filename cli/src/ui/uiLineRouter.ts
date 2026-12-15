@@ -31,6 +31,12 @@ import {
   isLimitedWorkerSession,
   isUserSignInOpen,
 } from "./uiUserSession";
+import {
+  answerPersonalKeyPrompt,
+  clearPersonalKeyPrompt,
+  isPersonalKeyFlowOpen,
+  isPersonalKeySecret,
+} from "./uiPersonalKeyFlow";
 import { handleUiWorkerChatContinuation } from "./uiWorkerChatEntries";
 import { handleUiAdviseContinuation } from "./uiAdviseEntries";
 
@@ -109,6 +115,7 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
   clearNextReview();
   clearPendingModelState();
   clearUserSignInPrompt();
+  clearPersonalKeyPrompt();
   // A pending /reset is single-use too: once the person has moved on, a later
   // "yes" must never be read as the go-ahead to wipe (reset brief final, story 1).
   clearPendingResetConfirmation();
@@ -238,6 +245,10 @@ export async function routeUiLine(
   // A password asked for by the owner sign-in or /sign-in is always the answer,
   // even if it starts with "/": it is never run as a command or shown back.
   if (isOwnerSignInSecret()) {
+    if (isPersonalKeySecret()) {
+      const answeredKey = answerPersonalKeyPrompt(submitted);
+      if (answeredKey) return { entries: answeredKey, route: "confirmation" };
+    }
     if (isUserSignInOpen()) {
       const answeredUser = answerUserSignIn(submitted);
       if (answeredUser) return { entries: answeredUser, route: "confirmation" };
@@ -255,7 +266,9 @@ export async function routeUiLine(
   }
   const parsed = readSubmittedLine(submitted);
 
-  const guidedFlow = parsed.kind === "ask" && isUserSignInOpen()
+  const guidedFlow = parsed.kind === "ask" && isPersonalKeyFlowOpen()
+    ? answerPersonalKeyPrompt(parsed.request)
+    : parsed.kind === "ask" && isUserSignInOpen()
     ? answerUserSignIn(parsed.request)
     : parsed.kind === "ask" && isAddHumanWorkerFlowActive()
     ? handleAddHumanWorkerReply(parsed.request)

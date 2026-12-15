@@ -30,7 +30,9 @@ import {
 } from "../identity/companySignIn";
 import {
   formatPersonalKeySummaryForAccount,
+  getActivePersonalKeyEnrolledAt,
   lockPersonSigningKey,
+  unlockPersonSigningKey,
 } from "../identity/personSigningKeys";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import { getHumanTask, listHumanTasks, type HumanTask } from "../runtime/humanTaskStore";
@@ -236,7 +238,7 @@ function formatWorkerPermissionsSummary(account: Account): string {
   ];
   if (canGoAhead) allowed.push("/approvals", "/approve", "/reject");
   if (canSign) allowed.push("/signoff", "/resume", "/task inspect", "/task signoff", "/task setaside");
-  allowed.push("/me", "/whoami", "/sign-out");
+  allowed.push("/me", "/my-key", "/whoami", "/sign-out");
 
   return [
     `Signed in as: ${account.workerName} (worker at ${business})`,
@@ -318,7 +320,22 @@ export function answerUserSignIn(reply: string, now = Date.now()): readonly Work
       signOut(outcome.token);
       return [entry("Sign-in refused", "Could not verify the new session. Nothing was changed.")];
     }
-    return welcomeSignedInAccount(account, "Signed in");
+    const enterpriseId = primaryEnterpriseId(account);
+    let keyNote: string | undefined;
+    if (enterpriseId && getActivePersonalKeyEnrolledAt(enterpriseId, account.workerName) !== undefined) {
+      const unlocked = unlockPersonSigningKey({
+        enterpriseId,
+        personName: account.workerName,
+        password: reply,
+      });
+      keyNote = unlocked.ok
+        ? `Personal key: Unlocked (${unlocked.keyId}) — your approvals will be signed with your own key.`
+        : "Personal key: Locked — run /my-key to unlock before approving work.";
+    }
+    const baseWelcome = welcomeSignedInAccount(account, "Signed in");
+    return keyNote
+      ? [entry(baseWelcome[0]!.label, `${baseWelcome[0]!.body}\n${keyNote}`)]
+      : baseWelcome;
   }
 
   // Invite-code redemption flow.
@@ -417,12 +434,14 @@ export function handleMeCommand(): readonly WorkStreamEntry[] {
 
   const actionLines = owner
     ? [
+        "  Personal key       /my-key",
         "  Change password    /owner-password",
         '  Invite someone     /invite "<person>"',
         "  Recover password   /owner-change recover",
         "  Sign out           /sign-out",
       ]
     : [
+        "  Personal key       /my-key",
         `  Reset password     Ask the business owner for /invite "${displayName}", then run /sign-in --code`,
         "  Sign out           /sign-out",
       ];
@@ -546,6 +565,7 @@ export type SessionAccessResult =
 
 const ALWAYS_ALLOWED_FOR_WORKER = new Set([
   "/me",
+  "/my-key",
   "/whoami",
   "/sign-out",
   "/sign-in",

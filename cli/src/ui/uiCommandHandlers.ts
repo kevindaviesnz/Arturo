@@ -173,6 +173,7 @@ import {
   getActiveTerminalUserName,
   handleMeCommand,
 } from "./uiUserSession";
+import { handleMyKeyCommand } from "./uiPersonalKeyFlow";
 import {
   allowedResumeSignersForEnterprise,
   approverNamesForJob,
@@ -11183,6 +11184,10 @@ export async function handleUiCommand(
 
   if (command === "/me") {
     return handleMeCommand();
+  }
+
+  if (command === "/my-key") {
+    return handleMyKeyCommand(args);
   }
 
   if (command === "/whoami") {

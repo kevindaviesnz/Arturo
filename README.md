@@ -78,6 +78,7 @@ cp .env.example .env
 
 - [`cli/docs/getting_started.md`](./cli/docs/getting_started.md) — installation, prerequisites, and contributor setup;
 - [`cli/docs/command-reference.md`](./cli/docs/command-reference.md) — every command on the primary terminal surface;
+- [`docs/BACKUP_AND_RECOVERY.md`](./docs/BACKUP_AND_RECOVERY.md) — plain-English 3-step safe backup (`npm run backup`) and recovery guide;
 - [`cli/docs/email.md`](./cli/docs/email.md) — experimental decoupled Gmail/IMAP intake and HMAC-verified signed-off outbound bridges;
 - [`cli/docs/off-terminal-own-tunnel.md`](./cli/docs/off-terminal-own-tunnel.md) — opt-in passkey sign-off from another device behind your own tunnel;
 - [`cli/docs/scenarios/README.md`](./cli/docs/scenarios/README.md) — scenario exercise index; and
@@ -91,7 +92,7 @@ AI chats easily turn into an untraceable pile of prompts and unchecked drafts. A
 - **First drafts of routine replies:** draft standard responses ready to inspect and sign off with `/signoff` — never sent by Arturo on its own.
 - **Friday round-up:** see what moved, what is waiting on you, and what stopped for safety in `/overview` and `/timeline`.
 
-## Current capabilities (v0.5.0)
+## Current capabilities (v0.6.0)
 
 The maintained terminal interface (`npm run ui`) supports:
 
@@ -99,10 +100,11 @@ The maintained terminal interface (`npm run ui`) supports:
 - **AI and Human Workers:** 16 single-archetype roles, strict opt-in `email-read` permission (assistant-only), and read-only Worker Chat (`/chat`);
 - **Deterministic Governance & safety stops:** pure-code policy rules signed over content and evaluation order, HMAC-signed deterministic Procedures (`/procedure`), oversight circuit breakers with `/resume`, and random human audit sampling;
 - **Separate signed go-aheads and sign-offs:** `/approve` binds a canonical SHA-256 hash of the exact task definition (instruction, capabilities, worker, procedure, web-search query, artefacts) and re-verifies at release and execution; `/signoff` binds the finished result hash and exports only human-signed-off copies to `~/Arturo signed-off/`;
-- **Identity & off-terminal sign-off (opt-in):** owner and invited-worker sign-in (`/owner-password`, `/invite`, `/sign-in`, `/me`) with scrypt password hashing, wrong-guess limits, and hash-chained authority log, plus opt-in passkey-verified off-terminal sign-off (`/off-terminal`) on a localhost-only listener;
+- **Identity, personal Ed25519 keys & off-terminal sign-off (opt-in):** owner and invited-worker sign-in (`/owner-password`, `/invite`, `/sign-in`, `/me`) with scrypt password hashing, wrong-guess limits, and hash-chained authority log; opt-in local password-encrypted personal Ed25519 signing keys (`/my-key`) with key rotation, revocation, and downgrade defense; plus opt-in passkey-verified off-terminal sign-off (`/off-terminal`) on a localhost-only listener;
+- **Hash-chained audit log, client-isolated memory & safe backups:** hash-chained & HMAC-signed runtime event log, HMAC-signed Operational Memory strictly isolated by client and matter (`clientId`/`workId`), live `/governance` tamper checks, and online SQLite snapshots with HMAC-signed SHA-256 manifests (`npm run backup` / `npm run backup -- --verify`);
 - **Files, schedules & intake:** versioned local files (`/files`, `/file read`, `/file open`) with SHA-256 integrity checks and `.docx` text extraction, watched-folder intake, and persistent daily/weekly local-time schedules (`/schedule`);
 - **Model routing & external fences:** local-first Ollama default; persisted cloud `/model` choices enforce a fail-closed session call cap and a per-business signed `externalModelsAllowed` fence (blocked by default);
-- **Governed integrations:** opt-in public Web Search (Brave/SearXNG) with domain allowlists and process-local call caps, HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`), and **experimental** zero-dependency inbound/outbound email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) verified with body SHA-256 + export HMAC-SHA256; and
+- **Governed integrations:** opt-in public Web Search (Brave/SearXNG) with domain allowlists, process-local call caps, and streaming byte ceilings; HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`) with DNS IP pinning, IPv4-mapped IPv6 SSRF blocking, and default-blocked loopback HTTP; and **experimental** zero-dependency inbound/outbound email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) verified with body SHA-256 + export HMAC-SHA256; and
 - **Built-in help & auditability:** `/help <command>` for the primary surface (`/help all` for low-level kernel/replay tools), `/timeline`, `/events`, `/memory`, and `/health`.
 
 ## What Arturo does not claim
@@ -111,9 +113,9 @@ Arturo is pre-release open-source software designed for local single-operator or
 
 - make model output true merely because a Task completed;
 - turn a go-ahead to run work into approval of its eventual result;
-- provide asymmetric per-person non-repudiation yet — current local HMAC signing uses one symmetric key for tamper-evidence against database-only edits (see [THREAT_MODEL.md](./THREAT_MODEL.md));
+- prove signatures against a fully compromised host or keylogger — even with personal Ed25519 keys (`/my-key`), private keys are unlocked in local process memory while signed in (see [THREAT_MODEL.md](./THREAT_MODEL.md));
 - verify a person's real-world legal identity or professional authority unless opt-in sign-in / passkeys are configured (and even then identity is trust-on-first-use owned by the local operator);
-- isolate Operational Memory strictly by client or matter yet (memory is currently enterprise- or global-scoped and unsigned);
+- detect silent tail truncation of local event logs without an external append-only anchor;
 - provide a production OS/container sandbox for AI host filesystem or shell execution (host file/shell capabilities fail closed by default);
 - provide production multi-tenant isolation or a hosted cloud service; or
 - replace legal, financial, medical, security, or other professional judgement.

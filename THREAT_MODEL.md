@@ -20,10 +20,38 @@ host, the terminal and the data directory stay the operator's.
   code, not a model decision (`cli/src/runtime/jobGovernance.ts`, `cli/src/policy/`). A
   model cannot talk its way past a policy; consequential capabilities with no matching
   rule fail closed to human review.
-- **Tampering with stored approval *decisions*.** Each approval decision is HMAC-signed
-  and bound to its job id (`cli/src/runtime/approvalDecisionSigning.ts`); a decision
-  cannot be forged, transplanted to another job, or altered without detection, given the
-  signing key is not known to the attacker.
+- **Tampering with stored approval *decisions* or task definitions.** Each approval
+  decision is HMAC-signed, bound to its job id and canonical `jobContentHash`
+  (`cli/src/runtime/approvalJobBinding.ts`, `cli/src/runtime/approvalDecisionSigning.ts`),
+  and re-verified at approval, release, and execution so an attacker cannot swap a Task's
+  instruction, capabilities, worker, procedure, or web-search query after approval.
+- **Per-person asymmetric approval co-signing (opt-in via `/my-key`).** A person may enrol
+  a local password-encrypted Ed25519 keypair (`scrypt` `N=32768` + AES-256-GCM with AAD;
+  `cli/src/identity/personSigningKeys.ts`). Once active, approvals co-sign with Ed25519,
+  retired keys keep older approvals verifiable, revoked keys fail closed, and the approval
+  gate blocks signature-stripping downgrades even against an attacker holding
+  `APPROVAL_SIGNING_SECRET`.
+- **Tampering with Operational Memory or cross-client memory leakage.** Every Operational
+  Memory entry is HMAC-signed on write (`cli/src/memory/operationalMemory.ts`); altered or
+  unsigned/stripped entries are excluded fail-closed from AI prompts and surfaced as
+  `[ALERT]` in `/governance`. Entries tagged with `clientId` and/or `workId` require both
+  matching context fields and never cross client or matter boundaries.
+- **Tampering, deletion, or reordering inside the runtime event log.** Runtime events are
+  hash-chained (`prevHash` → canonical SHA-256 `eventHash`) and HMAC-signed with strictly
+  monotonic sequence numbers (`cli/src/runtime/runtimeEventLog.ts`). Edits, deletions,
+  reordering, or unsigned entries surface as `[ALERT]` in `/governance` and fail backup
+  integrity checks.
+- **DNS rebinding, IPv4-mapped IPv6 SSRF, loopback HTTP, and oversized web-search bodies.**
+  Outbound HTTPS resolves DNS once, blocks private/loopback/IPv4-mapped IPv6 targets, and
+  pins the connection IP + `Host` header + TLS SNI (`cli/src/integrations/httpCapabilityAdapter.ts`).
+  Loopback `http://localhost` is blocked by default and refused in production, off-terminal,
+  law-practice, locked-work, and no-AI workspaces (`refuseLoopbackHttp`). Governed Web Search
+  enforces a streaming byte ceiling before buffering (`cli/src/integrations/webSearch.ts`).
+- **Safe local backup & manifest verification.** `npm run backup` snapshots SQLite via
+  `better-sqlite3`'s online backup API (never raw live file copies), runs SQLite
+  `PRAGMA quick_check` plus audit-chain and memory checks, and writes an HMAC-signed SHA-256
+  manifest (`cli/src/storage/verifiedBackup.ts`, `docs/BACKUP_AND_RECOVERY.md`);
+  `npm run backup -- --verify` rejects tampered files, forged manifests, and symlinks.
 - **Forging approval from nothing.** The approval gate never trusts the stored `status`
   field; it recomputes from signature-verified decisions and requires at least one
   authentic approval (`cli/src/runtime/approvalGate.ts`).
@@ -154,8 +182,11 @@ deployment, and the product should not be represented as such.
      the file path. Until verified identity ships, "a person signed off" means a person was
      recorded, not verified.
 
-5. **Loopback network surface.** Agent-supplied capability URLs may still reach
-   `http://localhost` services. The off-terminal sign-off listener binds only `127.0.0.1`
+5. **Loopback network surface.** Agent-supplied capability URLs are now blocked from
+   `http://localhost` / `127.0.0.1` / `[::1]` by default and require explicit
+   `ARTURO_HTTP_ALLOW_LOOPBACK=true` in non-production, non-law-practice, non-off-terminal
+   dev workspaces (`refuseLoopbackHttp`). Outbound HTTPS pins the validated public IP and
+   blocks IPv4-mapped IPv6 loopback/private addresses. The off-terminal sign-off listener binds only `127.0.0.1`
    and serves only pairing and the sign-off or set-aside of one result. Behind a tunnel
    every request arrives from loopback, so the socket address is used only to reject
    anything that is not loopback; it is never treated as proof that the person is at the
@@ -163,13 +194,16 @@ deployment, and the product should not be represented as such.
    host computer; a hosted relay that can decrypt the draft is not used. Rate limits apply
    globally and per token. Do not run Arturo on a shared or multi-user host.
 
-6. **Multi-tenant isolation, tamper-proof audit, backup/retention/recovery.** Not provided.
-   "Persistent records" are durable, not compliance-grade tamper-evident audit.
-   The `/reset` copy and the reset record are durable but not tamper-proof. A wipe by the
-   owner, with the copy declined (and the "keep signed records" setting off, and no legal
-   hold), destroys signed history, and that is the business's responsibility. Backup,
-   retention and recovery are still not provided as a product, and still sit in the
-   direction of travel below as a prerequisite for any public or hosted offering.
+6. **Multi-tenant isolation, external audit anchoring, and hosted retention.** Multi-tenant
+   isolation is not provided. `npm run backup` now provides safe local online SQLite
+   snapshots with HMAC-signed SHA-256 manifests and plain-English recovery checklists
+   (`docs/BACKUP_AND_RECOVERY.md`), and the runtime event log is hash-chained and
+   HMAC-signed. Residual local-host limits: an attacker with filesystem write access can
+   still silently truncate trailing events at the end of `runtime-events.json` (detecting
+   tail truncation requires an external append-only anchor), and a wipe by the owner with
+   the copy declined (and "keep signed records" off, with no legal hold) destroys local
+   signed history — keeping encrypted off-machine backups remains the business's
+   responsibility.
 7. **Bot mode never counts as a person.** Since 1 Dec 2026 (fences work list B6 and B7)
    the bot operator (`cli/src/bot/botOperator.ts`, `cli/src/identity/botOperatorIdentity.ts`)
    is registered as its own Worker kind, `bot`: not a person and not an AI worker. It is

@@ -507,11 +507,21 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     whenToUse: ["Like clicking 'Your account' — to check who you are signed in as, your role and permissions, and how to change your password or sign out."],
     workflow: [
       "Verifies your active terminal session live against the identity store.",
-      "Shows your name, role, business, what you can approve or sign off, and account actions (change password, invite someone, or sign out).",
+      "Shows your name, role, business, what you can approve or sign off, and account actions (personal key, change password, invite someone, or sign out).",
     ],
     verification: ["Confirm the shown name and role match who is using the terminal."],
     failures: ["If nobody is signed in, /me tells you plainly and shows /sign-in and /owner-password."],
     boundaries: ["Read-only account summary; changes no state and makes no model calls."],
+  },
+  "/my-key": {
+    whenToUse: ["When you want your approvals to be signed with your own personal Ed25519 key (not only the shared computer key), or to unlock, replace, or cancel a lost key."],
+    workflow: [
+      "Shows your current personal key status and whether it is unlocked for this terminal session.",
+      "Guides you by number with hidden-password prompts to set up, unlock, lock, replace (rotate), or cancel (revoke) your key.",
+    ],
+    verification: ["Run /me and confirm Personal key shows Active (<key-id>, enrolled <date>)."],
+    failures: ["Refuses interactive setup when not signed in or when running in a non-interactive shell; wrong passwords never unlock the key."],
+    boundaries: ["Your private key is encrypted with scrypt + AES-256-GCM on disk and evicted from memory when you lock it or run /sign-out."],
   },
   "/whoami": {
     whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],
