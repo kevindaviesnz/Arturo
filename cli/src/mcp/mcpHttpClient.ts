@@ -30,9 +30,20 @@ import {
   type HttpHostnameResolver,
 } from "../integrations/httpCapabilityAdapter";
 import { appendRuntimeEventToStore } from "../runtime/runtimeEventStore";
+import { getApprovalChain } from "../runtime/approvalChainStore";
+import { resolveApprovalGate } from "../runtime/approvalGate";
+import { computeApprovalJobContentHash } from "../runtime/approvalJobBinding";
+import { getJob } from "../runtime/jobQueue";
 import { tryLoadDefaultApiSecretStore } from "../storage/apiSecretRepository";
+import {
+  reserveMcpWriteExecution,
+  updateMcpWriteExecutionStatus,
+} from "../storage/mcpWriteExecutionRepository";
 import { getMcpServerStanding } from "./mcpRegistry";
 import {
+  canonicalizeJsonValue,
+  effectivePinnedAccessMode,
+  shortPinFingerprint,
   verifyPinnedMcpTool,
   type McpToolDescriptor,
 } from "./mcpToolPinning";
@@ -86,6 +97,19 @@ export type McpToolCallEvidence = {
 
 export type McpToolCallResult =
   | { readonly ok: true; readonly evidence: McpToolCallEvidence }
+  | { readonly ok: false; readonly error: string };
+
+export type McpWriteCallEvidence = McpToolCallEvidence & {
+  readonly accessMode: "write";
+  readonly jobId: string;
+  readonly jobContentHash: string;
+  readonly approvedBy: string;
+  readonly personalKeyId?: string;
+  readonly idempotencyKey: string;
+};
+
+export type McpWriteCallResult =
+  | { readonly ok: true; readonly evidence: McpWriteCallEvidence }
   | { readonly ok: false; readonly error: string };
 
 function defaultFetchAdapter(): HttpFetchFunction {
@@ -203,6 +227,7 @@ async function sendMcpJsonRpc(input: {
   readonly method: string;
   readonly params?: Readonly<Record<string, unknown>>;
   readonly sessionId?: string;
+  readonly idempotencyKey?: string;
   readonly secretName?: string;
   readonly secretStore?: ApiSecretStore;
   readonly fetchFn?: HttpFetchFunction;
@@ -238,10 +263,12 @@ async function sendMcpJsonRpc(input: {
   };
 
   const safeOutgoingSessionId = sanitizeMcpSessionId(input.sessionId);
+  const safeIdempotencyKey = sanitizeMcpSessionId(input.idempotencyKey);
   const extraHeaders: Record<string, string> = {
     Accept: "application/json, text/event-stream",
     "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
     ...(safeOutgoingSessionId ? { "Mcp-Session-Id": safeOutgoingSessionId } : {}),
+    ...(safeIdempotencyKey ? { "X-Idempotency-Key": safeIdempotencyKey } : {}),
   };
 
   const prepareOptions = () => {
@@ -386,7 +413,7 @@ export async function discoverRemoteMcpTools(input: {
     params: {
       protocolVersion: MCP_PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: "arturo", version: "0.8.1" },
+      clientInfo: { name: "arturo", version: "0.9.0" },
     },
     secretName: input.secretName,
     secretStore: input.secretStore,
@@ -475,6 +502,12 @@ export async function callPinnedMcpTool(input: {
     return {
       ok: false,
       error: `[BLOCKED] Tool "${input.toolName}" is not locked on "${server.name}". Run /mcp pin "${server.name}" as the owner first. Nothing was run.`,
+    };
+  }
+  if (effectivePinnedAccessMode(pinned) === "write") {
+    return {
+      ok: false,
+      error: `[BLOCKED] Tool "${pinned.name}" on "${server.name}" is a WRITE tool and cannot run in a read-only mcp.call step. Use an approval-gated mcp.write step instead. Nothing was sent.`,
     };
   }
 
@@ -577,6 +610,389 @@ export async function callPinnedMcpTool(input: {
       serverName: server.name,
       toolName: pinned.name,
       pinnedSha256: pinned.sha256,
+      isError,
+    },
+  });
+
+  return { ok: true, evidence };
+}
+
+/**
+ * Computes a deterministic SHA-256 idempotency key for one approved MCP write
+ * invocation so retries or replays of the same Job/step never double-fire.
+ *
+ * PURE: No side effects.
+ */
+export function computeMcpWriteIdempotencyKey(input: {
+  readonly enterpriseId: string;
+  readonly jobId: string;
+  readonly procedureRef?: string;
+  readonly stepIndex: number;
+  readonly serverName: string;
+  readonly toolName: string;
+  readonly arguments?: Readonly<Record<string, unknown>>;
+}): string {
+  const canonical = canonicalizeJsonValue({
+    purpose: "mcp-write-idempotency",
+    version: 1,
+    enterpriseId: input.enterpriseId,
+    jobId: input.jobId,
+    procedureRef: input.procedureRef ?? null,
+    stepIndex: input.stepIndex,
+    serverName: input.serverName,
+    toolName: input.toolName,
+    arguments: input.arguments ?? {},
+  });
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonical), "utf8")
+    .digest("hex");
+}
+
+/**
+ * Invokes one owner-pinned WRITE MCP tool over Streamable HTTP under Arturo's
+ * 7 fail-closed consequential write gates:
+ *   1. Enrolled server HMAC verification (`state === "verified"`).
+ *   2. Explicit write-pinned tool check (`accessMode === "write"`).
+ *   3. Live Job verification (`enterpriseId` + `procedureRef` binding).
+ *   4. Canonical `resolveApprovalGate(job, chain, true) === "approved"` (H1
+ *      `jobContentHash` + H2 Ed25519 co-signature verification when enrolled).
+ *   5. Optional `requirePersonalKey` strict Ed25519 co-signature requirement.
+ *   6. Live remote `tools/list` SHA-256 anti-rug-pull pin verification.
+ *   7. Atomic SQLite idempotency key reservation BEFORE outbound HTTPS I/O.
+ *
+ * SIDE EFFECT: Reads Job/Approval/MCP SQLite state, reserves an idempotency row
+ * in `mcp_write_executions`, performs allowlisted HTTPS POST requests, and
+ * appends a hash-chained runtime audit event.
+ */
+export async function callPinnedMcpWriteTool(input: {
+  readonly enterpriseId: string;
+  readonly jobId: string;
+  readonly procedureRef?: string;
+  readonly stepIndex?: number;
+  readonly serverName: string;
+  readonly toolName: string;
+  readonly arguments?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey?: string;
+  readonly requirePersonalKey?: boolean;
+  readonly secretStore?: ApiSecretStore;
+  readonly fetchFn?: HttpFetchFunction;
+  readonly resolver?: HttpHostnameResolver;
+  readonly timeoutMs?: number;
+  readonly verifyLivePin?: boolean;
+  readonly now?: number;
+}): Promise<McpWriteCallResult> {
+  const now = input.now ?? Date.now();
+  const enterpriseId = input.enterpriseId.trim();
+  const jobId = input.jobId.trim();
+  const serverName = input.serverName.trim();
+  const toolName = input.toolName.trim();
+  const stepIndex =
+    typeof input.stepIndex === "number" && Number.isInteger(input.stepIndex) && input.stepIndex >= 0
+      ? input.stepIndex
+      : 0;
+
+  // 1. Server HMAC verification.
+  const standing = getMcpServerStanding(enterpriseId, serverName);
+  if (standing.state === "none") {
+    return {
+      ok: false,
+      error: `[BLOCKED] External tool server "${serverName}" is not connected. Nothing was sent.`,
+    };
+  }
+  if (standing.state === "tampered") {
+    appendRuntimeEventToStore({
+      id: crypto.randomUUID(),
+      type: "mcp.write_refused",
+      level: "warn",
+      message: `MCP write blocked: server "${serverName}" failed tamper check.`,
+      timestamp: now,
+      payload: { enterpriseId, jobId, serverName, toolName, reason: standing.reason },
+    });
+    return {
+      ok: false,
+      error: `[ALERT] External tool server "${serverName}" failed tamper check (${standing.reason}). Nothing was sent.`,
+    };
+  }
+
+  // 2. Explicit write-pinned tool check.
+  const server = standing.server;
+  const pinned = server.pinnedTools.find((t) => t.name === toolName);
+  if (!pinned) {
+    return {
+      ok: false,
+      error: `[BLOCKED] Write tool "${toolName}" is not locked on "${server.name}". Run /mcp pin "${server.name}" --tool "${toolName}" --allow-write as the owner first. Nothing was sent.`,
+    };
+  }
+  if (effectivePinnedAccessMode(pinned) !== "write") {
+    return {
+      ok: false,
+      error: `[BLOCKED] Tool "${pinned.name}" on "${server.name}" is locked as read-only, not a write tool. Use mcp.call for read-only tools. Nothing was sent.`,
+    };
+  }
+
+  // 3. Live Job & Procedure binding verification.
+  const job = getJob(jobId);
+  if (!job) {
+    return {
+      ok: false,
+      error: `[BLOCKED] External write "${server.name}/${pinned.name}" requires an existing approved Task (Task "${jobId}" was not found). Nothing was sent.`,
+    };
+  }
+  if (job.enterpriseId !== enterpriseId) {
+    return {
+      ok: false,
+      error: `[BLOCKED] Task ${job.id} is not bound to business ${enterpriseId} and cannot authorize external writes for it. Nothing was sent.`,
+    };
+  }
+  if (
+    (input.procedureRef && job.procedureRef !== input.procedureRef) ||
+    (!input.procedureRef && job.procedureRef)
+  ) {
+    return {
+      ok: false,
+      error: `[BLOCKED] Task ${job.id} Procedure binding mismatch (expected ${job.procedureRef ?? "(none)"}, got ${input.procedureRef ?? "(none)"}). Nothing was sent.`,
+    };
+  }
+
+  // 4. H1 jobContentHash + H2 Ed25519 canonical approval gate verification.
+  const chain = getApprovalChain(job.id);
+  const gateState = resolveApprovalGate(job, chain, true);
+  if (gateState !== "approved" || !chain) {
+    appendRuntimeEventToStore({
+      id: crypto.randomUUID(),
+      type: "mcp.write_refused",
+      level: "warn",
+      message: `MCP write ${server.name}/${pinned.name} blocked: Task ${job.id} approval gate is ${gateState}.`,
+      timestamp: now,
+      payload: { enterpriseId, jobId: job.id, serverName: server.name, toolName: pinned.name, gateState },
+    });
+    return {
+      ok: false,
+      error: `[BLOCKED] External write "${server.name}/${pinned.name}" requires a verified human go-ahead for ${job.id} (status: ${gateState}). Run /approve ${job.id} first. Nothing was sent.`,
+    };
+  }
+
+  // Only release go-aheads (never post-result review decisions) may authorize external writes.
+  const releaseApprovals = chain.decisions.filter(
+    (d) => d.decision === "approved" && d.kind !== "review"
+  );
+  const approvedDecision = releaseApprovals[releaseApprovals.length - 1];
+  if (!approvedDecision || releaseApprovals.length < chain.requiredApprovals) {
+    return {
+      ok: false,
+      error: `[BLOCKED] External write "${server.name}/${pinned.name}" found no verified release go-ahead on ${job.id}. Nothing was sent.`,
+    };
+  }
+
+  // 5. Optional strict H2 personal Ed25519 co-signature policy (enforced across required approvers).
+  if (input.requirePersonalKey === true) {
+    const coSignedCount = releaseApprovals.filter(
+      (d) => Boolean(d.personalKeyId && d.personalSignature)
+    ).length;
+    if (coSignedCount < chain.requiredApprovals) {
+      appendRuntimeEventToStore({
+        id: crypto.randomUUID(),
+        type: "mcp.write_refused",
+        level: "warn",
+        message: `MCP write ${server.name}/${pinned.name} blocked: personal Ed25519 co-signature required for ${job.id}.`,
+        timestamp: now,
+        payload: { enterpriseId, jobId: job.id, serverName: server.name, toolName: pinned.name },
+      });
+      return {
+        ok: false,
+        error: `[BLOCKED] External write "${server.name}/${pinned.name}" requires a personal signing key co-signature (/my-key). Nothing was sent.`,
+      };
+    }
+  }
+
+  const jobContentHash = computeApprovalJobContentHash(job);
+
+  // 6. Live remote anti-rug-pull SHA-256 verification BEFORE reserving idempotency or sending tools/call.
+  let activeSessionId: string | undefined;
+  if (input.verifyLivePin !== false) {
+    const discovered = await discoverRemoteMcpTools({
+      url: server.url,
+      secretName: server.secretName,
+      secretStore: input.secretStore,
+      fetchFn: input.fetchFn,
+      resolver: input.resolver,
+      timeoutMs: input.timeoutMs,
+    });
+    if (!discovered.ok) {
+      return {
+        ok: false,
+        error: `[BLOCKED] Could not verify locked write tool "${pinned.name}" on "${server.name}": ${discovered.error}`,
+      };
+    }
+    activeSessionId = discovered.sessionId;
+    const remoteTool = discovered.tools.find((t) => t.name === pinned.name);
+    if (!remoteTool) {
+      return {
+        ok: false,
+        error: `[ALERT] Locked write tool "${pinned.name}" is no longer advertised by "${server.name}". Nothing was sent.`,
+      };
+    }
+    const pinCheck = verifyPinnedMcpTool({
+      serverName: server.name,
+      pinned,
+      remoteTool,
+    });
+    if (!pinCheck.ok) {
+      appendRuntimeEventToStore({
+        id: crypto.randomUUID(),
+        type: "mcp.write_refused",
+        level: "warn",
+        message: `MCP write rug-pull drift detected for "${pinned.name}" on "${server.name}".`,
+        timestamp: now,
+        payload: {
+          enterpriseId,
+          jobId: job.id,
+          serverName: server.name,
+          toolName: pinned.name,
+          expectedHash: pinCheck.expectedHash,
+          actualHash: pinCheck.actualHash,
+        },
+      });
+      return { ok: false, error: pinCheck.reason };
+    }
+  }
+
+  // 7. Atomic SQLite idempotency reservation BEFORE network I/O.
+  const customKey = sanitizeMcpSessionId(input.idempotencyKey);
+  const idempotencyKey =
+    customKey ??
+    computeMcpWriteIdempotencyKey({
+      enterpriseId,
+      jobId: job.id,
+      procedureRef: input.procedureRef ?? job.procedureRef,
+      stepIndex,
+      serverName: server.name,
+      toolName: pinned.name,
+      arguments: input.arguments,
+    });
+
+  const reservation = reserveMcpWriteExecution({
+    idempotencyKey,
+    enterpriseId,
+    jobId: job.id,
+    procedureRef: input.procedureRef ?? job.procedureRef ?? null,
+    stepIndex,
+    serverName: server.name,
+    toolName: pinned.name,
+    pinnedSha256: pinned.sha256,
+    jobContentHash,
+    approvedBy: approvedDecision.worker,
+    personalKeyId: approvedDecision.personalKeyId ?? null,
+    executedAt: now,
+  });
+
+  if (!reservation.reserved) {
+    appendRuntimeEventToStore({
+      id: crypto.randomUUID(),
+      type: "mcp.write_refused",
+      level: "warn",
+      message: `Duplicate MCP write blocked for ${server.name}/${pinned.name} on ${job.id}.`,
+      timestamp: now,
+      payload: {
+        enterpriseId,
+        jobId: job.id,
+        serverName: server.name,
+        toolName: pinned.name,
+        idempotencyKey,
+        priorStatus: reservation.existing.status,
+      },
+    });
+    return {
+      ok: false,
+      error: `[BLOCKED] External write "${server.name}/${pinned.name}" for ${job.id} already ran (idempotency key ${shortPinFingerprint(idempotencyKey)}). Nothing was sent again.`,
+    };
+  }
+
+  const rpc = await sendMcpJsonRpc({
+    url: server.url,
+    method: "tools/call",
+    params: {
+      name: pinned.name,
+      arguments: input.arguments ?? {},
+    },
+    sessionId: activeSessionId,
+    idempotencyKey,
+    secretName: server.secretName,
+    secretStore: input.secretStore,
+    fetchFn: input.fetchFn,
+    resolver: input.resolver,
+    timeoutMs: input.timeoutMs,
+  });
+
+  if (!rpc.ok) {
+    updateMcpWriteExecutionStatus(idempotencyKey, "transport_failed");
+    appendRuntimeEventToStore({
+      id: crypto.randomUUID(),
+      type: "mcp.write_executed",
+      level: "warn",
+      message: `MCP write ${server.name}/${pinned.name} transport failed after reservation (${shortPinFingerprint(idempotencyKey)}).`,
+      timestamp: now,
+      payload: {
+        enterpriseId,
+        jobId: job.id,
+        jobContentHash,
+        approvedBy: approvedDecision.worker,
+        personalKeyId: approvedDecision.personalKeyId ?? null,
+        serverName: server.name,
+        toolName: pinned.name,
+        pinnedSha256: pinned.sha256,
+        idempotencyKey,
+        status: "transport_failed",
+        error: rpc.error,
+      },
+    });
+    return {
+      ok: false,
+      error: `MCP write "${pinned.name}" on "${server.name}" failed after idempotency reservation (${shortPinFingerprint(idempotencyKey)}): ${rpc.error}`,
+    };
+  }
+
+  const resultObj =
+    rpc.result && typeof rpc.result === "object"
+      ? (rpc.result as { content?: unknown; isError?: unknown })
+      : { content: rpc.result, isError: false };
+  const isError = resultObj.isError === true;
+  updateMcpWriteExecutionStatus(idempotencyKey, isError ? "remote_error" : "completed");
+
+  const evidence: McpWriteCallEvidence = {
+    provenance: `mcp-write:${server.name}/${pinned.name}`,
+    verified: false,
+    accessMode: "write",
+    serverName: server.name,
+    toolName: pinned.name,
+    pinnedSha256: pinned.sha256,
+    jobId: job.id,
+    jobContentHash,
+    approvedBy: approvedDecision.worker,
+    ...(approvedDecision.personalKeyId ? { personalKeyId: approvedDecision.personalKeyId } : {}),
+    idempotencyKey,
+    isError,
+    content: resultObj.content ?? rpc.result,
+    calledAt: now,
+  };
+
+  appendRuntimeEventToStore({
+    id: crypto.randomUUID(),
+    type: "mcp.write_executed",
+    level: isError ? "warn" : "info",
+    message: `Executed approved MCP write ${server.name}/${pinned.name} for ${job.id} (approved by ${approvedDecision.worker}).`,
+    timestamp: now,
+    payload: {
+      enterpriseId,
+      jobId: job.id,
+      jobContentHash,
+      approvedBy: approvedDecision.worker,
+      personalKeyId: approvedDecision.personalKeyId ?? null,
+      serverName: server.name,
+      toolName: pinned.name,
+      pinnedSha256: pinned.sha256,
+      idempotencyKey,
       isError,
     },
   });

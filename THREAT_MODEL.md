@@ -86,20 +86,29 @@ host, the terminal and the data directory stay the operator's.
   (`cli/src/procedures/`). A poisoned task queue can therefore at most *reference* a
   Procedure; it cannot smuggle executable instructions, and a Procedure demanding
   unauthorized capabilities fails closed.
-- **MCP rug-pull tool mutations and external-client governance bypasses (`v0.8.0`).**
+- **MCP rug-pull tool mutations, unauthorized external writes, and external-client governance bypasses (`v0.8.0`–`v0.9.0`).**
   Remote MCP servers enrolled via `/mcp` are stored in SQLite (`mcp_servers`) with
   HMAC-SHA256 integrity signing (`cli/src/mcp/mcpRegistry.ts`), restricted to HTTPS hosts
   in `ARTURO_HTTP_ALLOWED_HOSTS` (with DNS IP pinning, IPv4-mapped IPv6/loopback SSRF
-  blocking, and a 256 KB streaming byte cap), and restricted to read-only tools whose
-  canonical `{ name, title, description, inputSchema, annotations }` JSON is pinned by
-  SHA-256 (`cli/src/mcp/mcpToolPinning.ts`). Before every `tools/call`, live `tools/list`
-  verification fails closed with `[ALERT]` if any tool definition drifted since owner
-  pinning (`cli/src/mcp/mcpHttpClient.ts`). Arturo's local `stdio` MCP server
-  (`npm run mcp:server`, `cli/src/mcp/mcpStdioServer.ts`) exposes strictly 6 bounded
-  read/submit tools routed through canonical `createTask` and exposes **zero** tools for
-  approvals, sign-offs, policy/budget/MCP edits, or resets. Residual boundaries: `v0.8.0`
-  does not execute write MCP tools or spawn local third-party `stdio` child processes, and
-  `mcp_servers` HMAC signing shares the local signing-key caveat in item 1 below.
+  blocking, 256 KB streaming byte cap, CRLF-sanitized `Mcp-Session-Id` forwarding, and
+  symlink-checked encrypted `api-secrets.json` loading), and pinned by canonical SHA-256
+  over `{ name, title, description, inputSchema, annotations }` (`cli/src/mcp/mcpToolPinning.ts`).
+  Bulk `/mcp pin` locks only tools explicitly declaring `readOnlyHint: true`; write tools
+  require explicit single-tool owner pinning (`--tool "<name>" --allow-write`, plus
+  `--allow-destructive` when `destructiveHint: true`), can never run via read-only
+  `mcp.call`, and execute exclusively via deterministic `mcp.write` Procedure steps
+  requiring `web` + `execution` capabilities, a live approved Job whose H1 `jobContentHash`
+  + H2 personal Ed25519 co-signature verify via `resolveApprovalGate`, live `tools/list`
+  SHA-256 pin verification, and atomic SQLite idempotency reservation in
+  `mcp_write_executions` prior to outbound HTTPS I/O (`cli/src/mcp/mcpHttpClient.ts`).
+  Arturo's local `stdio` MCP server (`npm run mcp:server`, `cli/src/mcp/mcpStdioServer.ts`)
+  exposes strictly 6 bounded read/submit tools routed through canonical `createTask` and
+  exposes **zero** tools for approvals, sign-offs, policy/budget/MCP edits, or resets.
+  Residual boundaries: Arturo still refuses to spawn local third-party `stdio` child MCP
+  processes without OS/container sandboxing, remote SaaS writes are non-transactional across
+  networks (idempotency prevents Arturo-side duplicate sends rather than providing automatic
+  remote rollback), and `mcp_servers` HMAC signing shares the local signing-key caveat in
+  item 1 below.
 
 ## What the controls do NOT defend against (current limitations)
 

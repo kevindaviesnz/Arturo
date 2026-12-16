@@ -96,6 +96,7 @@ import { clearOwnerRecovery } from "../identity/ownerRecoveryCode";
 import { clearBusinessBudgets } from "../llm/budgetPolicy";
 import { clearCostLedger } from "../llm/costLedger";
 import { clearMcpServers } from "../mcp/mcpRegistry";
+import { clearPersistedMcpWriteExecutions } from "../storage/mcpWriteExecutionRepository";
 
 export type ResetEntry = {
   readonly id: string;
@@ -164,6 +165,7 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("business-budgets", "cloud AI spend budgets", ["business_budgets"], ["budgetPolicyRepository"], clearBusinessBudgets),
   db("llm-usage-ledger", "recorded model token and cost history", ["llm_usage_ledger"], ["costLedgerRepository"], clearCostLedger),
   db("mcp-servers", "connected external tool servers (MCP)", ["mcp_servers"], ["mcpServerRepository"], clearMcpServers),
+  db("mcp-write-executions", "recorded MCP write idempotency keys", ["mcp_write_executions"], ["mcpWriteExecutionRepository"], clearPersistedMcpWriteExecutions),
   db("artefacts", "artefacts", ["artefacts", "artefact_versions"], ["artefactRepository"], clearArtefacts),
   db("memory", "Operational Memory", ["operational_memory"], ["operationalMemoryRepository"], clearOperationalMemory),
   db("notifications", "notifications", ["notifications"], ["notificationRepository"], clearNotifications),

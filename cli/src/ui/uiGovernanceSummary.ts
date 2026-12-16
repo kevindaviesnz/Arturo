@@ -29,6 +29,7 @@ import {
 import { summarizeEnterpriseCloudSpend } from "../llm/costLedger";
 import { formatEstimatedUsd } from "../llm/modelPricing";
 import { listAllMcpServerStandings } from "../mcp/mcpRegistry";
+import { effectivePinnedAccessMode } from "../mcp/mcpToolPinning";
 import { getWebSearchConfiguration } from "../integrations/webSearchConfig";
 import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { getModelRoutingStatus } from "../llm/modelRouting";
@@ -309,8 +310,22 @@ export function formatLiveGovernancePostureLines(
     if (verified.length === 0) {
       return "MCP tools:         None connected";
     }
-    const totalPinned = verified.reduce((sum, s) => sum + s.server.pinnedTools.length, 0);
-    return `MCP tools:         ${verified.length} server${verified.length === 1 ? "" : "s"} · ${totalPinned} locked read-only tool${totalPinned === 1 ? "" : "s"}`;
+    const readOnlyPinned = verified.reduce(
+      (sum, s) =>
+        sum +
+        s.server.pinnedTools.filter((t) => effectivePinnedAccessMode(t) === "read-only").length,
+      0
+    );
+    const writePinned = verified.reduce(
+      (sum, s) =>
+        sum +
+        s.server.pinnedTools.filter((t) => effectivePinnedAccessMode(t) === "write").length,
+      0
+    );
+    if (writePinned > 0) {
+      return `MCP tools:         ${verified.length} server${verified.length === 1 ? "" : "s"} · ${readOnlyPinned} read-only · ${writePinned} write tool${writePinned === 1 ? "" : "s"} (human /approve required)`;
+    }
+    return `MCP tools:         ${verified.length} server${verified.length === 1 ? "" : "s"} · ${readOnlyPinned} locked read-only tool${readOnlyPinned === 1 ? "" : "s"}`;
   })();
 
   return [

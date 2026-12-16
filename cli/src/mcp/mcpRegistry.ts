@@ -36,6 +36,7 @@ import {
   canonicalizeJsonValue,
   createPinnedMcpTool,
   isToolAllowedForReadOnlyPinning,
+  isToolAllowedForWritePinning,
   type McpToolDescriptor,
   type PinnedMcpTool,
 } from "./mcpToolPinning";
@@ -100,7 +101,11 @@ function isValidPinnedTool(raw: unknown): raw is PinnedMcpTool {
     Number.isFinite(candidate.pinnedAt) &&
     typeof candidate.pinnedBy === "string" &&
     candidate.pinnedBy.trim().length > 0 &&
-    (candidate.title === undefined || typeof candidate.title === "string")
+    (candidate.title === undefined || typeof candidate.title === "string") &&
+    (candidate.accessMode === undefined ||
+      candidate.accessMode === "read-only" ||
+      candidate.accessMode === "write") &&
+    (candidate.destructive === undefined || typeof candidate.destructive === "boolean")
   );
 }
 
@@ -342,12 +347,15 @@ export function pinMcpServerTools(input: {
   readonly tools: readonly McpToolDescriptor[];
   readonly pinnedBy: string;
   readonly replaceExisting?: boolean;
+  readonly allowWrite?: boolean;
+  readonly allowDestructive?: boolean;
   readonly now?: number;
 }):
   | {
       readonly ok: true;
       readonly server: McpServerRecord;
       readonly pinnedCount: number;
+      readonly pinnedWriteCount: number;
       readonly skippedWriteTools: readonly { readonly name: string; readonly reason: string }[];
     }
   | { readonly ok: false; readonly reason: string } {
@@ -362,6 +370,19 @@ export function pinMcpServerTools(input: {
     return {
       ok: false,
       reason: "Only the business owner can add, lock, or remove external tool servers.",
+    };
+  }
+  if (input.allowDestructive && !input.allowWrite) {
+    return {
+      ok: false,
+      reason: "--allow-destructive also requires --allow-write and a single named --tool.",
+    };
+  }
+  if (input.allowWrite && input.tools.length !== 1) {
+    return {
+      ok: false,
+      reason:
+        "Write tools must be locked one at a time. Name one specific tool with --tool \"<tool-name>\" --allow-write.",
     };
   }
 
@@ -387,18 +408,45 @@ export function pinMcpServerTools(input: {
   }
 
   let pinnedCount = 0;
+  let pinnedWriteCount = 0;
   for (const tool of input.tools) {
-    const check = isToolAllowedForReadOnlyPinning(tool);
-    if (!check.ok) {
-      skippedWriteTools.push({
-        name: typeof tool.name === "string" && tool.name.trim() ? tool.name.trim() : "(unnamed)",
-        reason: check.reason,
+    const readOnlyCheck = isToolAllowedForReadOnlyPinning(tool);
+    if (readOnlyCheck.ok) {
+      const pinned = createPinnedMcpTool({
+        tool,
+        pinnedBy,
+        accessMode: "read-only",
+        pinnedAt: now,
       });
+      nextByName.set(pinned.name, pinned);
+      pinnedCount += 1;
       continue;
     }
-    const pinned = createPinnedMcpTool({ tool, pinnedBy, pinnedAt: now });
-    nextByName.set(pinned.name, pinned);
-    pinnedCount += 1;
+
+    if (input.allowWrite) {
+      const writeCheck = isToolAllowedForWritePinning(tool, {
+        allowDestructive: input.allowDestructive === true,
+      });
+      if (!writeCheck.ok) {
+        return { ok: false, reason: writeCheck.reason };
+      }
+      const pinned = createPinnedMcpTool({
+        tool,
+        pinnedBy,
+        accessMode: "write",
+        destructive: writeCheck.destructive,
+        pinnedAt: now,
+      });
+      nextByName.set(pinned.name, pinned);
+      pinnedCount += 1;
+      pinnedWriteCount += 1;
+      continue;
+    }
+
+    skippedWriteTools.push({
+      name: typeof tool.name === "string" && tool.name.trim() ? tool.name.trim() : "(unnamed)",
+      reason: readOnlyCheck.reason,
+    });
   }
 
   if (pinnedCount === 0 && input.tools.length > 0 && skippedWriteTools.length > 0) {
@@ -428,6 +476,7 @@ export function pinMcpServerTools(input: {
     ok: true,
     server: signed,
     pinnedCount,
+    pinnedWriteCount,
     skippedWriteTools,
   };
 }
