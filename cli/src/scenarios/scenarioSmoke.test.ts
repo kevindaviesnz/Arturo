@@ -66,6 +66,20 @@ import {
   verifyBackupManifest,
 } from "../storage/verifiedBackup";
 import { formatLiveGovernancePostureLines } from "../ui/uiGovernanceSummary";
+import {
+  clearBusinessBudgets,
+  evaluateTaskSpendThreshold,
+  refuseCloudCallForBudget,
+  setBusinessBudget,
+} from "../llm/budgetPolicy";
+import {
+  clearCostLedger,
+  formatJobSpendInspectLine,
+  recordLlmCallCost,
+  summarizeJobSpend,
+} from "../llm/costLedger";
+import { handleBudgetCommand } from "../ui/uiBudgetCommand";
+import { runtimeDb } from "../storage/runtimeDatabase";
 
 describe("deterministic end-to-end trust & backup smoke test", () => {
   let tempDir: string;
@@ -81,6 +95,8 @@ describe("deterministic end-to-end trust & backup smoke test", () => {
     clearOperationalMemory();
     clearRuntimeEventStore();
     clearPracticeSettings();
+    clearBusinessBudgets();
+    clearCostLedger();
   });
 
   afterEach(() => {
@@ -254,7 +270,96 @@ describe("deterministic end-to-end trust & backup smoke test", () => {
     expect(govLines).toContain("Memory");
     expect(govLines).toContain("Signed & client-isolated");
 
-    // 6. Item 9: Online SQLite backup + SHA-256 manifest verification.
+    // 6. v0.7.0: Persistent cost ledger, HMAC-signed budget gate, `/budget`, and tamper fail-closed.
+    const budgetSet = setBusinessBudget({
+      enterpriseId: enterprise.id,
+      dailyLimitUsd: 5.0,
+      monthlyLimitUsd: 50.0,
+      taskApprovalThresholdUsd: 0.05,
+      updatedBy: "Principal Lawyer",
+    });
+    expect(budgetSet.ok).toBe(true);
+
+    recordLlmCallCost({
+      enterpriseId: enterprise.id,
+      jobId: job.id,
+      provider: "anthropic",
+      model: "claude-sonnet-4-6",
+      inputTokens: 1_000_000,
+      outputTokens: 200_000, // ~$3.00 + $3.00 = $6.00 > $5.00 daily limit
+    });
+
+    const jobSpend = summarizeJobSpend(job.id);
+    expect(jobSpend).toBeDefined();
+    expect(jobSpend?.estimatedCostUsd).toBeGreaterThan(5);
+    expect(formatJobSpendInspectLine(jobSpend!)).toContain("estimate only");
+
+    // Pre-call refusal blocks paid cloud calls over daily cap while local Ollama stays free/allowed.
+    expect(
+      refuseCloudCallForBudget({
+        enterpriseId: enterprise.id,
+        provider: "anthropic",
+        model: "claude-sonnet-4-6",
+        prompt: "Draft a brief reply.",
+      })
+    ).toContain("over its $5.00 daily limit");
+    expect(
+      refuseCloudCallForBudget({
+        enterpriseId: enterprise.id,
+        provider: "ollama",
+        model: "qwen2.5:14b",
+        prompt: "Draft a brief reply.",
+      })
+    ).toBeUndefined();
+
+    // Per-Task spend approval threshold catches an expensive cloud prompt before execution.
+    const thresholdVerdict = evaluateTaskSpendThreshold({
+      enterpriseId: enterprise.id,
+      provider: "anthropic",
+      model: "claude-opus-4-7",
+      prompt: "Analyse every clause across all attachments. ".repeat(1500),
+    });
+    expect(thresholdVerdict.requiresApproval).toBe(true);
+
+    const budgetEntries = handleBudgetCommand([]);
+    expect(budgetEntries[0]?.body).toContain("[BLOCKED]");
+    expect(formatLiveGovernancePostureLines().join("\n")).toContain("Cloud budget");
+
+    // Tampering with the signed budget row directly in SQLite fails closed with [ALERT].
+    runtimeDb
+      .prepare(
+        `UPDATE business_budgets SET record_json = ? WHERE enterprise_id = ?`
+      )
+      .run(
+        JSON.stringify({
+          enterpriseId: enterprise.id,
+          dailyLimitUsd: 999999,
+          updatedBy: "Tamperer",
+          updatedAt: Date.now(),
+          signature: "0".repeat(64),
+        }),
+        enterprise.id
+      );
+    expect(
+      refuseCloudCallForBudget({
+        enterpriseId: enterprise.id,
+        provider: "openai",
+        model: "gpt-4o",
+        prompt: "Hello",
+      })
+    ).toContain("[ALERT]");
+    expect(formatLiveGovernancePostureLines().join("\n")).toContain("[ALERT]");
+
+    // Restore valid budget before creating backup so backup reflects clean posture.
+    setBusinessBudget({
+      enterpriseId: enterprise.id,
+      dailyLimitUsd: 5.0,
+      monthlyLimitUsd: 50.0,
+      taskApprovalThresholdUsd: 0.05,
+      updatedBy: "Principal Lawyer",
+    });
+
+    // 7. Item 9: Online SQLite backup + SHA-256 manifest verification.
     const backupDir = path.join(tempDir, "backup-1");
     const backup = await createVerifiedBackup({
       targetDir: backupDir,

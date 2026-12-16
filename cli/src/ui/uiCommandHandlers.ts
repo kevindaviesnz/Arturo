@@ -174,6 +174,59 @@ import {
   handleMeCommand,
 } from "./uiUserSession";
 import { handleMyKeyCommand } from "./uiPersonalKeyFlow";
+import { handleBudgetCommand } from "./uiBudgetCommand";
+import {
+  createUnsupportedUiCommandEntry,
+  findSimilarUiCommands,
+  findUnknownUiFlags,
+  formatUiEnterpriseDescription,
+  getUiFlagValue,
+  removeUiFlagPair,
+  stripRepeatedNextAction,
+} from "./uiFlagHelpers";
+import {
+  createFunctionUsageText,
+  formatMissingObjectiveWarning,
+  formatUiBusinessFunctionCreated,
+  formatUiBusinessFunctionDefinitionList,
+  formatUiBusinessFunctionDescription,
+  formatUiBusinessFunctionDetail,
+  formatUiBusinessFunctionRuntime,
+  formatUiBusinessFunctionUpdated,
+  formatUiTimestamp,
+} from "./uiFunctionFormatters";
+import {
+  createAskFailedEntry,
+  createAskUsageEntry,
+  createAskWorkflowResultEntries,
+  formatAutoWorkerSummary,
+  formatCreatedWorkerCount,
+  formatWorkflowBusinessFunctionLines,
+} from "./uiWorkflowFormatters";
+export {
+  createUnsupportedUiCommandEntry,
+  findSimilarUiCommands,
+  findUnknownUiFlags,
+  formatUiEnterpriseDescription,
+  getUiFlagValue,
+  removeUiFlagPair,
+  stripRepeatedNextAction,
+  createFunctionUsageText,
+  formatMissingObjectiveWarning,
+  formatUiBusinessFunctionCreated,
+  formatUiBusinessFunctionDefinitionList,
+  formatUiBusinessFunctionDescription,
+  formatUiBusinessFunctionDetail,
+  formatUiBusinessFunctionRuntime,
+  formatUiBusinessFunctionUpdated,
+  formatUiTimestamp,
+  createAskFailedEntry,
+  createAskUsageEntry,
+  createAskWorkflowResultEntries,
+  formatAutoWorkerSummary,
+  formatCreatedWorkerCount,
+  formatWorkflowBusinessFunctionLines,
+};
 import {
   allowedResumeSignersForEnterprise,
   approverNamesForJob,
@@ -825,194 +878,6 @@ export function handleNextReviewReply(
 }
 
 /**
- * Removes the per-Function "Next: run /staff" block from a bulk creation.
- *
- * Creating five Functions at once repeated the identical next step five times,
- * which reads as noise and buries the Function detail it is attached to. The
- * caller appends it once instead.
- *
- * PURE: No side effects.
- */
-export function stripRepeatedNextAction(
-  entries: readonly WorkStreamEntry[]
-): readonly WorkStreamEntry[] {
-  return entries.map(
-    (entry) => ({
-      ...entry,
-      body: entry.body
-        .replace(
-          /\n*\s*Run \/staff[^\n]*\n?/,
-          ""
-        )
-        .trimEnd(),
-    })
-  );
-}
-
-/**
- * Purpose: Formats an optional enterprise description for UI output.
- *
- * Params:
- * - description: Optional enterprise description.
- *
- * Returns:
- * - Description text or "(none)".
- *
- * PURE: No side effects.
- */
-export function formatUiEnterpriseDescription(
-  description: string | undefined
-): string {
-  return description && description.trim().length > 0
-    ? description
-    : "(none)";
-}
-
-/**
- * Purpose: Lists flag-shaped tokens in UI command args that are not in the
- * command's recognised set, so a handler can refuse rather than silently
- * absorb an unknown flag (and its value) into a positional field such as a
- * Worker or Enterprise name.
- *
- * Params:
- * - args: Command arguments.
- * - knownFlags: Flags the command understands (each "--name").
- *
- * Returns:
- * - The unknown flag names, in first-seen order, without duplicates.
- *
- * PURE: No side effects.
- */
-export function findUnknownUiFlags(
-  args: readonly string[],
-  knownFlags: readonly string[]
-): readonly string[] {
-  const known =
-    new Set(knownFlags);
-  const unknown: string[] = [];
-
-  for (const arg of args) {
-    if (!arg.startsWith("--")) {
-      continue;
-    }
-
-    const flagName =
-      arg.split("=", 1)[0];
-
-    if (known.has(flagName) || unknown.includes(flagName)) {
-      continue;
-    }
-
-    unknown.push(flagName);
-  }
-
-  return unknown;
-}
-
-/**
- * Purpose: Finds a flag value in UI command args.
- *
- * Params:
- * - args: Command arguments.
- * - flag: Flag name.
- *
- * Returns:
- * - Flag value or undefined.
- *
- * PURE: No side effects.
- */
-export function getUiFlagValue(
-  args: readonly string[],
-  flag: string
-): string | undefined {
-  const equalsPrefix =
-    `${flag}=`;
-
-  const equalsIndex =
-    args.findIndex(
-      (arg) =>
-        arg.startsWith(
-          equalsPrefix
-        )
-    );
-
-  if (equalsIndex !== -1) {
-    const nextFlagOffset = args
-      .slice(equalsIndex + 1)
-      .findIndex((arg) => arg.startsWith("--"));
-    const end = nextFlagOffset === -1
-      ? args.length
-      : equalsIndex + 1 + nextFlagOffset;
-    return [
-      args[equalsIndex].slice(equalsPrefix.length),
-      ...args.slice(equalsIndex + 1, end),
-    ].filter(Boolean).join(" ") || undefined;
-  }
-
-  const flagIndex =
-    args.indexOf(
-      flag
-    );
-
-  if (flagIndex === -1) {
-    return undefined;
-  }
-
-  const nextFlagOffset = args
-    .slice(flagIndex + 1)
-    .findIndex((arg) => arg.startsWith("--"));
-  const end = nextFlagOffset === -1
-    ? args.length
-    : flagIndex + 1 + nextFlagOffset;
-  return args.slice(flagIndex + 1, end).join(" ") || undefined;
-}
-
-/**
- * Purpose: Removes a flag and its value from UI command args.
- *
- * Params:
- * - args: Command arguments.
- * - flag: Flag name.
- *
- * Returns:
- * - Args without the flag pair.
- *
- * PURE: No side effects.
- */
-export function removeUiFlagPair(
-  args: readonly string[],
-  flag: string
-): readonly string[] {
-  const equalsPrefix =
-    `${flag}=`;
-
-  const flagIndex =
-    args.findIndex(
-      (arg) =>
-        arg === flag ||
-        arg.startsWith(
-          equalsPrefix
-        )
-    );
-
-  if (flagIndex === -1) {
-    return args;
-  }
-
-  const nextFlagOffset = args
-    .slice(flagIndex + 1)
-    .findIndex((arg) => arg.startsWith("--"));
-  const end = nextFlagOffset === -1
-    ? args.length
-    : flagIndex + 1 + nextFlagOffset;
-
-  return [
-    ...args.slice(0, flagIndex),
-    ...args.slice(end),
-  ];
-}
-
-/**
  * Purpose: Creates usage text for the /enterprise command.
  *
  * Params:
@@ -1258,324 +1123,6 @@ export function handleUiTaskDetailCommand(
         : createTaskDetailUsageEntry().body,
     },
   ];
-}
-
-/**
- * Purpose: Formats workflow business function labels for display.
- *
- * Params:
- * - result: Completed ask workflow result.
- *
- * Returns:
- * - Business function display lines, or an empty list.
- *
- * PURE: No side effects.
- */
-export function formatWorkflowBusinessFunctionLines(
-  result: AskWorkflowResult
-): readonly string[] {
-  const labels =
-    result.enforcedPlan.steps
-      .map(
-        (step) =>
-          step.instruction.split(":")[0]?.trim() ?? ""
-      )
-      .filter(
-        (label) =>
-          label.length > 0
-      );
-
-  return labels.length === 0
-    ? []
-    : [
-        `workflow steps: ${labels.length}`,
-        "",
-        ...labels.map(
-          (label, index) =>
-            `${index + 1}. ${label}`
-        ),
-        "",
-      ];
-}
-
-/**
- * Purpose: Creates a fallback entry for unsupported UI commands.
- *
- * Params:
- * - command: Unsupported command name.
- *
- * Returns:
- * - Work stream entry explaining the unsupported command.
- *
- * PURE: No side effects.
- */
-export function createUnsupportedUiCommandEntry(
-  command: string
-): WorkStreamEntry {
-  const suggestions =
-    findSimilarUiCommands(command);
-
-  // "does not handle /check yet" implies a planned command, but this is the
-  // catch-all for every typo. Plain text already gets a recovery block; a
-  // mistyped command got nothing at all, which is the worse case of the two
-  // because the operator knows the command exists and cannot see their slip.
-  return {
-    actor: "Arturo",
-    label: "Unknown command",
-    body: [
-      `There is no ${command} command.`,
-      ...(suggestions.length
-        ? [
-            "",
-            suggestions.length === 1
-              ? "Did you mean:"
-              : "Did you mean one of:",
-            ...suggestions.map(
-              (name) => `  ${name}`
-            ),
-          ]
-        : []),
-      "",
-      "Run /help for the full list.",
-    ].join("\n"),
-  };
-}
-
-/**
- * Finds commands close enough to a mistyped one to be worth offering.
- *
- * Deliberately conservative: a prefix match, or an edit distance of one or two
- * on a name long enough for that to mean something. Offering half the command
- * list would be no more useful than offering none.
- *
- * PURE: No side effects.
- */
-export function findSimilarUiCommands(
-  command: string
-): readonly string[] {
-  const typed = command.replace(/^\//, "").toLowerCase();
-  if (!typed) return [];
-
-  return UI_PRIMARY_COMMANDS.filter(
-    (candidate) => {
-      const name = candidate.replace(/^\//, "").toLowerCase();
-      if (name === typed) return false;
-      if (
-        name.startsWith(typed) ||
-        typed.startsWith(name)
-      ) {
-        return true;
-      }
-      const budget = typed.length >= 5 ? 2 : 1;
-      return (
-        editDistanceWithin(name, typed, budget)
-      );
-    }
-  ).slice(0, 4);
-}
-
-/**
- * Whether two strings are within `budget` single-character edits of each other.
- *
- * PURE: No side effects.
- */
-function editDistanceWithin(
-  left: string,
-  right: string,
-  budget: number
-): boolean {
-  if (Math.abs(left.length - right.length) > budget) {
-    return false;
-  }
-
-  let previous = Array.from(
-    { length: right.length + 1 },
-    (_unused, index) => index
-  );
-
-  for (let row = 1; row <= left.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= right.length; column += 1) {
-      current[column] =
-        left[row - 1] === right[column - 1]
-          ? previous[column - 1]
-          : 1 +
-            Math.min(
-              previous[column - 1],
-              previous[column],
-              current[column - 1]
-            );
-    }
-    if (Math.min(...current) > budget) return false;
-    previous = current;
-  }
-
-  return previous[right.length] <= budget;
-}
-
-/**
- * Purpose: Creates an ask command usage entry.
- *
- * Params:
- * - None.
- *
- * Returns:
- * - Work stream entry explaining /ask usage.
- *
- * PURE: No side effects.
- */
-export function createAskUsageEntry(): WorkStreamEntry {
-  return {
-    actor: "Arturo",
-    label: "Usage",
-    body: 'Use /ask "<request>" or /ask --auto-workers "<request>"',
-  };
-}
-
-/**
- * Purpose: Creates an ask workflow failure entry.
- *
- * Params:
- * - error: Unknown caught error.
- *
- * Returns:
- * - Work stream entry describing the failure.
- *
- * PURE: No side effects.
- */
-export function createAskFailedEntry(
-  error: unknown
-): WorkStreamEntry {
-  return {
-    actor: "Arturo",
-    label: "Workflow failed",
-    body:
-      error instanceof Error
-        ? error.message
-        : "Unknown /ask failure.",
-  };
-}
-
-/**
- * Purpose: Formats auto-created worker details for UI display.
- *
- * Params:
- * - result: Completed ask workflow result.
- *
- * Returns:
- * - Human-readable auto-worker summary.
- *
- * PURE: No side effects.
- */
-export function formatAutoWorkerSummary(
-  result: AskWorkflowResult
-): string {
-  if (!result.autoWorkers) {
-    return "disabled";
-  }
-
-  if (result.autoCreatedWorkers.length === 0) {
-    return "enabled; created none";
-  }
-
-  return `enabled; created ${result.autoCreatedWorkers
-    .map(
-      (worker) =>
-        `${worker.kind}:${worker.name}(${worker.archetype})`
-    )
-    .join(", ")}`;
-}
-
-/**
- * Purpose: Converts an ask workflow result into UI work stream entries.
- *
- * Params:
- * - result: Completed ask workflow result.
- *
- * Returns:
- * - Work stream entries describing the queued workflow.
- *
- * PURE: No side effects.
- */
-export function createAskWorkflowResultEntries(
-  result: AskWorkflowResult
-): readonly WorkStreamEntry[] {
-  return [
-    {
-      actor: "Planner",
-      label: "Objective classified",
-      body: [
-        `objective: ${result.objective.description}`,
-        `type: ${result.objective.type}`,
-        `lifetime: ${result.objective.lifetime}`,
-        // The prompt asks for a reason only when the objective is unsupported,
-        // and businessPattern can come back empty, so both are printed only
-        // when they say something. Rendered unconditionally they produced a
-        // labelled field with nothing after it, which reads as a value Arturo
-        // failed to work out rather than one it never asked for.
-        ...(result.objective.businessPattern
-          ? [`business pattern: ${result.objective.businessPattern}`]
-          : []),
-        `supported: ${result.objective.supported ? "yes" : "no"}`,
-        ...(result.objective.reason
-          ? [`reason: ${result.objective.reason}`]
-          : []),
-      ].join("\n"),
-    },
-    {
-      actor: "Planner",
-      label: "Workflow created",
-      body: [
-        `workflow objective: ${result.enforcedPlan.objective}`,
-        `workflow run: ${result.workflowRunId}`,
-        `steps planned: ${result.stepCount}`,
-        ...formatWorkflowBusinessFunctionLines(
-          result
-        ),
-        `first worker: ${result.firstWorkerName ?? "none"}`,
-        formatCreatedWorkerCount(
-          result
-        ),
-      ].join("\n"),
-    },
-    {
-      actor: "Arturo",
-      label: "Next",
-      body: [
-        "Plan is ready for review.",
-        "",
-        // This used to say "Use /tasks to review the plan", and /tasks then
-        // answered "No tasks found" — the plan's steps do not become Tasks
-        // until /start creates them, which the very next line said. Pointing
-        // at the command that shows nothing yet made a working plan look like
-        // a failed one.
-        `The plan has ${result.stepCount} step${result.stepCount === 1 ? "" : "s"}. No Tasks exist yet, so /tasks will not show them.`,
-        `Use /start ${result.workflowRunId} to create its Tasks and begin execution.`,
-        "Then /tasks lists them, and /task inspect \"<task-id>\" reads one in full.",
-        "",
-        "Nothing runs until you start it.",
-      ].join("\n"),
-    },
-  ];
-}
-
-/**
- * Purpose: Formats the number of workers created for a workflow.
- *
- * Params:
- * - result: Completed ask workflow result.
- *
- * Returns:
- * - Human-readable worker creation count.
- *
- * PURE: No side effects.
- */
-export function formatCreatedWorkerCount(
-  result: AskWorkflowResult
-): string {
-  return result.autoWorkers
-    ? `workers created: ${result.autoCreatedWorkers.length}`
-    : "workers created: 0";
 }
 
 /**
@@ -2973,250 +2520,6 @@ export async function handleUiEnterpriseCommand(
       body: createEnterpriseUsageText(),
     },
   ];
-}
-
-/**
- * Purpose: Creates usage text for the /function command.
- *
- * Params:
- * - None.
- *
- * Returns:
- * - Function command usage text.
- *
- * PURE: No side effects.
- */
-export function createFunctionUsageText(): string {
-  return [
-    "Usage:",
-    '  /function create "<name>" --enterprise "<enterprise-name-or-id>" [--objective "<objective>"] [--description "<description>"]',
-    '  /function update "<name-or-id>" [--objective "<objective>"] [--description "<description>"] [--enterprise "<enterprise-name-or-id>"]',
-    '  /function inspect "<name-or-id>" [--enterprise "<enterprise-name-or-id>"]',
-    '  /function list [--enterprise "<enterprise-name-or-id>"]',
-    '  /function start "<name-or-id>" [--enterprise "<enterprise-name-or-id>"]',
-    '  /function remove "<name-or-id>" [--enterprise "<enterprise-name-or-id>"]',
-  ].join("\n");
-}
-
-/**
- * Purpose: Formats an optional business function description for UI output.
- *
- * Params:
- * - description: Optional business function description.
- *
- * Returns:
- * - Description text or "(none)".
- *
- * PURE: No side effects.
- */
-export function formatUiBusinessFunctionDescription(
-  description: string | undefined
-): string {
-  return description && description.trim().length > 0
-    ? description
-    : "(none)";
-}
-
-/**
- * Purpose: Formats a timestamp for UI output.
- *
- * Params:
- * - timestamp: Unix timestamp in milliseconds.
- *
- * Returns:
- * - ISO timestamp.
- *
- * PURE: No side effects.
- */
-export function formatUiTimestamp(
-  timestamp: number
-): string {
-  return formatDisplayDate(timestamp);
-}
-
-/**
- * Purpose: Formats the runtime attachment state for a business function.
- *
- * Params:
- * - definition: Business function definition.
- *
- * Returns:
- * - Runtime display text.
- *
- * PURE: No side effects.
- */
-export function formatUiBusinessFunctionRuntime(
-  definition: BusinessFunctionDefinition
-): string {
-  return definition.runtimeId ?? "(none)";
-}
-
-/**
- * Purpose: Formats a Chapter 4 business function creation result.
- *
- * Params:
- * - definition: Created business function definition.
- * - enterpriseName: Owning enterprise name.
- * - enterpriseId: Owning enterprise id.
- *
- * Returns:
- * - Business function creation output.
- *
- * PURE: No side effects.
- */
-export function formatUiBusinessFunctionCreated(
-  definition: BusinessFunctionDefinition,
-  enterpriseName: string,
-  enterpriseId: string
-): string {
-  // No field block. Everything in it was either just typed by the operator or
-  // fixed at creation, and /function inspect prints the record in full.
-  return [
-    "Function created.",
-    "",
-    `To inspect enter /function inspect "${definition.label}"`,
-    "",
-    ...formatMissingObjectiveWarning(
-      definition
-    ),
-    formatBusinessFunctionCreatedNextAction(),
-  ].join("\n");
-}
-
-/**
- * Warns that a Function without an Objective cannot be reasoned about.
- *
- * A Function created with no Objective was accepted in silence. The Objective
- * is what the Runtime evaluates to decide whether work is needed and what
- * /suggest anchors its proposals to — a walkthrough created a Function called
- * "invoicing" with none, and every Task /suggest proposed for it was generic
- * trade paperwork with no invoice among them. The name alone was all Arturo
- * had to go on.
- *
- * PURE: No side effects.
- */
-export function formatMissingObjectiveWarning(
-  definition: BusinessFunctionDefinition
-): readonly string[] {
-  return definition.objective?.trim()
-    ? []
-    : [
-        "This Function has no Objective, so Arturo has only its name to work",
-        "from. Suggested work and Runtime decisions will be vague until it has",
-        "one:",
-        `  /function update "${definition.label}" --objective "<what must keep being true>"`,
-        "",
-      ];
-}
-
-/**
- * Purpose: Formats a Chapter 4 business function update result.
- *
- * Params:
- * - definition: Updated business function definition.
- *
- * Returns:
- * - Business function update output.
- *
- * PURE: No side effects.
- */
-export function formatUiBusinessFunctionUpdated(
-  definition: BusinessFunctionDefinition
-): string {
-  return [
-    "Function updated.",
-    "",
-    `  ID:            ${definition.id}`,
-    `  Name:          ${definition.label}`,
-    `  Objective:     ${definition.objective || "(none)"}`,
-    `  Description:   ${formatUiBusinessFunctionDescription(definition.description)}`,
-    `  Status:        ${definition.status}`,
-    `  Updated:       ${formatUiTimestamp(definition.updatedAt)}`,
-  ].join("\n");
-}
-
-/**
- * Purpose: Formats a Chapter 4 or Chapter 5 business function inspection result.
- *
- * Params:
- * - definition: Business function definition.
- * - enterpriseName: Owning enterprise name.
- * - enterpriseId: Owning enterprise id.
- *
- * Returns:
- * - Business function inspection output.
- *
- * SIDE EFFECT:
- * - Reads runtime store when a runtime is attached.
- */
-export function formatUiBusinessFunctionDetail(
-  definition: BusinessFunctionDefinition,
-  enterpriseName: string,
-  enterpriseId: string
-): string {
-  const runtime =
-    definition.runtimeId
-      ? getBusinessFunction(
-          definition.runtimeId
-        )
-      : undefined;
-
-  if (definition.runtimeId && runtime) {
-    return [
-      `Function: ${definition.label}`,
-      `  ID:            ${definition.id}`,
-      `  Objective:     ${definition.objective || "(none)"}`,
-      `  Status:        ${definition.status}`,
-      `  Operating state: ${runtime.state}`,
-      ...formatBusinessFunctionStaffLines(definition.id),
-      formatFunctionSignOffLine(definition.id),
-    ].join("\n");
-  }
-
-  return [
-    `Function: ${definition.label}`,
-    `  ID:            ${definition.id}`,
-    `  Enterprise:    ${enterpriseName} (${enterpriseId})`,
-    `  Objective:     ${definition.objective || "(none)"}`,
-    `  Description:   ${formatUiBusinessFunctionDescription(definition.description)}`,
-    `  Status:        ${definition.status}`,
-    ...formatBusinessFunctionStaffLines(definition.id),
-    formatFunctionSignOffLine(definition.id),
-    `  Created:       ${formatUiTimestamp(definition.createdAt)}`,
-    `  Updated:       ${formatUiTimestamp(definition.updatedAt)}`,
-    "",
-    "  Operating state:",
-    `    Not started — run /function start "${definition.label}" to start it.`,
-    "",
-    "  Governance:",
-    "    (none defined)",
-  ].join("\n");
-}
-
-/**
- * Purpose: Formats Chapter 4 business function list output.
- *
- * Params:
- * - definitions: Business function definitions.
- *
- * Returns:
- * - Business function list output.
- *
- * PURE: No side effects.
- */
-export function formatUiBusinessFunctionDefinitionList(
-  definitions: readonly BusinessFunctionDefinition[]
-): string {
-  if (definitions.length === 0) {
-    return "No functions found.";
-  }
-
-  return definitions
-    .map(
-      (definition, index) =>
-        `${index + 1}. ${definition.label}`
-    )
-    .join("\n");
 }
 
 /**
@@ -11188,6 +10491,10 @@ export async function handleUiCommand(
 
   if (command === "/my-key") {
     return handleMyKeyCommand(args);
+  }
+
+  if (command === "/budget") {
+    return handleBudgetCommand(args);
   }
 
   if (command === "/whoami") {

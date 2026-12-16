@@ -29,6 +29,7 @@ export type OllamaGenerateParams = {
 
 export type OllamaGenerateResult = {
   response: string;
+  usage?: { readonly inputTokens: number; readonly outputTokens: number };
 };
 
 /** Removes credentials and query parameters from an endpoint shown in errors. */
@@ -140,5 +141,13 @@ export async function generateWithOllama(
   return {
     response:
       json.response ?? "",
+    ...(json.prompt_eval_count !== undefined || json.eval_count !== undefined
+      ? {
+          usage: {
+            inputTokens: json.prompt_eval_count ?? 0,
+            outputTokens: json.eval_count ?? 0,
+          },
+        }
+      : {}),
   };
 }

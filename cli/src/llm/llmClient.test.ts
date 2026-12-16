@@ -5,6 +5,9 @@ import { generateWithConfiguredLlm, generateWithPaidEscalation } from "./llmClie
 import { getModelRoutingStatus, resetModelRoutingUsage } from "./modelRouting";
 import { clearSelectedModel, setSelectedModel } from "./modelSelection";
 import { clearPracticeSettings, saveSignedPracticeSetting } from "../work/practiceSetting";
+import { clearBusinessBudgets, setBusinessBudget } from "./budgetPolicy";
+import { clearCostLedger, summarizeEnterpriseCloudSpend } from "./costLedger";
+import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
 
 vi.mock("./geminiClient", () => ({ generateWithGemini: vi.fn() }));
 vi.mock("./ollamaClient", () => ({ generateWithOllama: vi.fn() }));
@@ -36,6 +39,9 @@ afterEach(() => {
   }
   clearSelectedModel();
   clearPracticeSettings();
+  clearBusinessBudgets();
+  clearCostLedger();
+  clearEnterprises();
   resetModelRoutingUsage();
 });
 
@@ -223,5 +229,56 @@ describe("H3: persisted cloud /model session cap and per-business external-model
     ).resolves.toEqual({ response: "cloud-ok" });
     expect(generateWithGemini).toHaveBeenCalledTimes(1);
     expect(getModelRoutingStatus().cloudModelCallsUsed).toBe(1);
+  });
+
+  it("enforces signed spend budgets and records usage on generateWithPaidEscalation", async () => {
+    process.env.ARTURO_LLM_ROUTING_MODE = "local-first";
+    process.env.ARTURO_PAID_ESCALATION_ENABLED = "true";
+    process.env.ARTURO_PAID_ESCALATION_MODEL = "gemini-2.5-flash";
+    process.env.ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION = "2";
+    process.env.GEMINI_API_KEY = "secret";
+
+    const enterprise = createAndSaveEnterprise({
+      name: "Escalation Cap Ltd",
+      mission: "Test paid escalation budget enforcement.",
+    });
+    expect(
+      setBusinessBudget({
+        enterpriseId: enterprise.id,
+        dailyLimitUsd: 0,
+        updatedBy: "Owner",
+      }).ok
+    ).toBe(true);
+
+    // Blocked before reserving escalation or calling Gemini
+    await expect(
+      generateWithPaidEscalation({
+        prompt: "escalate this",
+        reason: "human-authorized-quality-review",
+      })
+    ).rejects.toThrow(/\[BLOCKED\]/);
+    expect(generateWithGemini).not.toHaveBeenCalled();
+    expect(getModelRoutingStatus().paidCallsUsed).toBe(0);
+
+    // Raising the budget permits escalation and records usage in the ledger
+    expect(
+      setBusinessBudget({
+        enterpriseId: enterprise.id,
+        dailyLimitUsd: 5,
+        updatedBy: "Owner",
+      }).ok
+    ).toBe(true);
+    vi.mocked(generateWithGemini).mockResolvedValue({
+      response: "escalated answer",
+      usage: { inputTokens: 1000, outputTokens: 500 },
+    });
+
+    await expect(
+      generateWithPaidEscalation({
+        prompt: "escalate this",
+        reason: "human-authorized-quality-review",
+      })
+    ).resolves.toMatchObject({ response: "escalated answer" });
+    expect(summarizeEnterpriseCloudSpend(enterprise.id).todayCalls).toBe(1);
   });
 });

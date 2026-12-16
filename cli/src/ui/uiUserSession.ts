@@ -566,6 +566,7 @@ export type SessionAccessResult =
 const ALWAYS_ALLOWED_FOR_WORKER = new Set([
   "/me",
   "/my-key",
+  "/budget",
   "/whoami",
   "/sign-out",
   "/sign-in",

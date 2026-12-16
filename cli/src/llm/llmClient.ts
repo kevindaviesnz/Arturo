@@ -12,6 +12,9 @@ import {
   type PaidEscalationReason,
 } from "./modelRouting";
 import { areExternalModelsAllowed } from "../work/practiceSetting";
+import { listEnterprises } from "../enterprise/enterpriseStore";
+import { refuseCloudCallForBudget } from "./budgetPolicy";
+import { recordLlmCallCost } from "./costLedger";
 
 import {
   getSelectedModel,
@@ -70,11 +73,20 @@ export async function generateWithConfiguredLlm(input: {
   readonly model: string;
   readonly prompt: string;
   readonly enterpriseId?: string;
+  readonly jobId?: string;
 }): Promise<{
   readonly response: string;
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
 }> {
-  // Enforce both the per-business external-model fence (fail-closed by default)
-  // and the session call cap before any cloud provider call leaves this machine.
+  const resolvedEnterpriseId =
+    input.enterpriseId?.trim() ||
+    (() => {
+      const enterprises = listEnterprises();
+      return enterprises.length === 1 ? enterprises[0]!.id : undefined;
+    })();
+
+  // Enforce the per-business external-model fence, signed spend budget cap,
+  // and session call cap before any cloud provider call leaves this machine.
   const assertExternalAllowed = (
     provider: "gemini" | "anthropic" | "openai",
     model: string
@@ -84,38 +96,73 @@ export async function generateWithConfiguredLlm(input: {
         `External AI model (${provider}/${model}) is blocked for this business. Allow external models for this business first, or switch back to a local model with /model. Nothing was sent.`
       );
     }
+    const budgetRefusal = refuseCloudCallForBudget({
+      enterpriseId: resolvedEnterpriseId,
+      provider,
+      model,
+      prompt: input.prompt,
+    });
+    if (budgetRefusal) {
+      throw new Error(budgetRefusal);
+    }
     reserveSelectedCloudModelCall(provider, model);
+  };
+
+  const recordUsage = (
+    provider: string,
+    model: string,
+    result: { readonly response: string; readonly usage?: { readonly inputTokens: number; readonly outputTokens: number } }
+  ) => {
+    try {
+      recordLlmCallCost({
+        enterpriseId: resolvedEnterpriseId,
+        jobId: input.jobId,
+        provider,
+        model,
+        prompt: input.prompt,
+        responseText: result.response,
+        inputTokens: result.usage?.inputTokens,
+        outputTokens: result.usage?.outputTokens,
+      });
+    } catch {
+      // Usage ledger recording must never mask a completed model response.
+    }
+    return result;
   };
 
   const selected = getSelectedModel();
   if (selected?.provider === "gemini") {
     assertExternalAllowed("gemini", selected.model);
-    return generateWithGemini({
+    const res = await generateWithGemini({
       model: selected.model,
       prompt: input.prompt,
     });
+    return recordUsage("gemini", selected.model, res);
   }
   if (selected?.provider === "anthropic") {
     assertExternalAllowed("anthropic", selected.model);
-    return generateWithAnthropic({
+    const res = await generateWithAnthropic({
       model: selected.model,
       prompt: input.prompt,
     });
+    return recordUsage("anthropic", selected.model, res);
   }
   if (selected?.provider === "openai") {
     assertExternalAllowed("openai", selected.model);
-    return generateWithOpenAi({
+    const res = await generateWithOpenAi({
       model: selected.model,
       prompt: input.prompt,
     });
+    return recordUsage("openai", selected.model, res);
   }
 
   const routing = getModelRoutingStatus();
   if (routing.mode === "local-first") {
-    return generateWithOllama({
+    const res = await generateWithOllama({
       model: routing.localModel,
       prompt: input.prompt,
     });
+    return recordUsage("ollama", routing.localModel, res);
   }
 
   const provider =
@@ -125,9 +172,11 @@ export async function generateWithConfiguredLlm(input: {
 
   if (provider === "gemini") {
     assertExternalAllowed("gemini", input.model);
-    return generateWithGemini(input);
+    const res = await generateWithGemini(input);
+    return recordUsage("gemini", input.model, res);
   }
-  return generateWithOllama(input);
+  const res = await generateWithOllama(input);
+  return recordUsage("ollama", input.model, res);
 }
 
 /**
@@ -173,14 +222,57 @@ export async function generateWithPaidEscalation(input: {
   readonly prompt: string;
   readonly reason: PaidEscalationReason;
   readonly model?: string;
-}): Promise<{ readonly response: string }> {
+  readonly enterpriseId?: string;
+  readonly jobId?: string;
+}): Promise<{
+  readonly response: string;
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
+}> {
   const before = getModelRoutingStatus();
+  const targetModel = input.model ?? before.paidModel;
+  const resolvedEnterpriseId =
+    input.enterpriseId?.trim() ||
+    (() => {
+      const enterprises = listEnterprises();
+      return enterprises.length === 1 ? enterprises[0]!.id : undefined;
+    })();
+
+  if (input.enterpriseId && !areExternalModelsAllowed(input.enterpriseId)) {
+    throw new Error(
+      `External AI model (gemini/${targetModel ?? "paid"}) is blocked for this business. Allow external models for this business first, or switch back to a local model with /model. Nothing was sent.`
+    );
+  }
+  const budgetRefusal = refuseCloudCallForBudget({
+    enterpriseId: resolvedEnterpriseId,
+    provider: "gemini",
+    model: targetModel ?? "",
+    prompt: input.prompt,
+  });
+  if (budgetRefusal) {
+    throw new Error(budgetRefusal);
+  }
+
   reservePaidEscalation(input.reason);
   try {
-    return await generateWithGemini({
-      model: input.model ?? before.paidModel!,
+    const result = await generateWithGemini({
+      model: targetModel!,
       prompt: input.prompt,
     });
+    try {
+      recordLlmCallCost({
+        enterpriseId: resolvedEnterpriseId,
+        jobId: input.jobId,
+        provider: "gemini",
+        model: targetModel!,
+        prompt: input.prompt,
+        responseText: result.response,
+        inputTokens: result.usage?.inputTokens,
+        outputTokens: result.usage?.outputTokens,
+      });
+    } catch {
+      // Usage ledger recording must never mask a completed model response.
+    }
+    return result;
   } catch (error) {
     throw new Error(
       [

@@ -12,6 +12,10 @@ import { requiresDefaultJobApproval as isConsequentialCapability } from "../capa
 export { requiresDefaultJobApproval as isConsequentialCapability } from "../capabilities/capabilityCatalog";
 import { resolveJobEnterpriseId, JobOrganisationConflictError } from "./jobOrganisation";
 import type { JobGovernanceDomain } from "../policy/jobGovernanceDomain";
+import { evaluateTaskSpendThreshold } from "../llm/budgetPolicy";
+import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
+import { parseArtefactReference } from "../artefacts/artefact";
+import { readSuppliedArtefactTexts } from "../artefacts/artefactStore";
 
 export type JobGovernanceDecision = PolicyDecision & {
   capabilityId: string;
@@ -148,6 +152,39 @@ export function evaluateJobGovernanceWithDomain(
     if (decision) {
       persistPolicyEvaluationEvent(context, decision, Date.now());
       decisions.push({ ...decision, capabilityId });
+    }
+  }
+
+  if (enterpriseId) {
+    const route = resolveConfiguredProvider();
+    if (route.provider !== "ollama") {
+      let promptForEstimate = job.task;
+      if (job.inputArtefactRefs && job.inputArtefactRefs.length > 0) {
+        try {
+          const texts = readSuppliedArtefactTexts(
+            job.inputArtefactRefs.map(parseArtefactReference)
+          );
+          if (texts.length > 0) {
+            promptForEstimate = `${job.task}\n\n${texts.join("\n\n")}`;
+          }
+        } catch {
+          // Unreadable artefact refs fail later during execution; keep task estimate.
+        }
+      }
+      const spendVerdict = evaluateTaskSpendThreshold({
+        enterpriseId,
+        provider: route.provider,
+        model: resolveConfiguredModel(process.env.ARTURO_LLM_MODEL ?? ""),
+        prompt: promptForEstimate,
+      });
+      if (spendVerdict.requiresApproval) {
+        decisions.push({
+          effect: "require-approval",
+          matchedRuleId: "budget-spend-threshold",
+          capabilityId: job.requiredCapabilities?.[0] ?? "cloud-spend",
+          requiredApprovals: 1,
+        });
+      }
     }
   }
 

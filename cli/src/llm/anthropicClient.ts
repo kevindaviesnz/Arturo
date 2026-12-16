@@ -66,6 +66,7 @@ export async function generateWithAnthropic(input: {
   readonly prompt: string;
 }): Promise<{
   readonly response: string;
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
 }> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
@@ -101,5 +102,11 @@ export async function generateWithAnthropic(input: {
     .map((block) => block.text)
     .join("");
 
-  return { response: text };
+  return {
+    response: text,
+    usage: {
+      inputTokens: message.usage.input_tokens ?? 0,
+      outputTokens: message.usage.output_tokens ?? 0,
+    },
+  };
 }

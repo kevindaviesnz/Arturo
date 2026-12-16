@@ -48,6 +48,10 @@ import {
   passOnChecking,
   passOnOf,
 } from "../runtime/passOnRules";
+import {
+  formatJobSpendInspectLine,
+  summarizeJobSpend,
+} from "../llm/costLedger";
 import { formatTaskGovernanceReceipt } from "./uiGovernanceSummary";
 import {
   getEnterpriseByIdOrName,
@@ -443,6 +447,10 @@ export function formatCurrentJobSection(
     ...[formatTaskGovernanceReceipt(job)].flatMap((line) =>
       line ? [`Governance: ${line}`] : []
     ),
+    ...(() => {
+      const spend = summarizeJobSpend(job.id);
+      return spend ? [`Estimated cost: ${formatJobSpendInspectLine(spend)}`] : [];
+    })(),
     ...formatPassOnInspectLines(job),
     ...formatSignOffOrCheckLines(job),
     "",
