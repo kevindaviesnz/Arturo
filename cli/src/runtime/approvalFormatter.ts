@@ -16,6 +16,7 @@ import {
 import {
   getJob,
 } from "./jobQueue";
+import { inspectApprovalChainIntegrity } from "./approvalGate";
 
 import {
   FAIL_CLOSED_CONSEQUENTIAL_RULE_ID,
@@ -133,13 +134,15 @@ export function describeRecordedDecisions(
 export function formatApprovalChain(
   chain: ApprovalChain
 ): string {
+  const job = getJob(chain.jobId);
+  const integrity = inspectApprovalChainIntegrity(chain, job);
   const decisions =
     chain.decisions.length === 0
       ? "No decisions recorded"
       : chain.decisions
           .map(
             (decision) =>
-              `${formatIdentityName(decision.worker, identityWasChecked(decision))}${
+              `${integrity.valid ? "" : "(INVALIDATED) "}${formatIdentityName(decision.worker, identityWasChecked(decision))}${
                 isBotOperatorName(decision.worker) ? " (a bot, not a person)" : ""
               }: ${decision.decision}${
                 describeDecisionMeaning(decision) ? ` — ${describeDecisionMeaning(decision)}` : ""
@@ -149,17 +152,26 @@ export function formatApprovalChain(
 
   return [
     `Task: ${chain.jobId}`,
-    `Status: ${chain.status}`,
+    integrity.valid
+      ? `Status: ${chain.status}`
+      : `Status: INVALIDATED (stored record "${chain.status}" no longer matches this Task)`,
+    ...(!integrity.valid
+      ? [
+          `[ALERT] ${integrity.reason} This approval does NOT authorize the current Task.`,
+        ]
+      : []),
     // Which rule is holding the work is the whole point of asking. Without it,
     // an operator whose own rule never matched sees a Task waiting and
     // reasonably concludes their rule is what stopped it.
     `Waiting because: ${describeApprovalReason(chain)}`,
     `Required approvals: ${chain.requiredApprovals}`,
     `Current approvals: ${
-      chain.decisions.filter(
-        (decision) =>
-          decision.decision === "approved"
-      ).length
+      integrity.valid
+        ? chain.decisions.filter(
+            (decision) =>
+              decision.decision === "approved"
+          ).length
+        : 0
     }`,
     "",
     decisions,

@@ -123,7 +123,9 @@ import {
 
 import {
   createJobApprovalChain,
+  getRuntimeApprovalSigningSecret,
 } from "./approvalRuntime";
+import { withRequirementsSignature } from "./approvalRequirementsSigning";
 
 import {
   createReviewCredential,
@@ -2536,6 +2538,22 @@ export async function processNextQueuedJob(
     approvalState ===
     "awaiting_approval"
   ) {
+    // If a chain already claims to be approved yet resolveApprovalGate refused
+    // it (e.g., invalid requirementsSignature), fail closed visibly rather than
+    // silently flipping it back to awaiting_approval in an infinite loop.
+    if (approvalChain?.status === "approved") {
+      const failed = failJob(
+        queued.id,
+        "Approval requirements failed integrity verification — submit and approve a fresh Task."
+      );
+      broadcaster(
+        "job.failed",
+        "error",
+        createJobEventMessage("failed", failed)
+      );
+      settleDelegationForJob(failed);
+      return failed;
+    }
     // A first Task's go-ahead chain (task/taskStartCheck.ts) can meet a Task
     // still marked queued, after its Artefact approvals released it. Mark it
     // as waiting for its go-ahead, so it is listed and doesn't hold the queue.
@@ -3202,12 +3220,18 @@ export function recoverAwaitingApprovalChains(): number {
         recovered += 1;
       } else if (
         !existingChain.governancePolicyId &&
+        existingChain.decisions.length === 0 &&
         governanceDecision?.effect === "require-approval"
       ) {
-        storeApprovalChain({
-          ...existingChain,
-          governancePolicyId: governanceDecision.matchedRuleId,
-        });
+        storeApprovalChain(
+          withRequirementsSignature(
+            {
+              ...existingChain,
+              governancePolicyId: governanceDecision.matchedRuleId,
+            },
+            getRuntimeApprovalSigningSecret()
+          )
+        );
         recovered += 1;
       }
     }

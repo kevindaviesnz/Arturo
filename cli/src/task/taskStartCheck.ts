@@ -35,7 +35,7 @@ import { getPracticeSetting } from "../work/practiceSetting";
 import { isKnownMatterType, matterTypeLabel, type WorkRecord } from "../work/workRecord";
 import { refuseRequestByWords, refuseWorkUnderLocks } from "../work/workLocks";
 import { isBotOperatorName } from "../identity/botOperatorIdentity";
-import { isPickedTypeLocked, SOMETHING_ELSE_LABEL, SOMETHING_ELSE_TYPE, workTypesForPick } from "../work/workTypePick";
+import { isPickedTypeLocked, SOMETHING_ELSE_LABEL, SOMETHING_ELSE_TYPE, wordCheckLock, workTypesForPick } from "../work/workTypePick";
 
 /** Who or what is starting the work. A caller that says nothing is a person (fail closed). */
 export type TaskStartOrigin = "person" | "pass-on" | "function-runtime" | "watched-folder";
@@ -107,9 +107,23 @@ export function checkTaskWorkType(input: {
     }
     // The word check reads a person's own description, as the guided pick
     // does; text Arturo wrote for its own follow-on work is not re-read.
-    if (isPickedTypeLocked(known.id, custom, input.origin === "person" ? input.request : "")) {
+    const checkedRequest = input.origin === "person" ? input.request : "";
+    if (isPickedTypeLocked(known.id, custom, checkedRequest)) {
+      const wordLock = checkedRequest ? wordCheckLock(checkedRequest) : undefined;
+      if (wordLock) {
+        const lockedLabel = matterTypeLabel(wordLock.type, custom);
+        return {
+          ok: false,
+          code: "work_type_locked",
+          message: [
+            `Locked because this mentions "${wordLock.word}" (${lockedLabel}): a person handles that, so it does not go to an AI worker. ${NOTHING_STARTED}`,
+            `If this request mixes several items, handle the "${wordLock.word}" item yourself (or run /create-human-task) and re-run /task with just the routine items.`,
+          ].join("\n"),
+        };
+      }
       const label = known.id === SOMETHING_ELSE_TYPE ? SOMETHING_ELSE_LABEL : matterTypeLabel(known.id, custom);
-      return { ok: false, code: "work_type_locked", message: `${label} work is locked: a person does it, so it doesn't go to an AI worker. ${NOTHING_STARTED}` };
+      const labelWithWork = label.toLowerCase().endsWith(" work") ? label : `${label} work`;
+      return { ok: false, code: "work_type_locked", message: `${labelWithWork} is locked: a person does it, so it doesn't go to an AI worker. ${NOTHING_STARTED}` };
     }
     return { ok: true, source: "type", typeId: known.id };
   }

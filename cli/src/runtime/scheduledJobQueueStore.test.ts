@@ -206,7 +206,7 @@ describe("scheduledJobQueueStore", () => {
 
   expect(
     loadRuntimeEventLog().events
-  ).toEqual([
+  ).toMatchObject([
     {
       sequence: 1,
       id:
@@ -218,6 +218,7 @@ describe("scheduledJobQueueStore", () => {
       message:
         "Scheduled job queued: job-1",
       timestamp: 2000,
+      prevHash: "genesis",
       payload: {
         scheduledJobId:
           "job-1",
@@ -226,6 +227,8 @@ describe("scheduledJobQueueStore", () => {
       },
     },
   ]);
+  expect(loadRuntimeEventLog().events[0]?.eventHash).toMatch(/^[a-f0-9]{64}$/);
+  expect(loadRuntimeEventLog().events[0]?.signature).toMatch(/^[a-f0-9]{64}$/);
   });
   
 });

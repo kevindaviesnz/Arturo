@@ -70,6 +70,21 @@ export function readRuntimeEventLogFile():
   }
 }
 
+let onLogCleared: (() => void) | undefined;
+let onLogSaved: ((log: RuntimeEventLog) => void) | undefined;
+
+/**
+ * Registers store sync callbacks so in-memory event log caches never drift
+ * when lower-level repository helpers clear or save `runtime-events.json`.
+ */
+export function registerRuntimeEventRepositorySync(handlers: {
+  readonly onClear?: () => void;
+  readonly onSave?: (log: RuntimeEventLog) => void;
+}): void {
+  onLogCleared = handlers.onClear;
+  onLogSaved = handlers.onSave;
+}
+
 /**
  * Saves runtime event log to disk.
  *
@@ -88,6 +103,7 @@ export function saveRuntimeEventLog(
     serializeRuntimeEventLog(log)
   );
 
+  onLogSaved?.(log);
   return log;
 }
 
@@ -142,4 +158,5 @@ export function clearRuntimeEventLog():
       RUNTIME_EVENT_LOG_PATH
     );
   }
+  onLogCleared?.();
 }

@@ -544,7 +544,7 @@ export function describeTaskNotAwaitingDecision(
  */
 export function decideApproval(
   args: readonly string[],
-  options: { readonly password?: string; readonly alreadyChecked?: boolean } = {}
+  options: { readonly password?: string; readonly alreadyChecked?: boolean; readonly deferPasswordPrompt?: boolean } = {}
 ): ApprovalDecisionOutcome {
   const lines: string[] = [];
   const say = (line: string): void => {
@@ -611,7 +611,9 @@ export function decideApproval(
   if ("refused" in identityCheck) {
     say(identityCheck.refused);
     code = identityCheck.code;
-    broadcastEvent("job.approval_refused", "warn", `Approval of Task ${id} refused: identity not checked`);
+    if (!(identityCheck.code === "password_required" && options.deferPasswordPrompt)) {
+      broadcastEvent("job.approval_refused", "warn", `Approval of Task ${id} refused: identity not checked`);
+    }
     return finish();
   }
 
@@ -808,7 +810,7 @@ export function handleApproveCommand(
  */
 export function decideRejection(
   args: readonly string[],
-  options: { readonly password?: string; readonly alreadyChecked?: boolean } = {}
+  options: { readonly password?: string; readonly alreadyChecked?: boolean; readonly deferPasswordPrompt?: boolean } = {}
 ): ApprovalDecisionOutcome {
   const lines: string[] = [];
   const say = (line: string): void => {
@@ -876,7 +878,9 @@ export function decideRejection(
   if ("refused" in identityCheck) {
     say(identityCheck.refused);
     code = identityCheck.code;
-    broadcastEvent("job.rejection_refused", "warn", `Rejection of Task ${id} refused: identity not checked`);
+    if (!(identityCheck.code === "password_required" && options.deferPasswordPrompt)) {
+      broadcastEvent("job.rejection_refused", "warn", `Rejection of Task ${id} refused: identity not checked`);
+    }
     return finish();
   }
 

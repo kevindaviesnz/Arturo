@@ -134,6 +134,79 @@ export function verifyApprovalChainIntegrity(
   );
 }
 
+export type ApprovalChainDisplayIntegrity =
+  | { readonly valid: true }
+  | { readonly valid: false; readonly reason: string };
+
+/**
+ * Re-verifies a stored approval chain against the live Task definition and
+ * signing controls for operator status views (`/approvals`, `/approval-status`,
+ * `/task inspect`) so post-approval tampering is never displayed as "Approved".
+ *
+ * SIDE EFFECT: Reads APPROVAL_SIGNING_SECRET from process.env when verifying
+ * signed chains.
+ */
+export function inspectApprovalChainIntegrity(
+  chain: ApprovalChain,
+  job?: Job
+): ApprovalChainDisplayIntegrity {
+  if (job) {
+    const currentJobHash = computeApprovalJobContentHash(job);
+    if (
+      chain.jobContentHash !== undefined &&
+      chain.jobContentHash !== currentJobHash
+    ) {
+      return {
+        valid: false,
+        reason: "Task changed after approval was requested (content hash mismatch).",
+      };
+    }
+    const decisionHashInvalid = chain.decisions.some(
+      (decision) =>
+        (decision.jobContentHash !== undefined &&
+          decision.jobContentHash !== currentJobHash) ||
+        (chain.jobContentHash !== undefined &&
+          decision.decision === "approved" &&
+          decision.jobContentHash === undefined)
+    );
+    if (decisionHashInvalid) {
+      return {
+        valid: false,
+        reason: "Task no longer matches what was signed.",
+      };
+    }
+  }
+
+  if (
+    chain.requirementsSignature !== undefined &&
+    !verifyApprovalRequirementsSignature(
+      chain,
+      getLocalApprovalSigningSecret()
+    )
+  ) {
+    return {
+      valid: false,
+      reason: "Approval requirements failed HMAC integrity verification.",
+    };
+  }
+
+  const hasSignedRecord =
+    chain.requirementsSignature !== undefined ||
+    chain.decisions.some((decision) => hasApprovalDecisionSignature(decision));
+  if (
+    chain.decisions.length > 0 &&
+    hasSignedRecord &&
+    !verifyApprovalChainIntegrity(chain, job?.enterpriseId)
+  ) {
+    return {
+      valid: false,
+      reason: "Approval decision signature failed integrity verification.",
+    };
+  }
+
+  return { valid: true };
+}
+
 /**
  * Resolves approval state for a job.
  *

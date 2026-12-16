@@ -1,11 +1,7 @@
 import {
-  loadRuntimeEventLog,
-  saveRuntimeEventLog,
-} from "../storage/runtimeEventRepository";
-
-import {
-  appendRuntimeEvent,
-} from "../runtime/runtimeEventLog";
+  appendRuntimeEventToStore,
+  getRuntimeEventStore,
+} from "../runtime/runtimeEventStore";
 
 import type {
   PolicyContext,
@@ -20,7 +16,8 @@ import {
 } from "./policyEvents";
 
 /**
- * Persists policy evaluation event.
+ * Persists policy evaluation event into the hash-chained, HMAC-signed
+ * runtime event store.
  *
  * @param context Policy evaluation context.
  * @param decision Policy decision.
@@ -28,26 +25,22 @@ import {
  * @returns Policy decision.
  *
  * SIDE EFFECT:
- * - Reads persisted runtime event log.
- * - Writes persisted runtime event log.
+ * - Appends and persists a signed runtime event.
  */
 export function persistPolicyEvaluationEvent(
   context: PolicyContext,
   decision: PolicyDecision,
   timestamp: number
 ): PolicyDecision {
-  const log =
-    loadRuntimeEventLog();
+  const nextSequence =
+    getRuntimeEventStore().events.length + 1;
 
-  saveRuntimeEventLog(
-    appendRuntimeEvent(
-      log,
-      createPolicyEvaluatedEvent(
-        log.events.length + 1,
-        context,
-        decision,
-        timestamp
-      )
+  appendRuntimeEventToStore(
+    createPolicyEvaluatedEvent(
+      nextSequence,
+      context,
+      decision,
+      timestamp
     )
   );
 

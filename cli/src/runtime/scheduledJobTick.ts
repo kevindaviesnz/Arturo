@@ -7,6 +7,7 @@ import {
   saveScheduledJobs,
 } from "../storage/scheduledJobRepository";
 
+import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 import {
   loadRuntimeEventLog,
   saveRuntimeEventLog,
@@ -88,7 +89,8 @@ export function runScheduledJobTick(
     appendScheduledJobDispatchEvents(
       runtimeEventLog,
       dispatchResult.executedJobs,
-      now
+      now,
+      getLocalApprovalSigningSecret()
     );
 
   saveRuntimeEventLog(

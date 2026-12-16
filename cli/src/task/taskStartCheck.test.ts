@@ -74,6 +74,21 @@ describe("the start check", () => {
       expect(task("--type", "something-else")).toMatchObject({ created: false, code: "work_type_locked" });
       // The same word check the guided pick uses: a will is a person's work.
       expect(createTask(["Draft a will for the client.", "--function", functionId, "--enterprise", enterpriseId, "--type", "general"])).toMatchObject({ created: false, code: "work_type_locked" });
+      // Mixed intake triage mentioning a locked word ("hearing") must name the
+      // trigger word, avoid "General work work", and suggest splitting out the routine items.
+      const mixedIntake = createTask([
+        "Triage today's enquiries: 1) shop lease review, 2) urgent tribunal hearing next week.",
+        "--function",
+        functionId,
+        "--enterprise",
+        enterpriseId,
+        "--type",
+        "general",
+      ]);
+      expect(mixedIntake).toMatchObject({ created: false, code: "work_type_locked" });
+      expect(mixedIntake.message).toContain('"hearing"');
+      expect(mixedIntake.message).not.toContain("General work work");
+      expect(mixedIntake.message).toContain("routine items");
       expect(rowCounts()).toEqual(before);
     });
 

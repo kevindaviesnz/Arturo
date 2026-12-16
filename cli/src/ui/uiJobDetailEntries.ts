@@ -6,6 +6,7 @@ import {
 import {
   getApprovalChain,
 } from "../runtime/approvalChainStore";
+import { inspectApprovalChainIntegrity } from "../runtime/approvalGate";
 
 import {
   getJob,
@@ -441,9 +442,18 @@ export function formatCurrentJobSection(
       : []),
     // "Approved" on its own reads as approval of the result below. Say which
     // decision was actually recorded, so a go-ahead is never taken for one.
-    ...describeRecordedDecisions(
-      getApprovalChain(job.id) ?? { decisions: [] }
-    ).map((line) => `Decision: ${line}`),
+    // Re-verify approval integrity so post-approval tampering is surfaced here too.
+    ...(() => {
+      const chain = getApprovalChain(job.id);
+      if (!chain) return [];
+      const integrity = inspectApprovalChainIntegrity(chain, job);
+      if (!integrity.valid) {
+        return [
+          `Decision: [ALERT] Approval INVALIDATED — ${integrity.reason} Prior decision does NOT authorize this modified Task.`,
+        ];
+      }
+      return describeRecordedDecisions(chain).map((line) => `Decision: ${line}`);
+    })(),
     ...[formatTaskGovernanceReceipt(job)].flatMap((line) =>
       line ? [`Governance: ${line}`] : []
     ),

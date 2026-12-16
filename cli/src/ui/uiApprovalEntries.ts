@@ -15,6 +15,7 @@ import { loadPolicyRules } from "../storage/policyRepository";
 import { FAIL_CLOSED_CONSEQUENTIAL_RULE_ID } from "../runtime/jobGovernance";
 import { FIRST_TASK_GO_AHEAD_REASON, FIRST_TASK_GO_AHEAD_RULE_ID } from "../task/taskStartCheck";
 import { describeFailClosedApprovalReason } from "../runtime/approvalFormatter";
+import { inspectApprovalChainIntegrity } from "../runtime/approvalGate";
 
 type UiApprovalChain =
   ReturnType<typeof listApprovalChains>[number];
@@ -64,10 +65,18 @@ export function createApprovalWorkStreamEntry(
     ? loadPolicyRules().find((rule) => rule.id === chain.governancePolicyId)
     : undefined;
   const decisionsSoFar = countApprovalDecisions(chain);
+  const integrity = inspectApprovalChainIntegrity(chain, job);
   return {
     actor: "Approval",
-    label: `${chain.jobId} · ${chain.status}`,
+    label: integrity.valid
+      ? `${chain.jobId} · ${chain.status}`
+      : `${chain.jobId} · INVALIDATED`,
     body: [
+      ...(!integrity.valid
+        ? [
+            `[ALERT] Approval INVALIDATED — ${integrity.reason} This approval does NOT authorize the current Task.`,
+          ]
+        : []),
       `What: ${job?.task ?? "Not found"}`,
       // Why a person is needed matters more to a newcomer than the mechanical
       // status enum, so lead with the reason in plain words.
@@ -89,7 +98,13 @@ export function createApprovalWorkStreamEntry(
       `Go-ahead approvals: ${decisionsSoFar} of ${chain.requiredApprovals}`,
       ...chain.decisions.map(
         (decision) =>
-          `${decision.decision === "approved" ? "Approved" : "Turned down"} by ${decision.worker}${
+          `${
+            integrity.valid
+              ? decision.decision === "approved"
+                ? "Approved"
+                : "Turned down"
+              : `Prior ${decision.decision === "approved" ? "approval" : "turn-down"} (INVALIDATED)`
+          } by ${decision.worker}${
             isBotOperatorName(decision.worker) ? " — signed by a bot, not a person" : ""
           }${decision.reason ? ` — ${decision.reason}` : ""}`
       ),
@@ -98,7 +113,7 @@ export function createApprovalWorkStreamEntry(
       designatedApprovers.length > 0
         ? `Who can give a go-ahead: ${designatedApprovers.join(", ")}`
         : "Who can give a go-ahead: anyone on your team who can sign off work and give go-aheads (that can be you)",
-      ...(chain.status === "pending"
+      ...(integrity.valid && chain.status === "pending"
         ? [
             "",
             `To approve:   /approve ${chain.jobId}${

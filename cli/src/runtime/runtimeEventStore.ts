@@ -11,6 +11,7 @@ import {
 import {
   clearRuntimeEventLog,
   loadRuntimeEventLog,
+  registerRuntimeEventRepositorySync,
   saveRuntimeEventLog,
 } from "../storage/runtimeEventRepository";
 import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
@@ -18,6 +19,18 @@ import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 let runtimeEventLog:
   RuntimeEventLog =
   loadRuntimeEventLog();
+
+registerRuntimeEventRepositorySync({
+  onClear: () => {
+    runtimeEventLog = {
+      nextSequence: 1,
+      events: [],
+    };
+  },
+  onSave: (saved) => {
+    runtimeEventLog = saved;
+  },
+});
 
 /**
  * Appends a runtime event to the shared runtime event store.

@@ -40,10 +40,19 @@ export interface BackupIntegritySummary {
   readonly tamperedMemoryCount: number;
 }
 
+export interface BackupSourceSummary {
+  readonly dataDirectory: string;
+  readonly enterprises: readonly string[];
+  readonly taskCount: number;
+  readonly workerCount: number;
+  readonly isEmpty: boolean;
+}
+
 export interface BackupManifest {
   readonly purpose: typeof BACKUP_MANIFEST_PURPOSE;
   readonly version: typeof BACKUP_MANIFEST_VERSION;
   readonly createdAt: string;
+  readonly source?: BackupSourceSummary;
   readonly integrity: BackupIntegritySummary;
   readonly files: readonly BackupManifestFileEntry[];
   readonly manifestSignature: string;
@@ -54,12 +63,15 @@ export interface CreateVerifiedBackupOptions {
   readonly dataDirectory?: string;
   readonly database?: RuntimeDatabase;
   readonly now?: Date;
+  /** When true, refuses to create a backup if the database has no businesses, tasks, or workers. */
+  readonly rejectEmpty?: boolean;
 }
 
 export interface CreateVerifiedBackupResult {
   readonly backupDir: string;
   readonly manifestPath: string;
   readonly manifest: BackupManifest;
+  readonly source: BackupSourceSummary;
   readonly allIntegrityChecksPassed: boolean;
 }
 
@@ -93,6 +105,46 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
   }
 }
 
+function inspectDatabaseSourceSummary(
+  db: RuntimeDatabase,
+  dataDirectory: string
+): BackupSourceSummary {
+  const safeCount = (table: string): number => {
+    try {
+      const row = db.prepare(`SELECT count(*) AS n FROM "${table}"`).get() as
+        | { readonly n?: unknown }
+        | undefined;
+      return Number(row?.n ?? 0);
+    } catch {
+      return 0;
+    }
+  };
+
+  let enterprises: string[] = [];
+  try {
+    const rows = db
+      .prepare("SELECT name FROM enterprises ORDER BY name ASC")
+      .all() as Array<{ readonly name?: unknown }>;
+    enterprises = rows
+      .map((row) => String(row.name ?? "").trim())
+      .filter((name) => name.length > 0);
+  } catch {
+    enterprises = [];
+  }
+
+  const taskCount = safeCount("jobs");
+  const workerCount = safeCount("workers");
+  const isEmpty = enterprises.length === 0 && taskCount === 0 && workerCount === 0;
+
+  return {
+    dataDirectory: path.resolve(dataDirectory),
+    enterprises,
+    taskCount,
+    workerCount,
+    isEmpty,
+  };
+}
+
 function signBackupManifest(
   unsigned: Omit<BackupManifest, "manifestSignature">,
   secret: string
@@ -101,6 +153,17 @@ function signBackupManifest(
     purpose: unsigned.purpose,
     version: unsigned.version,
     createdAt: unsigned.createdAt,
+    ...(unsigned.source
+      ? {
+          source: {
+            dataDirectory: unsigned.source.dataDirectory,
+            enterprises: [...unsigned.source.enterprises],
+            taskCount: unsigned.source.taskCount,
+            workerCount: unsigned.source.workerCount,
+            isEmpty: unsigned.source.isEmpty,
+          },
+        }
+      : {}),
     integrity: {
       sqliteQuickCheckOk: unsigned.integrity.sqliteQuickCheckOk,
       auditChainOk: unsigned.integrity.auditChainOk,
@@ -164,6 +227,18 @@ export async function createVerifiedBackup(
   const now = options.now ?? new Date();
   const dataDir = options.dataDirectory ?? resolveRuntimeDataDirectory();
   const db = options.database ?? runtimeDb;
+  const source = inspectDatabaseSourceSummary(db, dataDir);
+
+  if (options.rejectEmpty && source.isEmpty) {
+    throw new Error(
+      [
+        `Refused to back up an empty Arturo database at ${source.dataDirectory} (0 businesses, 0 tasks, 0 workers).`,
+        "If your data lives in another folder (such as the Harbour Legal sandbox), set ARTURO_DATA_DIRECTORY first:",
+        "  ARTURO_DATA_DIRECTORY=.data/harbour npm run backup",
+        "Or pass --allow-empty if you intentionally want a snapshot of an empty database.",
+      ].join("\n")
+    );
+  }
 
   const backupDir = options.targetDir
     ? path.resolve(options.targetDir)
@@ -226,6 +301,7 @@ export async function createVerifiedBackup(
     purpose: BACKUP_MANIFEST_PURPOSE,
     version: BACKUP_MANIFEST_VERSION,
     createdAt: now.toISOString(),
+    source,
     integrity,
     files,
   };
@@ -250,6 +326,7 @@ export async function createVerifiedBackup(
     backupDir,
     manifestPath,
     manifest,
+    source,
     allIntegrityChecksPassed,
   };
 }
@@ -454,7 +531,7 @@ export function verifyBackupManifest(backupDir: string): VerifyBackupManifestRes
  * PURE: No side effects.
  */
 export function formatBackupReceipt(result: CreateVerifiedBackupResult): string {
-  const { backupDir, manifest, allIntegrityChecksPassed } = result;
+  const { backupDir, manifest, source, allIntegrityChecksPassed } = result;
   const issues: string[] = [];
 
   if (!manifest.integrity.sqliteQuickCheckOk) {
@@ -477,6 +554,14 @@ export function formatBackupReceipt(result: CreateVerifiedBackupResult): string 
     );
   }
 
+  const businessLine = source.isEmpty
+    ? "Business       [EMPTY] No businesses, tasks, or workers found in this folder"
+    : `Business       ${
+        source.enterprises.length > 0 ? source.enterprises.join(", ") : "(unnamed)"
+      } (${source.taskCount} task${source.taskCount === 1 ? "" : "s"} · ${source.workerCount} worker${
+        source.workerCount === 1 ? "" : "s"
+      })`;
+
   const integrityLine = allIntegrityChecksPassed
     ? "Integrity      Verified (SQLite snapshot + audit chain OK)"
     : `Integrity      [ALERT] ${issues.join("; ")}`;
@@ -485,6 +570,8 @@ export function formatBackupReceipt(result: CreateVerifiedBackupResult): string 
     "Next step      Store this backup folder and your APPROVAL_SIGNING_SECRET_FILE in a safe encrypted place (never commit them to Git).";
 
   return [
+    `Source folder  ${source.dataDirectory}`,
+    businessLine,
     `Backup saved   ${backupDir}`,
     integrityLine,
     reminderLine,

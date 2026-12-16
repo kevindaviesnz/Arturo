@@ -14,6 +14,9 @@ function printUsage(): void {
       "  npm run backup                       Create a verified local backup snapshot",
       "  npm run backup -- --out <folder>     Save the backup snapshot to a specific folder",
       "  npm run backup -- --verify <folder>  Verify an existing backup folder's SHA-256 manifest",
+      "  npm run backup -- --allow-empty      Allow snapshotting an empty database",
+      "",
+      "Tip: Set ARTURO_DATA_DIRECTORY=<folder> to back up a custom or sandbox data directory.",
     ].join("\n")
   );
 }
@@ -57,7 +60,11 @@ async function main(): Promise<void> {
     return;
   }
 
-  const result = await createVerifiedBackup({ targetDir });
+  const allowEmpty = args.includes("--allow-empty");
+  const result = await createVerifiedBackup({
+    targetDir,
+    rejectEmpty: !allowEmpty,
+  });
   console.log(formatBackupReceipt(result));
 
   if (!result.allIntegrityChecksPassed) {
