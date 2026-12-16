@@ -28,6 +28,7 @@ import {
 } from "../llm/budgetPolicy";
 import { summarizeEnterpriseCloudSpend } from "../llm/costLedger";
 import { formatEstimatedUsd } from "../llm/modelPricing";
+import { listAllMcpServerStandings } from "../mcp/mcpRegistry";
 import { getWebSearchConfiguration } from "../integrations/webSearchConfig";
 import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { getModelRoutingStatus } from "../llm/modelRouting";
@@ -296,6 +297,22 @@ export function formatLiveGovernancePostureLines(
     return `Cloud budget:      ${formatEstimatedUsd(spend.monthUsd, spend.monthUsd === 0)} this month (no limit set — estimated USD)`;
   })();
 
+  const mcpLine = (() => {
+    const standings = listAllMcpServerStandings();
+    const tamperedCount = standings.filter((s) => s.state === "tampered").length;
+    if (tamperedCount > 0) {
+      return `MCP tools:         [ALERT] ${tamperedCount} server${tamperedCount === 1 ? "" : "s"} failed tamper check — tools blocked.`;
+    }
+    const verified = standings.filter(
+      (s): s is Extract<typeof s, { readonly state: "verified" }> => s.state === "verified"
+    );
+    if (verified.length === 0) {
+      return "MCP tools:         None connected";
+    }
+    const totalPinned = verified.reduce((sum, s) => sum + s.server.pinnedTools.length, 0);
+    return `MCP tools:         ${verified.length} server${verified.length === 1 ? "" : "s"} · ${totalPinned} locked read-only tool${totalPinned === 1 ? "" : "s"}`;
+  })();
+
   return [
     `Model boundary:    ${model.detail}`,
     `External access:   ${external.detail}`,
@@ -309,6 +326,7 @@ export function formatLiveGovernancePostureLines(
     auditLine,
     memoryLine,
     budgetLine,
+    mcpLine,
   ];
 }
 
@@ -446,6 +464,15 @@ export function formatCompactSafetyOverviewLines(
           );
         }
       }
+    }
+  }
+
+  // Quiet when unused or healthy: only interrupt /overview when an MCP server record fails tamper check.
+  for (const standing of listAllMcpServerStandings()) {
+    if (standing.state === "tampered") {
+      alerts.push(
+        `[ALERT] External tool server "${standing.serverName}" failed tamper check — its tools are blocked. Run /mcp as the owner.`
+      );
     }
   }
 

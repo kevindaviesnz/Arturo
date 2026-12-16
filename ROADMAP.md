@@ -4,7 +4,7 @@ This page separates what Arturo supports now from what is planned next.
 
 ## Current status
 
-Arturo (`v0.7.0`) is open-source, pre-release, command-line-only software licensed under the Apache License 2.0. It runs locally on SQLite, serving **solo and small professional practices** first (intake triage, routine first drafts, and weekly round-ups under human sign-off), with *"operating system for AI-native companies"* as the long-term ambition.
+Arturo (`v0.8.0`) is open-source, pre-release, command-line-only software licensed under the Apache License 2.0. It runs locally on SQLite, serving **solo and small professional practices** first (intake triage, routine first drafts, and weekly round-ups under human sign-off), with *"operating system for AI-native companies"* as the long-term ambition.
 
 Current goals:
 
@@ -25,18 +25,16 @@ The maintained terminal interface (`npm run ui`) supports:
 - **Hash-chained audit log, client-isolated memory & safe backups:** hash-chained & HMAC-signed runtime events with monotonic sequence checks, HMAC-signed Operational Memory strictly isolated by client and matter (`clientId`/`workId`), live `/governance` tamper checks, and online SQLite snapshots with HMAC-signed SHA-256 manifests (`npm run backup`, `docs/BACKUP_AND_RECOVERY.md`);
 - **Model routing, external fences & cloud cost controls:** local-first Ollama default, persisted cloud `/model` session caps, per-business signed `externalModelsAllowed` fences, persistent SQLite per-Task token & estimated USD spend ledger, HMAC-signed per-business daily/monthly budgets and per-Task spend approval thresholds (`/budget`);
 - **Files, schedules & intake:** versioned local files (`/files`, `/file read`, `/file open`) with SHA-256 verification and `.docx` text extraction, clause-by-clause review checks, watched-folder intake, and persistent daily/weekly local-time schedules (`/schedule`);
-- **Governed integrations:** opt-in Web Search (Brave/SearXNG) with domain allowlists, call caps, and streaming byte ceilings; HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`) with DNS IP pinning, IPv4-mapped IPv6 blocking, and default-blocked loopback HTTP; and **experimental** decoupled email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) with body SHA-256 and HMAC-SHA256 verification;
+- **Governed integrations & MCP (`v0.8.0`):** zero-dependency read-only Streamable HTTP MCP client (`/mcp`) with HMAC-signed server records, canonical SHA-256 tool-schema/description pinning (anti-rug-pull defense), and deterministic `mcp.call` Procedure steps; local `stdio` governed MCP server (`npm run mcp:server`) exposing 6 bounded read/submit tools for external IDE/desktop agents (never bypassing `/approve` or `/signoff`); opt-in Web Search (Brave/SearXNG) with domain allowlists, call caps, and streaming byte ceilings; HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`) with DNS IP pinning, IPv4-mapped IPv6 blocking, and default-blocked loopback HTTP; and **experimental** decoupled email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) with body SHA-256 and HMAC-SHA256 verification;
 - **Observability, packaging & toolchain:** clean `dist/` production build (`0` test files), TypeScript 6 + Vitest 5 + `tsx` + V8 coverage (`npm run test:coverage`), `/overview`, `/timeline`, `/events`, `/health`, `/memory`, and low-level kernel/replay tools (`/help all`).
 
 "Supported" does not mean "safe for every production use." Read [What Arturo does not claim](./README.md#what-arturo-does-not-claim) and [THREAT_MODEL.md](./THREAT_MODEL.md).
 
 ## Planned areas of work
 
-### 1. Governed MCP integration (`v0.8.0` candidate)
+### 1. Governed MCP Phase 2 (`v0.9.0` candidate)
 
-- **Phase 1 (Read-only Streamable HTTP MCP Client):** Owner-enrolled HTTPS MCP servers with SHA-256 tool-schema/description pinning (anti-rug-pull defense), full DNS-pinning and streaming byte caps, and deterministic `mcp.call` Procedure steps.
-- **Phase 2 (Write MCP Tools & Explicit Local `stdio` Opt-In):** Consequential MCP writes bound to H1 `jobContentHash` + H2 personal Ed25519 co-signing.
-- **Phase 3 (Local `stdio` MCP Server):** Allow external AI clients (Claude Desktop, Cursor, IDE agents) to submit bounded Tasks and inspect status through Arturo's deterministic governance firewall without bypassing human approvals or sign-offs.
+- **Write MCP Tools & Explicit Local `stdio` Child-Server Opt-In:** Consequential external MCP write tools bound to H1 `jobContentHash` + H2 personal Ed25519 co-signing, plus sandboxed opt-in support for spawning local `stdio` MCP tool servers.
 
 ### 2. Continued UI modularization & isolated parallel tests
 

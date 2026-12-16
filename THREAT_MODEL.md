@@ -86,6 +86,20 @@ host, the terminal and the data directory stay the operator's.
   (`cli/src/procedures/`). A poisoned task queue can therefore at most *reference* a
   Procedure; it cannot smuggle executable instructions, and a Procedure demanding
   unauthorized capabilities fails closed.
+- **MCP rug-pull tool mutations and external-client governance bypasses (`v0.8.0`).**
+  Remote MCP servers enrolled via `/mcp` are stored in SQLite (`mcp_servers`) with
+  HMAC-SHA256 integrity signing (`cli/src/mcp/mcpRegistry.ts`), restricted to HTTPS hosts
+  in `ARTURO_HTTP_ALLOWED_HOSTS` (with DNS IP pinning, IPv4-mapped IPv6/loopback SSRF
+  blocking, and a 256 KB streaming byte cap), and restricted to read-only tools whose
+  canonical `{ name, title, description, inputSchema, annotations }` JSON is pinned by
+  SHA-256 (`cli/src/mcp/mcpToolPinning.ts`). Before every `tools/call`, live `tools/list`
+  verification fails closed with `[ALERT]` if any tool definition drifted since owner
+  pinning (`cli/src/mcp/mcpHttpClient.ts`). Arturo's local `stdio` MCP server
+  (`npm run mcp:server`, `cli/src/mcp/mcpStdioServer.ts`) exposes strictly 6 bounded
+  read/submit tools routed through canonical `createTask` and exposes **zero** tools for
+  approvals, sign-offs, policy/budget/MCP edits, or resets. Residual boundaries: `v0.8.0`
+  does not execute write MCP tools or spawn local third-party `stdio` child processes, and
+  `mcp_servers` HMAC signing shares the local signing-key caveat in item 1 below.
 
 ## What the controls do NOT defend against (current limitations)
 
