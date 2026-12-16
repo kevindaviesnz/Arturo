@@ -10,10 +10,10 @@ Human.
 
 ## Start isolated state
 
-From `cli/`:
+From `cli/` (clear any earlier rehearsal folder first so `/overview` starts empty):
 
 ```bash
-mkdir -p .data/investor-03-safeplay
+rm -rf .data/investor-03-safeplay && mkdir -p .data/investor-03-safeplay
 ARTURO_DATA_DIRECTORY=.data/investor-03-safeplay \
 ARTURO_RUNTIME_DATABASE_PATH=.data/investor-03-safeplay/runtime.db \
 npm run ui
@@ -26,53 +26,31 @@ directory.
 
 ## Opening
 
-Say:
-
 > Koru Toys showed automation. SafePlay Labs shows why automation needs
 > boundaries. The policy in this demonstration is evaluated by application
 > logic, not by asking the model whether approval is necessary.
 
 ## 1. Create a governed Enterprise
 
-Type each command on its own and answer Arturo's questions.
+Run `/setup` and answer the guided screens:
 
 ```text
-/enterprise
+/setup
 ```
 
-Choose `1`; name it `SafePlay Labs` and describe it as `Review supplied toy
-concepts for safety questions while keeping release authority with accountable
-humans.`
+1. **Step 1 of 4:** Name the business `SafePlay Labs`, mission `Review supplied toy concepts for safety questions while keeping release authority with accountable humans.`, owner `Safety Lead`, optional recovery email, and owner password.
+2. **Step 2 of 4:** Keep an AI-allowed safety Function (or skip the suggestions and add `Safety Review` with objective `Identify safety questions in supplied toy concepts without claiming certification or regulatory compliance.`).
+3. **Step 3 of 4:** Choose `1` (**Just me**) and add an AI worker for the Function.
+4. **Step 4 of 4:** Choose `3` (**Finish setup for now**).
 
-```text
-/function
-```
-
-Choose `1`; name it `Safety Review` with the objective `Identify safety
-questions in supplied toy concepts without claiming certification or regulatory
-compliance.`
-
-```text
-/add-human-worker
-```
-
-Give the name `Safety Lead`, then choose `1` — the approver role.
-
-```text
-/staff
-```
-
-Accept the AI Workers Arturo proposes. The names and number vary between runs
-because the plan is model-generated; nothing is created until you answer.
+Inspect your team:
 
 ```text
 /workers
 ```
 
-Explain that the AI Workers analyse; the Human participant holds accountable
-approval authority. Neither is presented as a certified professional. Point out
-that `/staff` is what attached those Workers to the Function — registering a
-Worker alone does not put it to work.
+The AI worker analyses; the Human owner (`Safety Lead`) holds accountable
+approval authority. Neither is presented as a certified professional.
 
 ## 2. Add a deterministic rule
 
@@ -132,14 +110,18 @@ not yet run.
 /approval-status <task-id>
 ```
 
-Wait for execution, then:
+Wait for the local model to finish, then inspect the full Task record with
+`/task` → `2` (**Look at one task in full**), or directly:
 
 ```text
 /task inspect <task-id>
 /timeline
 ```
 
-## What to explain
+You can then run `/signoff` to review and sign off (or set aside) the finished
+draft.
+
+## Explanation
 
 - Policy matching is deterministic.
 - Approval authorises execution; it does not certify the resulting answer.
@@ -161,24 +143,10 @@ result.
 
 ## Close
 
-Say:
-
 > Arturo does not rely on a prompt saying “please be safe.” Deterministic policy
 > controls whether the AI may execute, and the resulting work still carries an
 > explicit evidence boundary.
 
-## If something goes wrong
-
-- If the signing secret is missing, explain the fail-closed result and continue
-  with a prepared rehearsal state.
-- Never expose or repair secrets on screen.
-- If no approval policy appears on the record, stop and inspect the policy
-  rather than claiming Governance worked.
-- If `/task create` says the Function has no Worker assigned, `/staff` has not
-  been run or every proposed Worker was skipped.
-- If `/approve` reports "Approval chain not found", the runtime has not reached
-  the Task yet. Check `/tasks` and approve once it reads Awaiting approval.
-
-## Investor takeaway
+## Takeaway
 
 Arturo separates model reasoning from enforceable organisational authority.

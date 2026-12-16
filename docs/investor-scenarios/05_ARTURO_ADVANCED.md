@@ -21,10 +21,10 @@ Open with:
 
 ## Start isolated state
 
-From `cli/`:
+From `cli/` (clear any earlier rehearsal folder first so `/overview` starts empty):
 
 ```bash
-mkdir -p .data/investor-05-arturo
+rm -rf .data/investor-05-arturo && mkdir -p .data/investor-05-arturo
 ARTURO_DATA_DIRECTORY=.data/investor-05-arturo \
 ARTURO_RUNTIME_DATABASE_PATH=.data/investor-05-arturo/runtime.db \
 npm run ui
@@ -131,7 +131,8 @@ when the runtime picks the Task up, a moment after it is queued.
 /approvals
 ```
 
-Copy the Task ID:
+Copy the Task ID, approve it, and wait for the local model to finish before
+inspecting the full Task record (`/task` → `2` or `/task inspect <task-id>`):
 
 ```text
 /approve <task-id> --as "<your name>"
@@ -163,24 +164,20 @@ the answer.
 
 ## Closing statement
 
-Say:
-
 > The earlier scenarios showed individual Arturo capabilities. This final
 > scenario shows them operating as a system: organisational ownership,
 > event-driven work, replaceable AI capacity, deterministic Governance, Human
 > authority, evidence labels, audit history, and economically bounded model
 > choice.
 
-> Arturo is currently a private Phase 2 evaluation build, not a production
-> multi-tenant service. The next objective is a controlled commercial pilot
-> supported by stronger identity, deployment isolation, persistent cost
-> attribution, integrations, durable Artefacts, and evaluator evidence.
+> Arturo is open-source, local-first software — not a hosted multi-tenant
+> service.
 
 ## Further reading
 
 - [Arturo Builds Arturo reconstruction](../ARTURO_BUILDS_ARTURO.md)
 
-## Investor takeaway
+## Takeaway
 
 Arturo is an organisational control plane for governed AI-native operations,
 not a claim that model-generated text is automatically correct or autonomous.
