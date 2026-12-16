@@ -23,7 +23,8 @@ run ID `/ask` printed:
 /timeline
 ```
 
-Inspect each Task:
+Wait until each Task finishes, then inspect each Task via `/task` → `2`
+(**Look at one task in full**) or directly:
 
 ```text
 /task inspect <task-id>

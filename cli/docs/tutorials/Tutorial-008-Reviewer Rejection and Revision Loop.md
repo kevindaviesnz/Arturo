@@ -37,7 +37,8 @@ Request revision:
 /timeline
 ```
 
-Inspect the revision Task and any new review task:
+Wait until the revision Task finishes, then inspect it (using `/task` → `2` or
+`/task inspect <revision-task-id>`) and any new review task:
 
 ```text
 /task inspect <revision-task-id>

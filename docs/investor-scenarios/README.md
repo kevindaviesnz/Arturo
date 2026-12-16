@@ -21,8 +21,8 @@ Two things vary between runs and must not be scripted or promised:
 
 - `/staff` proposes a model-generated plan, so the Worker names and how many
   are proposed differ each time. Accept what it offers.
-- A Function may evaluate an Event and decide no work is needed. That is a
-  valid outcome; show the recorded reason.
+- Arturo may evaluate an Event for a running Function and decide no work is
+  needed. That is a valid outcome; show the recorded reason.
 
 Start with Level 1 in every first meeting. Continue only while the audience
 wants more detail. The demonstrations are not chapters of one fictional

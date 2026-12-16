@@ -6,6 +6,8 @@ Create a standalone decision for an accountable Human Worker and preserve the no
 
 ## Commands
 
+*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory.)*
+
 ```text
 /reset
 /add-human-worker "Operations Lead" --archetype guardian --availability available

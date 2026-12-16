@@ -66,11 +66,13 @@ Wait a few seconds for the local model to finish, then check progress:
 /tasks
 ```
 
-Once `task-1` shows as finished, inspect the full record:
+Once `task-1` shows as finished, inspect the full record using `/task` → `2` (**Look at one task in full**), or run directly:
 
 ```text
 /task inspect task-1
 ```
+
+*(If `Status` still says `Running` with `No output yet.`, wait a few seconds and check again.)*
 
 Notice the provenance lines at the top: Arturo explicitly labels the output as written by an AI model and not yet checked by a person. Any unsigned draft saved to disk is quarantined in `~/Arturo drafts (unsigned)/` — never mixed with signed-off work.
 
@@ -154,7 +156,7 @@ Verify that:
 | `/budget` | Set HMAC-signed daily/monthly USD spend caps and per-task approval thresholds if you ever turn on a cloud model. |
 | `/my-key` | Enrol a local, password-encrypted personal **Ed25519 signing key** to co-sign your approvals on top of Arturo's local HMAC secret. |
 | `/mcp` | Register read-only or owner-pinned external MCP tools (SHA-256 pinned, fail-closed, off by default). |
-| `/me` | View your active session, change your password (`/owner-password`), or invite a colleague (`/invite`). |
+| `/me` | View your active session, change your password (`/owner-password`), or invite a colleague (`/invite`). Run `/sign-in` at the start of a session so `/approve <task-id>` uses your signed-in identity automatically. |
 
 ---
 
@@ -196,11 +198,13 @@ Inside Arturo, run:
 /setup
 ```
 
-The four-step wizard walks you through:
-1. Naming your business, mission, owner password, and one-time recovery code (write the recovery code down).
-2. Creating your ongoing business areas (Functions) — e.g. *Client Intake*, *Routine Drafting*, *Practice Admin*.
-3. Staffing your team (AI workers + yourself as accountable human).
-4. Starting your first bounded task.
+The four-step wizard walks you through one screen at a time:
+1. **Step 1 of 4:** Business name, one-sentence mission, owner name, optional recovery email, hidden owner password, and one-time offline recovery code (write the recovery code down).
+2. **Step 2 of 4:** Keeping or skipping locally suggested ongoing Business Functions (choosing `1 AI allowed`, `2 People only`, or `3 Locked` for each — or naming your own).
+3. **Step 3 of 4:** Choosing `1 Just me` (or `2 Me and others`) and attaching an AI worker to each AI-allowed Function.
+4. **Step 4 of 4:** Writing your first bounded Task right away (`1`) or finishing setup for now (`3`).
+
+> **Tip for your first approval after `/setup`:** Arturo never guesses who is at the keyboard. Unless you run `/sign-in` first, include `--as "<your name>"` when approving — e.g. `/approve task-1 --as "<your name>"` — and confirm with your owner password when prompted.
 
 *(You can press `Esc` to pause `/setup` at any time and type `/setup` later to pick up where you left off. Once your business is set up, re-running `/setup` always asks before adding a second business.)*
 

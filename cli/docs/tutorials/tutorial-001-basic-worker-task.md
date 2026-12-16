@@ -6,18 +6,23 @@ Register an AI Worker, route a bounded Task by capability, and inspect its evide
 
 ## Commands
 
+*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory.)*
+
 ```text
 /reset
 /add-ai-worker "Research Worker" --archetype researcher
+/add-human-worker "Your Name" --archetype guardian --availability available
 /workers
 /task create "Explain, for a general audience, what evidence would be needed to compare two local transport options. Do not invent current prices or schedules." --type general
-/approve <task-id> --as "<your name>"
+/tasks
+/approve <task-id> --as "Your Name"
 /tasks
 /task inspect <task-id>
+/signoff
 /timeline
 ```
 
-Replace `<task-id>` with the ID printed by Arturo. `--type general` is the work type: every Task a person starts names one (or type `/task` to pick from a list). The first Task at a business waits for a go-ahead, given with `/approve` in your own name; `<your name>` is a person added with `/add-human-worker` who can give go-aheads. A researcher archetype supplies the `research` capability; routing is based on capability rather than a famous name or model brand.
+Replace `<task-id>` with the ID printed by Arturo, and `"Your Name"` with the human approver you added. `--type general` is the work type: every Task a person starts names one (or type `/task` to pick from a list). The first Task waits for a go-ahead, given with `/approve <task-id> --as "<your name>"` (or `/approve <task-id>` once signed in with `/sign-in`). After the local model finishes, inspect the full record via `/task` → `2` (**Look at one task in full**) or `/task inspect <task-id>`, then review and sign off (or set aside) via `/signoff`. A researcher archetype supplies the `research` capability; routing is based on capability rather than a famous name or model brand.
 
 ## Verify
 

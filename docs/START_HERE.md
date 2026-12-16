@@ -164,7 +164,7 @@ that they accepted the result. For an accounting practice, for example, choose
 
 ## What Arturo cannot promise today
 
-Arturo is pre-release open-source software. It is not a hosted, production
+Arturo is local-first open-source software. It is not a hosted, production
 multi-tenant service.
 
 Arturo does not:
@@ -179,9 +179,11 @@ Arturo does not:
 
 ## Try the smallest demonstration
 
-Use the five-minute
-[BrightPath Studio demonstration](./investor-scenarios/01_BRIGHTPATH_BASIC.md).
-It creates one Enterprise, one ongoing Function, one AI Worker, and one Task.
+- Start with the [First 15 Minutes guide (Solo Professional · v1.0.1)](../cli/docs/first-15-minutes.md) using the pre-seeded Harbour Legal sandbox (`npm run try`).
+- Or walk through the five-minute
+  [BrightPath Studio demonstration](./investor-scenarios/01_BRIGHTPATH_BASIC.md)
+  to build one Enterprise, one ongoing Function, one AI Worker, and one Task
+  from scratch.
 
 For installation, read
 [Getting started](../cli/docs/getting_started.md).

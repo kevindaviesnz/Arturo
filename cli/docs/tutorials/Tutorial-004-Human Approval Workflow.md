@@ -6,11 +6,15 @@ Require a signed human decision before an analysis Task may execute.
 
 ## Prerequisite
 
-Set a unique `APPROVAL_SIGNING_SECRET` of at least 32 non-placeholder
-characters in the untracked local environment, or configure a valid
-`APPROVAL_SIGNING_SECRET_FILE`, then restart Arturo.
+Local signing secrets auto-provision in Arturo's data directory on first run.
+For explicit server or CI control, you may optionally set a unique
+`APPROVAL_SIGNING_SECRET` of at least 32 non-placeholder characters in the
+untracked local environment, or configure `APPROVAL_SIGNING_SECRET_FILE`, then
+restart Arturo.
 
 ## Commands
+
+*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory.)*
 
 ```text
 /reset
@@ -20,18 +24,24 @@ characters in the untracked local environment, or configure a valid
 /governance policy add "Analysis requires approval" --effect require-approval --capability "analysis"
 /governance policy inspect "Analysis requires approval"
 /task create "Using fictional inputs only, compare two project options and identify missing evidence." --type general
+/tasks
 /approvals
 /approval-status <task-id>
-/approve <task-id> --as "<your name>"
+/approve <task-id> --as "Accountable Reviewer"
 /tasks
 /task inspect <task-id>
+/signoff
 /timeline
 ```
+
+Wait until `Status` finishes before reading the full output (using `/task` → `2`
+or `/task inspect <task-id>`), then review and sign off (or set aside) the draft
+with `/signoff`.
 
 To exercise rejection, create a second Task and use:
 
 ```text
-/reject <task-id> "Decision criteria are incomplete." --as "<your name>"
+/reject <task-id> "Decision criteria are incomplete." --as "Accountable Reviewer"
 ```
 
 ## Verify

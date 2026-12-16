@@ -12,7 +12,11 @@ npm run build
 npm run test:run
 ```
 
-Create an untracked `.env` containing separate random values of at least 32 characters:
+Local signing secrets auto-provision in Arturo's data directory on first run, so
+you do **not** need to configure `.env` manually just to walk through this guide.
+For server or CI setups, you can optionally supply explicit 32+ character secrets
+in an untracked `.env` (or `APPROVAL_SIGNING_SECRET_FILE` outside Arturo's data
+directory; see [configuration.md](./configuration.md)):
 
 ```dotenv
 APPROVAL_SIGNING_SECRET=<random non-placeholder value>
@@ -23,8 +27,6 @@ ARTURO_HTTP_ALLOWED_HOSTS=
 ```
 
 An empty HTTP allowlist denies outbound Worker HTTP access. Do not commit secrets.
-For server-style use, the approval signing key may instead be supplied with
-`APPROVAL_SIGNING_SECRET_FILE`; see `configuration.md`.
 
 Start Arturo:
 
@@ -69,17 +71,18 @@ npm run ui
 /task create "Using synthetic assumptions only, identify the evidence required before a children's learning product can proceed to prototyping. Separate educational, accessibility, safety, privacy, and manufacturing questions." --type general
 /tasks
 /approvals
-/approval-status <job-id>
-/approve <job-id> --as "<your name>"
+/approval-status <task-id>
+/approve <task-id> --as "Release Manager"
 ```
 
-Replace `<job-id>` with Arturo's ID. Approval authorises execution; it does not validate the eventual answer.
+Replace `<task-id>` with Arturo's ID. Approval authorises execution; it does not validate the eventual answer.
 
-After execution:
+Wait for the local model to finish, then inspect and sign off (or set aside) the result using `/task` → `2` (**Look at one task in full**) or directly:
 
 ```text
 /tasks
 /task inspect <task-id>
+/signoff
 /timeline
 ```
 

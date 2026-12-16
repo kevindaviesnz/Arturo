@@ -4,7 +4,7 @@
 
 Configure Arturo's optional SMTP transport without confusing notification delivery with task completion, identity verification, or Worker authority.
 
-Email is an advanced integration, not a primary terminal command. `/chat` cannot send email, and registering a Human Worker does not automatically notify them.
+Email is an advanced integration, not a primary terminal command. `/chat` cannot send email, and registering a Human Worker does not automatically notify them. For connecting Gmail/IMAP safely via decoupled read-only intake and MAC-verified signed-off outbound drafts, see [Using email with Arturo](../email.md).
 
 ## Configure safely
 
