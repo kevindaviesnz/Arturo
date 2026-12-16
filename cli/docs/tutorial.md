@@ -1,6 +1,8 @@
 # Arturo tutorial index
 
-Use [the MVP happy path](./mvp-happy-path.md) for the maintained end-to-end introduction. The focused tutorials then isolate one behavior at a time:
+Start with [**First 15 Minutes with Arturo (Solo Professional Guide · v1.0.1)**](./first-15-minutes.md) for the current end-to-end walkthrough covering `/overview`, `/approve`, `/signoff`, sensitive-work locks, `/governance`, `/budget`, `/my-key`, `/mcp`, `npm run backup`, and `/setup`.
+
+You can also read [the MVP happy path](./mvp-happy-path.md) or the focused exercises below (each isolates one behavior):
 
 | Tutorial | Topic |
 |---|---|
