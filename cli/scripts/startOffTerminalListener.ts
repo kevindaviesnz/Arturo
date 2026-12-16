@@ -4,7 +4,7 @@
  * on this computer. The hosted relay is not started here.
  *
  * Usage, after setting APPROVAL_SIGNING_SECRET and PUBLIC_BASE_URL:
- *   npx ts-node scripts/startOffTerminalListener.ts
+ *   npx tsx scripts/startOffTerminalListener.ts
  */
 import { startSignOffListener } from "../src/offterminal/startSignOffListener";
 

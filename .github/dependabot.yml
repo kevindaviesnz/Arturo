@@ -6,13 +6,6 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
-    # Hold TypeScript 6+ and Vitest 2+ until the planned ts-node -> tsx
-    # migration (ts-node@10.9 is incompatible with TypeScript 6).
-    ignore:
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "vitest"
-        update-types: ["version-update:semver-major"]
     groups:
       dev-dependencies:
         dependency-type: "development"

@@ -22,7 +22,7 @@ async function main(): Promise<void> {
 
   if (!recipient) {
     console.error(
-      "Usage: ts-node scripts/testEmail.ts <email>"
+      "Usage: tsx scripts/testEmail.ts <email>"
     );
 
     process.exit(1);

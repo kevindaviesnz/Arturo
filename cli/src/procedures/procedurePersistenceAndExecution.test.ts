@@ -241,11 +241,11 @@ describe("Persisted HMAC Procedures, deterministic execution, and /procedure CLI
   it("loads persisted Workers and HMAC-signed Procedures cleanly on cold boot in a fresh Node process", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-cold-boot-"));
     const cliDir = path.resolve(__dirname, "../..");
-    const tsNodeBin = path.join(cliDir, "node_modules", ".bin", "ts-node");
+    const tsxBin = path.join(cliDir, "node_modules", ".bin", "tsx");
 
     // Step 1: Seed persisted on-disk SQLite DB in subprocess 1
     execFileSync(
-      tsNodeBin,
+      tsxBin,
       [
         "-e",
         `
@@ -269,7 +269,7 @@ describe("Persisted HMAC Procedures, deterministic execution, and /procedure CLI
 
     // Step 2: Cold-boot a completely fresh Node process against that persisted SQLite DB
     const stdout = execFileSync(
-      tsNodeBin,
+      tsxBin,
       [
         "-e",
         `

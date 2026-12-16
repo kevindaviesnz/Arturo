@@ -32,7 +32,7 @@ const forbiddenGuidance: readonly { readonly pattern: RegExp; readonly why: stri
   { pattern: /\/task-detail\b/, why: "/task-detail is absent from /help; use /task inspect" },
 ];
 
-function readGuidanceFiles(): readonly { readonly name: string; readonly body: string }[] {
+function readGuidanceFiles(): readonly { readonly name: string; readonly lines: readonly string[] }[] {
   return readdirSync(uiDirectory)
     .filter(
       (name) =>
@@ -43,24 +43,25 @@ function readGuidanceFiles(): readonly { readonly name: string; readonly body: s
     .sort()
     .map((name) => ({
       name,
-      body: readFileSync(join(uiDirectory, name), "utf8"),
+      lines: readFileSync(join(uiDirectory, name), "utf8").split("\n"),
     }));
 }
+
+const guidanceFiles = readGuidanceFiles();
 
 describe("operator-facing guidance", () => {
   it.each(forbiddenGuidance)(
     "never recommends $why",
     ({ pattern, why }) => {
-      for (const file of readGuidanceFiles()) {
-        for (const [index, line] of file.body.split("\n").entries()) {
+      for (const file of guidanceFiles) {
+        for (const [index, line] of file.lines.entries()) {
           // Only string literals reach the operator. A command name used as a
           // dispatch condition, an object key in a lookup table, a comment, or
           // a deprecated command documenting its own syntax is not guidance.
           const isComment = /^\s*(?:\/\/|\*)/.test(line);
           const isLookupKey = /^\s*"\/[a-z-]+":/.test(line);
           const isMarkedLegacyUsage =
-            file.body
-              .split("\n")
+            file.lines
               .slice(Math.max(0, index - 8), index)
               .some((previous) => previous.includes("legacy-usage:"));
 
