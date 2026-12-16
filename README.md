@@ -92,7 +92,7 @@ AI chats easily turn into an untraceable pile of prompts and unchecked drafts. A
 - **First drafts of routine replies:** draft standard responses ready to inspect and sign off with `/signoff` — never sent by Arturo on its own.
 - **Friday round-up:** see what moved, what is waiting on you, and what stopped for safety in `/overview` and `/timeline`.
 
-## Current capabilities (v0.6.0)
+## Current capabilities (v0.7.0)
 
 The maintained terminal interface (`npm run ui`) supports:
 
@@ -103,7 +103,7 @@ The maintained terminal interface (`npm run ui`) supports:
 - **Identity, personal Ed25519 keys & off-terminal sign-off (opt-in):** owner and invited-worker sign-in (`/owner-password`, `/invite`, `/sign-in`, `/me`) with scrypt password hashing, wrong-guess limits, and hash-chained authority log; opt-in local password-encrypted personal Ed25519 signing keys (`/my-key`) with key rotation, revocation, and downgrade defense; plus opt-in passkey-verified off-terminal sign-off (`/off-terminal`) on a localhost-only listener;
 - **Hash-chained audit log, client-isolated memory & safe backups:** hash-chained & HMAC-signed runtime event log, HMAC-signed Operational Memory strictly isolated by client and matter (`clientId`/`workId`), live `/governance` tamper checks, and online SQLite snapshots with HMAC-signed SHA-256 manifests (`npm run backup` / `npm run backup -- --verify`);
 - **Files, schedules & intake:** versioned local files (`/files`, `/file read`, `/file open`) with SHA-256 integrity checks and `.docx` text extraction, watched-folder intake, and persistent daily/weekly local-time schedules (`/schedule`);
-- **Model routing & external fences:** local-first Ollama default; persisted cloud `/model` choices enforce a fail-closed session call cap and a per-business signed `externalModelsAllowed` fence (blocked by default);
+- **Model routing, external fences & cloud spend budgets:** local-first Ollama default; persisted cloud `/model` choices enforce a fail-closed session call cap and a per-business signed `externalModelsAllowed` fence (blocked by default); persistent SQLite token & estimated-USD ledger (`llm_usage_ledger`), HMAC-signed per-business daily/monthly spend caps and per-Task approval thresholds (`/budget`), and per-Task estimated cost in `/task inspect`;
 - **Governed integrations:** opt-in public Web Search (Brave/SearXNG) with domain allowlists, process-local call caps, and streaming byte ceilings; HTTPS-only outbound allowlist (`ARTURO_HTTP_ALLOWED_HOSTS`) with DNS IP pinning, IPv4-mapped IPv6 SSRF blocking, and default-blocked loopback HTTP; and **experimental** zero-dependency inbound/outbound email bridges (`examples/email-intake-bridge/`, `examples/email-outbound-bridge/`) verified with body SHA-256 + export HMAC-SHA256; and
 - **Built-in help & auditability:** `/help <command>` for the primary surface (`/help all` for low-level kernel/replay tools), `/timeline`, `/events`, `/memory`, and `/health`.
 

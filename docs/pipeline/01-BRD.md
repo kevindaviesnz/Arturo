@@ -1,147 +1,131 @@
-# Business Requirements Document (BRD) — Arturo v0.6 Depth & Trust Hardening (Days 61–90)
+# Business Requirements Document (BRD) — Arturo v0.7.0 (Cost Controls, UI Modularization & Roadmap Sync)
 
-**Date:** 15 December 2026
-**Author:** Business Analyst (Team Lead Pipeline — Stage 1)
-**Source Basis:** Arturo Consolidated Briefing (15 December 2026), Items 9 & 12–17 (Days 61–90)
-**Status:** Ready for User Approval (Stage 1 Gate)
-
----
-
-## 1. Executive Summary & Project Objectives
-
-Arturo `v0.5.0` established the core solo-practice positioning (*"Arturo takes the donkey work off a solo professional's desk — morning intake triage, first drafts of routine replies, and the Friday round-up — and nothing leaves in your name until you've signed it off"*) and closed the three immediate Days 0–30 trust gaps (H1 content-bound go-aheads, H3 cloud `/model` fencing, H4 MAC-verified email bridge exports).
-
-This **v0.6 Depth & Trust Hardening** release completes the remaining architectural, cryptographic, network, backup, and maintainability items from the Consolidated Briefing (Days 61–90) so Arturo's strongest security and operational promises hold under scrutiny from security-conscious buyers and solo practitioners alike.
-
-### Project Objectives
-1. **Per-person cryptographic attribution (H2 / Item 12):** Introduce local Ed25519 asymmetric keypairs per person with owner-confirmed enrolment and key rotation that preserves verification of historical records, clearly separating shared-key tamper-evidence from per-person asymmetric signatures.
-2. **Tamper-evident audit & matter-isolated memory (M7 / Item 13):** Hash-chain and sign the runtime event log, sign Operational Memory entries, enforce strict `clientId`/`workId` memory isolation so client/matter lessons never leak across matters, and include `purpose`/`version` domain separation on newly signed payloads.
-3. **Defense-in-depth outbound network controls (M8 / Item 14):** Pin validated DNS IP addresses on outbound HTTP requests (preventing DNS rebinding), place loopback HTTP behind the same strict fail-closed refusals as `trusted-host-dev`, and enforce streaming byte caps on governed web search before buffering.
-4. **Operational safety for solo practitioners (Item 9):** Ship a plain-English backup and recovery workflow (`docs/BACKUP_AND_RECOVERY.md` + verified backup/integrity check) so solo operators can safely back up, restore, and verify their SQLite database and signing keys.
-5. **Engineering maintainability & test velocity (Items 15 & 17):** Begin modularizing the 12,918-line `uiCommandHandlers.ts` by domain without breaking existing behaviour, add a non-gating coverage baseline script, and add a fast fake-model scenario smoke check suitable for CI.
+**Date:** 16 December 2026
+**Author:** Senior IT Business Analyst (Team Lead Pipeline — Stage 1)
+**Target Release:** `v0.7.0` (branch `v0.7-cost-controls-and-modularity`)
+**Source Basis:** `ROADMAP.md` Sections 4 & 5, `cli/src/llm/llmUsage.ts`, `cli/src/llm/llmClient.ts`, `cli/src/llm/modelCatalog.ts`, and `.agents/rules/plain-language-ui.md`.
+**Status:** Draft — Pending User Approval (Stage 1 Gate)
 
 ---
 
-## 2. Target Audience / User Personas
+## 1. Executive Summary & Business Objectives
 
-1. **Solo Professional / Small-Practice Principal (Primary User — e.g., Principal Lawyer, Solo Accountant, Consultant):**
-   - Needs confidentiality across clients and matters (memory must never cross clients), trustworthy proof of who signed off what, simple local backup/restore, and clear ~12-year-old-level terminal feedback.
-2. **Security-Conscious Evaluator / Technical Reviewer (Secondary User — e.g., CISO, IT Manager, Compliance Auditor):**
-   - Inspects cryptographic boundaries (Ed25519 per-person keys + rotation, hash-chained audit logs, DNS-pinning and streaming size limits) and verifies that claims in documentation match enforced runtime code.
-3. **Open-Source Contributor / Maintainer:**
-   - Needs modular command handlers, fast scenario smoke checks, and a baseline test-coverage signal to change code safely.
+Arturo `v0.6.0` established deterministic governance, personal Ed25519 signing keys (`/my-key`), hash-chained audit logs, client-isolated signed memory, network pinning, and HMAC-signed online SQLite backups. As solo professionals and small practices begin enabling paid external AI models (Claude, GPT, Gemini) on approved businesses alongside local Ollama, two gaps remain before predictable day-to-day paid operation:
 
----
+1. **Predictable Cloud Spend Governance (Roadmap Section 5):** Today, `cli/src/llm/llmUsage.ts` keeps only an in-memory session token counter that resets on restart, records no per-Task dollar estimates, and cannot enforce a monthly or daily monetary cap per business or hold an expensive cloud Task for human go-ahead.
+2. **Sustainable UI Maintainability & Accurate Roadmap (Roadmap Section 4):** `cli/src/ui/uiCommandHandlers.ts` remains over 12,600 lines long, raising contributor friction and test-maintenance risk, and `ROADMAP.md` still references `v0.5.0` with completed `v0.6.0` items listed as planned.
 
-## 3. In-Scope vs. Out-of-Scope
-
-### In-Scope
-- **WS1 — Asymmetric Per-Person Signing Keys (H2):**
-  - Local Ed25519 keypair generation per registered person, encrypted at rest using scrypt-derived AES-256-GCM tied to the person's sign-in password (zero new external dependencies).
-  - Owner-confirmed enrolment and key rotation stored in a signed key-registry table (`person_signing_keys`) that retains retired/revoked public keys with validity windows so historical signatures keep verifying.
-  - Co-signing of human result sign-offs and go-ahead decisions when an enrolled active Ed25519 key is unlocked in session, with honest provenance display (`signed with personal key <keyId>` vs. `integrity-checked with local key`).
-- **WS2 — Memory & Audit Log Integrity (M7):**
-  - Hash-chained, HMAC-signed runtime event log (`prevHash`, `eventHash`, `signature`) in `runtimeEventLog.ts` / `runtimeEventStore.ts` with a `verifyRuntimeEventLogIntegrity()` checker (backward-compatible for legacy pre-chain events while failing closed on tampering of chained entries).
-  - Signed Operational Memory entries with explicit optional `clientId` and `workId` scoping fields (`operationalMemoryStore.ts` / `operationalMemory.ts`), plus deterministic filtering so memory belonging to Client A or Work A is **never** returned when building prompt context for Client B, Work B, or unscoped work.
-  - Consistent `purpose` and `version` fields on all newly introduced signed payloads.
-- **WS3 — Network Hardening (M8):**
-  - DNS answer pinning in `httpCapabilityAdapter.ts`: resolve and validate non-private IPs first, then connect directly to the validated IP with the original `Host` header and TLS `servername` (SNI) so a second DNS lookup cannot rebind to a private/loopback address.
-  - Loopback HTTP refusal policy: refuse `ARTURO_HTTP_ALLOW_LOOPBACK` under the exact same strict guards as `trusted-host-dev` (refused when `NODE_ENV=production`, when off-terminal sign-off is on, or when locked, no-AI, or law-practice work exists).
-  - Streaming response-size cap in `webSearch.ts` (reading chunks via `response.body.getReader()` and aborting the moment accumulated bytes exceed the cap, instead of buffering `await response.text()` first).
-- **WS4 — Backup & Recovery (Item 9):**
-  - Plain-English `docs/BACKUP_AND_RECOVERY.md` explaining exact file locations (SQLite DB, local signing key, encrypted person keys, signed-off exports), step-by-step backup, restore, and post-restore verification.
-  - Verified local backup helper (`backupArturoData` / CLI `/backup` or `npm run backup` verification) that uses SQLite's safe backup API (`runtimeDb.backup(...)`) rather than raw file copy mid-write, and verifies DB + audit-chain integrity.
-- **WS5 — Maintainability & Test Velocity (Items 15 & 17):**
-  - Extract cohesive command handler modules out of `cli/src/ui/uiCommandHandlers.ts` (starting with `/signoff` + `/resume` into `cli/src/ui/uiSignOffResumeHandlers.ts` and `/me` + account/session formatting into `cli/src/ui/uiAccountHandlers.ts`, re-exported from `uiCommandHandlers.ts` for 100% API compatibility).
-  - Add a non-gating `test:coverage` script in `cli/package.json` and a fast fake-model scenario smoke test (`cli/src/scenarios/scenarioSmoke.test.ts`) exercising core end-to-end flows deterministically in <5 seconds.
-
-### Out-of-Scope
-- **OS Keychain / Hardware HSM / Cloud KMS integration** (deferred to post-v0.6; local password-encrypted Ed25519 establishes the exact key-registry & rotation architecture cleanly first).
-- **Major dependency upgrades (Item 16 — Vitest, TypeScript, LLM SDK majors):** Handled individually via weekly Dependabot PRs rather than bundled into a security hardening release.
-- **Multi-tenant cloud hosting or cross-Enterprise federation.**
-- **Recruiting the first 10 external solo-practice users (Item 11):** Commercial/outreach activity handled by Kevin outside code.
+### Primary Business Objectives
+- **BO-1 (Spend Visibility):** Persist every model call's provider, model, input/output tokens, and estimated USD cost in SQLite, attributed to Enterprise and Task (`jobId`), surviving restarts.
+- **BO-2 (Fail-Closed Budgets):** Allow business owners to configure HMAC-signed daily and monthly monetary budgets plus a per-Task approval threshold via `/budget`, enforced deterministically in code before any paid cloud request leaves the machine.
+- **BO-3 (Plain-English Clarity):** Present spend, remaining budget, and cost blocks at ~12-year-old reading level with explicit `NO_COLOR=1`-safe prefixes (`[BLOCKED]`, `[ALERT]`, `Local only (free)`), staying quiet when a business runs local Ollama only.
+- **BO-4 (Maintainability):** Extract at least three cohesive, high-traffic domain clusters out of `cli/src/ui/uiCommandHandlers.ts` into focused modules with co-located unit tests and zero export regressions, and bring `ROADMAP.md` up to date for `v0.6.0` / `v0.7.0`.
 
 ---
 
-## 4. Functional Requirements (User Stories & Acceptance Criteria)
+## 2. Scope
 
-### US-1: Personal Ed25519 Key Enrolment & Rotation (H2)
-**As a** practice owner or signed-in team member,
-**I want** my own personal Ed25519 signing key enrolled with owner confirmation and rotatable without breaking old proofs,
-**So that** my approvals and sign-offs carry verifiable per-person cryptographic attribution rather than relying solely on a shared local secret.
+### In Scope
+- **WS1 — Persistent Token & Cost Ledger (`cli/src/llm/costLedger.ts`, `cli/src/storage/costLedgerRepository.ts`, `cli/src/llm/modelPricing.ts`):**
+  - SQLite table `llm_usage_ledger` (registered in `resetRegistry.ts`) recording `id`, `enterprise_id`, `job_id`, `provider`, `model`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `pricing_source`, `created_at`.
+  - Transparent built-in USD-per-1M-token pricing table for `CLOUD_CATALOG` models (with `$0.00` for local Ollama and explicit conservative fallback estimate for custom/unknown cloud model names, always clearly labelled `"estimated"` — never presented as an official provider invoice).
+  - Real token usage capture from Gemini, Anthropic, OpenAI, and Ollama responses (falling back to conservative character-based token estimation when a provider omits usage metadata).
+- **WS2 — Signed Per-Business Budgets & Spend Threshold Gate (`cli/src/llm/budgetPolicy.ts`, `cli/src/storage/budgetPolicyRepository.ts`, `cli/src/llm/llmClient.ts`, `cli/src/runtime/jobGovernance.ts`):**
+  - SQLite table `business_budgets` (registered in `resetRegistry.ts`) storing per-Enterprise daily cap (`dailyLimitUsd`), monthly cap (`monthlyLimitUsd`), and per-Task approval threshold (`taskApprovalThresholdUsd`), HMAC-signed (`purpose: "business-budget", version: 1`).
+  - Tampered budget rows fail closed (`dailyLimitUsd = 0`, blocking paid cloud calls and raising `[ALERT]` in `/governance`).
+  - Pre-call deterministic check in `generateWithConfiguredLlm`: blocks paid cloud calls fail-closed when the business's daily or monthly spend plus estimated call cost would exceed the configured cap, before any network call is made.
+  - Task-creation / governance pre-check: when a Task targets a paid cloud model and its estimated cost meets or exceeds `taskApprovalThresholdUsd`, hold the Task for human go-ahead with a plain-English cost reason.
+- **WS3 — Plain-English `/budget` Command & `/overview` / `/governance` / `/task inspect` Integration:**
+  - `/budget` command (status + guided setup/update/clear; owner-only when business sign-in is enabled; read-only status in non-interactive shells) registered in `/help`, `/help full`, and `cli/docs/command-reference.md`.
+  - `/task inspect <id>` displays recorded model spend when present (e.g., `Estimated cost  $0.02 (1,420 tokens via claude-sonnet-5 — estimate only)` or `Local model ($0.00)`).
+  - `/governance` shows a compact `Cloud budget` line (`Local only (no cloud spend)` or `This month: $1.42 / $20.00 · Today: $0.18 / $5.00`, expanding to `[ALERT]` if tampered or capped).
+  - `/overview` stays quiet when local-only and adds a compact spend warning only when >=80% of budget is used or a cap is hit.
+- **WS4 — UI Command Handler Modularization (`cli/src/ui/`):**
+  - Extract cohesive command helper/formatter modules out of `cli/src/ui/uiCommandHandlers.ts` (targeting `/files` & `/file` command helpers, `/governance` & `/procedure` command helpers, and `/function` command helpers) with co-located `.test.ts` files and 100% preserved exports.
+- **WS5 — Documentation & Smoke Test Sync:**
+  - Update `ROADMAP.md` (move completed `v0.6.0` items into "Supported now", add `v0.7.0` Cost Controls, update version references).
+  - Extend `cli/src/scenarios/scenarioSmoke.test.ts` to cover persistent spend attribution, signed budget enforcement, and tampered-budget fail-closed refusal.
 
-**Acceptance Criteria:**
-- AC-1.1: Enrolling a person generates an Ed25519 keypair (`node:crypto`), encrypts the private key at rest with scrypt + AES-256-GCM using the person's sign-in password, and stores the public key + `keyId` + owner-confirmed enrolment record signed with `purpose: "person-signing-key", version: 1`.
-- AC-1.2: Rotating a person's key marks the prior key `retired` (recording `retiredAt`), issues a new active `keyId`, and preserves verification of all decisions previously signed by the retired key.
-- AC-1.3: Revoking a compromised key marks it `revoked` and refuses new signatures from it while transparently flagging its status on inspection.
-- AC-1.4: Decisions signed while the person's Ed25519 key is unlocked attach `personalKeyId` and `personalSignature` alongside the existing HMAC; verification validates both and fails closed if tampered.
-- AC-1.5: UI summaries honestly distinguish `"Signed with personal key"` from `"Integrity-checked (shared local key)"`.
+### Out of Scope (Deferred)
+- Live billing API integrations with Anthropic/OpenAI/Google billing dashboards (estimates remain local, honest, and zero-network).
+- Multi-currency FX conversion (USD estimates with clear `"estimated USD"` label for v0.7.0).
+- OS/container Worker sandboxing (Roadmap Section 6) and MCP client/server integration (parked for a future release).
 
-### US-2: Tamper-Evident Runtime Event Log (M7)
-**As an** auditor or practice owner,
-**I want** Arturo's runtime event log to be hash-chained and signed,
-**So that** deleting, reordering, or editing past audit events is detectable.
+---
 
-**Acceptance Criteria:**
-- AC-2.1: Every newly appended runtime event records `prevHash` (linking to the previous event's `eventHash`, or `"genesis"`), `eventHash` (canonical SHA-256 with `purpose: "runtime-event", version: 1`), and `signature` (HMAC-SHA256).
-- AC-2.2: `verifyRuntimeEventLogIntegrity()` returns `{ ok: true }` for intact logs (including legacy pre-chain events preceding the first chained entry) and returns `{ ok: false, brokenAtSequence, reason }` if any chained event is edited, deleted, reordered, or forged.
-- AC-2.3: `/governance` (or `/timeline` integrity check) surfaces a plain-English `[ALERT]` if the runtime event log fails verification.
+## 3. Stakeholders & Users
 
-### US-3: Signed, Client- and Work-Scoped Operational Memory (M7)
-**As a** solo lawyer handling multiple clients and matters,
-**I want** Operational Memory entries to be signed and strictly scoped to a specific client or piece of work when applicable,
-**So that** lessons from Client A can never leak into prompts for Client B or be silently altered in SQLite.
+| Stakeholder | Role / Goal | Key Need |
+|---|---|---|
+| **Solo Professional (Owner)** | Lawyer, accountant, or consultant running Arturo locally | Never get a surprise \$200 AI bill; clear daily/monthly caps in plain English. |
+| **Team Member (Invited Human Worker)** | Completes Human Tasks and inspects assigned work | Can view `/budget` read-only if permitted, but cannot raise or remove spend caps. |
+| **Security / Technical Evaluator** | Audits fail-closed governance guarantees | Budget rows are HMAC-signed, enforced in deterministic code (not model prompts), and fail closed if tampered. |
+| **Open-Source Contributor** | Navigates `cli/src/ui/` to add or fix commands | Smaller, domain-focused UI modules with fast co-located unit tests. |
 
-**Acceptance Criteria:**
-- AC-3.1: Operational Memory entries support optional `clientId` and `workId` scope fields and carry an HMAC signature (`purpose: "operational-memory", version: 1`).
-- AC-3.2: Tampered memory entries (whose signature fails verification) are excluded fail-closed from Worker prompt injection and flagged in inspection views.
-- AC-3.3: Querying eligible memory for a Task with `(enterpriseId, functionId, clientId, workId)` enforces strict isolation:
-  - Entries tagged with `workId` are returned **only** for matching `workId`.
-  - Entries tagged with `clientId` (and no `workId`) are returned **only** for matching `clientId`.
-  - Unscoped enterprise/function entries never include client- or work-scoped entries.
+---
 
-### US-4: DNS-Pinned Outbound HTTP & Streaming Web Search Cap (M8)
-**As a** security-conscious operator,
-**I want** outbound HTTP connections to pin the validated IP address, loopback HTTP to follow strict safety refusals, and web search to cap bytes while streaming,
-**So that** DNS rebinding, accidental production loopback access, and oversized search responses cannot bypass Arturo's network boundaries.
+## 4. Functional Requirements & User Stories
 
-**Acceptance Criteria:**
-- AC-4.1: `httpCapabilityAdapter.ts` resolves host DNS once, validates every returned IP against private/link-local/loopback/metadata ranges, and passes a custom `lookup` pinning the validated IP directly into `https.request`/`http.request` (preserving SNI `servername` and original `Host` header).
-- AC-4.2: Loopback HTTP (`ARTURO_HTTP_ALLOW_LOOPBACK=true`) is refused fail-closed when `NODE_ENV=production`, when off-terminal sign-off is enabled, or when any locked, no-AI, or law-practice work exists (matching `workerSandboxPolicy.ts`).
-- AC-4.3: `webSearch.ts` reads response bodies incrementally via streaming chunks and immediately aborts and rejects once bytes exceed `MAX_WEB_SEARCH_RESPONSE_BYTES` (never calling unbounded `response.text()` first).
-
-### US-5: Safe Local Backup & Recovery (Item 9)
-**As a** solo professional,
-**I want** a clear, tested way to back up and verify my Arturo database and keys in plain English,
-**So that** I can recover my signed records safely if my computer fails or I move machines.
+### US-1: Persistent Per-Task Token & Estimated Cost Ledger
+> **As a** business owner, **I want** Arturo to save token usage and an honest estimated USD cost for every model call in SQLite, **so that** I can inspect what each Task cost even after restarting Arturo.
 
 **Acceptance Criteria:**
-- AC-5.1: `docs/BACKUP_AND_RECOVERY.md` documents in plain (~12-year-old) English what to back up, how to back up safely without corrupting SQLite, how to restore, and how to verify integrity after restore.
-- AC-5.2: A `createVerifiedBackup()` helper (exposed via `npm run backup` in `cli/`) creates a consistent SQLite snapshot using `better-sqlite3`'s `.backup()`, writes a SHA-256 manifest, and verifies audit-chain integrity before reporting success.
+- **Given** a Task completes using a cloud model (e.g., `gpt-4o-mini` or `claude-sonnet-5`), **When** I inspect it with `/task inspect <id>` (including after a restart), **Then** Arturo displays the recorded token total and estimated USD cost clearly labelled as an estimate.
+- **Given** a Task completes using local Ollama, **When** I inspect it, **Then** Arturo records `$0.00` estimated cost (local model) and does not count it toward paid cloud budgets.
+- **Given** a Task runs `/reset`, **When** the reset finishes, **Then** `llm_usage_ledger` and `business_budgets` are wiped cleanly via `resetRegistry.ts`.
 
-### US-6: Modular Command Handlers & Fast Scenario Smoke Test (Items 15 & 17)
-**As a** contributor,
-**I want** `uiCommandHandlers.ts` split into smaller cohesive modules and a fast deterministic scenario smoke test,
-**So that** changes are easier to review and regressions are caught quickly without waiting 7 minutes.
+### US-2: HMAC-Signed Per-Business Spend Budgets (`/budget`)
+> **As a** business owner, **I want** to set a daily limit, monthly limit, and per-Task approval threshold with `/budget`, **so that** Arturo stops before overspending my AI budget.
 
 **Acceptance Criteria:**
-- AC-6.1: Extract `/signoff` + `/resume` handlers and `/me` account summary handler out of `uiCommandHandlers.ts` into dedicated modules (`uiSignOffResumeHandlers.ts`, `uiAccountHandlers.ts`) while re-exporting all existing public symbols from `uiCommandHandlers.ts`.
-- AC-6.2: Add `cli/src/scenarios/scenarioSmoke.test.ts` verifying core solo-practice + safety-stop flows deterministically in under 5 seconds with zero live LLM calls.
-- AC-6.3: Add a non-gating `test:coverage` script in `cli/package.json` for baseline visibility.
+- **Given** I am signed in as the business owner (or sign-in is off in local mode), **When** I run `/budget set --daily 5 --monthly 25 --approval-over 1`, **Then** Arturo stores an HMAC-signed budget record (`purpose: "business-budget", version: 1`) and prints a plain-English summary.
+- **Given** business sign-in is enabled and I am a non-owner team member, **When** I attempt `/budget set` or `/budget clear`, **Then** Arturo refuses before mutating any state.
+- **Given** an attacker edits the `business_budgets` row in SQLite to raise `monthlyLimitUsd` from `$25` to `$9999`, **When** Arturo evaluates the budget or renders `/governance`, **Then** HMAC verification fails, paid cloud calls fail closed (`[BLOCKED]`), and `/governance` shows an `[ALERT]` tamper warning.
+
+### US-3: Fail-Closed Pre-Call Budget Enforcement
+> **As a** business owner, **I want** Arturo to block paid cloud calls before sending prompts if my daily or monthly cap would be exceeded, **so that** runaway loops or large documents cannot drain my API account.
+
+**Acceptance Criteria:**
+- **Given** a business has a `$5.00` daily cap and `$4.95` already spent today, **When** a paid cloud call with an estimated cost of `$0.10` is attempted, **Then** `generateWithConfiguredLlm` throws a plain-English `[BLOCKED]` refusal before making any HTTP call to the provider.
+- **Given** a business runs local Ollama (`$0.00`), **When** a Task runs even if the cloud budget is exhausted, **Then** local Ollama execution continues uninterrupted.
+
+### US-4: Per-Task Spend Approval Threshold
+> **As a** business owner, **I want** Tasks estimated to cost more than my configured per-Task threshold to pause for my go-ahead, **so that** I explicitly approve expensive cloud jobs before they run.
+
+**Acceptance Criteria:**
+- **Given** a business has `taskApprovalThresholdUsd = 0.50` and an external cloud model enabled, **When** a new Task has an estimated prompt+output cost `>= $0.50`, **Then** deterministic governance holds the Task for human go-ahead citing the estimated cost and threshold.
+
+### US-5: Plain-English Visibility in `/overview` and `/governance`
+> **As a** solo professional, **I want** `/governance` and `/overview` to stay calm when I am on local AI and clearly warn me when cloud spend nears or hits my limit, **so that** I never miss a budget stop.
+
+**Acceptance Criteria:**
+- **Given** a business uses local Ollama only with no cloud spend, **When** I run `/overview`, **Then** no extra budget clutter appears; `/governance` shows a single quiet line (`Cloud budget:      Local only (no cloud spend)`).
+- **Given** a business has spent >=80% of its monthly or daily cap, **When** I run `/overview` or `/governance`, **Then** a clear plain-text `[NOTE]` or `[ALERT]` line appears (`NO_COLOR=1` safe, no color-only signaling).
+
+### US-6: UI Handler Modularization & Roadmap Sync
+> **As a** maintainer/contributor, **I want** cohesive command groups extracted out of `cli/src/ui/uiCommandHandlers.ts` and `ROADMAP.md` updated for `v0.6.0`/`v0.7.0`, **so that** UI maintenance is clean and project documentation matches reality.
+
+**Acceptance Criteria:**
+- **Given** three cohesive helper/handler modules are extracted from `cli/src/ui/uiCommandHandlers.ts`, **When** the full Vitest suite and `tsc --noEmit` run, **Then** all existing exports remain intact, `uiCommandHandlers.ts` shrinks meaningfully, and every new module has co-located unit tests.
+- **Given** `ROADMAP.md` is updated, **When** an evaluator reads it, **Then** all shipped `v0.6.0` and `v0.7.0` features appear under "Supported now" with honest limitations matching `THREAT_MODEL.md`.
 
 ---
 
 ## 5. Non-Functional Requirements
 
-- **Security & Cryptographic Hygiene:** All new signatures use domain-separated canonical JSON (`purpose` + `version`), `crypto.timingSafeEqual` for MAC comparison, `node:crypto` Ed25519 + scrypt + AES-256-GCM (zero new third-party crypto packages), and fail-closed behaviour on missing/invalid signatures.
-- **Backward Compatibility:** Existing pre-v0.6 SQLite databases, legacy approval chains, legacy runtime events, and legacy memory entries must load cleanly without crashing; tampering with any newly signed/chained record must fail closed.
-- **Usability (Plain-Language Rule):** Every user-facing status, alert, help line, and doc explanation adheres to ~12-year-old plain English, action-first layout, and `NO_COLOR=1` text-only alert markers (`[ALERT]`, `[NOTE]`).
-- **Performance & Reliability:** Fast fake-model scenario smoke suite completes in <5 seconds; `tsc --noEmit`, `tsc -p tsconfig.build.json` (0 tests in `dist/`), and all 480+ Vitest files remain green.
+- **Security & Integrity:** Budget records use domain-separated HMAC-SHA256 (`purpose: "business-budget", version: 1`) verified with `crypto.timingSafeEqual`, failing closed on corruption or tampering; pricing estimates never trigger network calls.
+- **Evidence Honesty:** Every displayed dollar figure is explicitly labelled as an **estimate** (based on local catalog rates, not an official provider bill), preserving Arturo's provenance honesty convention.
+- **Plain-Language & Accessibility (`.agents/rules/plain-language-ui.md`):** ~12-year-old reading level, concise action-first messages, explicit plain-text prefixes (`[ALERT]`, `[BLOCKED]`, `[NOTE]`) with zero ANSI escapes in stored records (`NO_COLOR=1` compliant).
+- **Zero New External Dependencies:** Pure Node/TypeScript + existing `better-sqlite3`.
+- **Test & Build Discipline:** Co-located `.test.ts` files for every new module; `tsc --noEmit`, `tsc -p tsconfig.build.json` (`0` test files in `dist/`), `resetRegistry.test.ts`, `uiCommandReferenceDoc.test.ts`, and `scenarioSmoke.test.ts` all pass.
 
 ---
 
-## 6. Open Questions / Future Considerations
+## 6. Risks & Mitigations
 
-1. **OS Keychain / Hardware Passkey Signing (Post-v0.6):** Once local password-encrypted Ed25519 keys are proven in `v0.6`, a future release can optionally store private keys in macOS Keychain / Windows Credential Manager or bind WebAuthn assertions directly to approval payloads.
-2. **Full `uiCommandHandlers.ts` Decomposition:** This release establishes the extraction pattern with 2 cohesive domains; remaining domains (e.g., `/task`, `/function`, `/work`, `/governance`) can be extracted incrementally in follow-up PRs without risking giant merge conflicts.
-3. **Parallel Vitest Execution:** Isolating per-file SQLite temp directories across all 480 tests is a larger refactor best done incrementally after profiling the 4 slowest test files.
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Provider pricing tables drift over time | Medium — estimates may diverge from provider bills | Label every figure `"estimated USD"`, allow optional `ARTURO_MODEL_PRICING_JSON` override, and use conservative fallback rates for unlisted cloud models. |
+| Provider omits `usage` token metadata on an error or partial response | Medium — spend could be undercounted | Record conservative character-based token estimate (`Math.ceil(chars / 4)`) when provider usage metadata is absent, marked `pricing_source: "estimated-chars"`. |
+| Refactoring `uiCommandHandlers.ts` breaks subtle stateful menu flows | High — regression in guided terminal menus | Extract cohesive pure/stateless helpers and self-contained command sub-handlers while preserving 100% re-exports from `uiCommandHandlers.ts` and running all UI tests. |
+| New SQLite tables missed by `/reset` | High — `resetRegistry.test.ts` failure or leaked records | Register `llm_usage_ledger` and `business_budgets` + repositories in `cli/src/reset/resetRegistry.ts` immediately when creating the schema. |

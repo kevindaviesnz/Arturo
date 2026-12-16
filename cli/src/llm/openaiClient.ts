@@ -66,6 +66,7 @@ export async function generateWithOpenAi(input: {
   readonly prompt: string;
 }): Promise<{
   readonly response: string;
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
 }> {
   const apiKey = process.env.OPENAI_API_KEY;
 
@@ -96,5 +97,13 @@ export async function generateWithOpenAi(input: {
 
   return {
     response: completion.choices[0]?.message?.content ?? "",
+    ...(completion.usage
+      ? {
+          usage: {
+            inputTokens: completion.usage.prompt_tokens ?? 0,
+            outputTokens: completion.usage.completion_tokens ?? 0,
+          },
+        }
+      : {}),
   };
 }

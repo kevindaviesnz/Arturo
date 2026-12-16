@@ -22,6 +22,12 @@ import {
   ownerOnSignInRecord,
   signInOn,
 } from "../identity/companySignIn";
+import {
+  getBusinessBudgetStanding,
+  listAllBusinessBudgetStandings,
+} from "../llm/budgetPolicy";
+import { summarizeEnterpriseCloudSpend } from "../llm/costLedger";
+import { formatEstimatedUsd } from "../llm/modelPricing";
 import { getWebSearchConfiguration } from "../integrations/webSearchConfig";
 import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { getModelRoutingStatus } from "../llm/modelRouting";
@@ -250,6 +256,46 @@ export function formatLiveGovernancePostureLines(
       ? `Memory:            [ALERT] ${tamperedMemoryCount} memory item${tamperedMemoryCount === 1 ? "" : "s"} failed tamper check and ${tamperedMemoryCount === 1 ? "is" : "are"} excluded from AI prompts.`
       : "Memory:            Signed & client-isolated";
 
+  const budgetLine = (() => {
+    const standings = listAllBusinessBudgetStandings();
+    const tampered = standings.find((s) => s.state === "tampered");
+    if (tampered) {
+      return "Cloud budget:      [ALERT] Budget rule failed tamper check — paid cloud calls blocked.";
+    }
+    const enterprises = listEnterprises();
+    const primaryId = enterprises[0]?.id;
+    if (!primaryId) {
+      return "Cloud budget:      Local only (no cloud spend)";
+    }
+    const standing = getBusinessBudgetStanding(primaryId);
+    const spend = summarizeEnterpriseCloudSpend(primaryId);
+    if (standing.state === "none" && spend.monthCalls === 0) {
+      return "Cloud budget:      Local only (no cloud spend)";
+    }
+    if (standing.state === "verified") {
+      const parts: string[] = [];
+      if (standing.budget.monthlyLimitUsd !== undefined) {
+        parts.push(
+          `${formatEstimatedUsd(spend.monthUsd, spend.monthUsd === 0)} / ${formatEstimatedUsd(standing.budget.monthlyLimitUsd)} this month`
+        );
+      }
+      if (standing.budget.dailyLimitUsd !== undefined) {
+        parts.push(
+          `${formatEstimatedUsd(spend.todayUsd, spend.todayUsd === 0)} / ${formatEstimatedUsd(standing.budget.dailyLimitUsd)} today`
+        );
+      }
+      if (standing.budget.taskApprovalThresholdUsd !== undefined) {
+        parts.push(
+          `ask first over ${formatEstimatedUsd(standing.budget.taskApprovalThresholdUsd)}/task`
+        );
+      }
+      if (parts.length > 0) {
+        return `Cloud budget:      ${parts.join(" · ")} (estimated USD)`;
+      }
+    }
+    return `Cloud budget:      ${formatEstimatedUsd(spend.monthUsd, spend.monthUsd === 0)} this month (no limit set — estimated USD)`;
+  })();
+
   return [
     `Model boundary:    ${model.detail}`,
     `External access:   ${external.detail}`,
@@ -262,6 +308,7 @@ export function formatLiveGovernancePostureLines(
     ...(rulesLines.length ? [`Signed handoffs:   ${rulesLines.join("; ")}`] : []),
     auditLine,
     memoryLine,
+    budgetLine,
   ];
 }
 
@@ -346,6 +393,60 @@ export function formatCompactSafetyOverviewLines(
 
   if (authority.short.startsWith("Sign-in on")) {
     healthyParts.push(authority.short);
+  }
+
+  // Budget alerts stay completely quiet when local-only or below 80% spend.
+  const cloudModelActive = resolveConfiguredProvider().provider !== "ollama";
+  for (const standing of listAllBusinessBudgetStandings()) {
+    if (standing.state === "tampered") {
+      alerts.push(
+        "[ALERT] Cloud AI budget rule failed tamper check — paid cloud models are blocked. Run /budget as the owner."
+      );
+      continue;
+    }
+    if (standing.state !== "verified") continue;
+    const spend = summarizeEnterpriseCloudSpend(standing.budget.enterpriseId);
+    const { dailyLimitUsd, monthlyLimitUsd } = standing.budget;
+    if (dailyLimitUsd !== undefined) {
+      if (dailyLimitUsd === 0) {
+        if (cloudModelActive || spend.todayUsd > 0) {
+          alerts.push(
+            "[BLOCKED] Cloud AI daily limit is $0.00 — paid cloud models are blocked. Switch to local AI with /model or adjust /budget."
+          );
+        }
+      } else {
+        const pct = Math.round((spend.todayUsd / dailyLimitUsd) * 100);
+        if (spend.todayUsd >= dailyLimitUsd) {
+          alerts.push(
+            `[BLOCKED] Cloud AI daily limit reached (${formatEstimatedUsd(spend.todayUsd)} / ${formatEstimatedUsd(dailyLimitUsd)} estimated) — switch to local AI with /model or adjust /budget.`
+          );
+        } else if (pct >= 80) {
+          alerts.push(
+            `[NOTE] Cloud AI spend is at ${pct}% of your daily limit (${formatEstimatedUsd(spend.todayUsd)} / ${formatEstimatedUsd(dailyLimitUsd)} estimated) — run /budget.`
+          );
+        }
+      }
+    }
+    if (monthlyLimitUsd !== undefined) {
+      if (monthlyLimitUsd === 0) {
+        if (cloudModelActive || spend.monthUsd > 0) {
+          alerts.push(
+            "[BLOCKED] Cloud AI monthly limit is $0.00 — paid cloud models are blocked. Switch to local AI with /model or adjust /budget."
+          );
+        }
+      } else {
+        const pct = Math.round((spend.monthUsd / monthlyLimitUsd) * 100);
+        if (spend.monthUsd >= monthlyLimitUsd) {
+          alerts.push(
+            `[BLOCKED] Cloud AI monthly limit reached (${formatEstimatedUsd(spend.monthUsd)} / ${formatEstimatedUsd(monthlyLimitUsd)} estimated) — switch to local AI with /model or adjust /budget.`
+          );
+        } else if (pct >= 80) {
+          alerts.push(
+            `[NOTE] Cloud AI spend is at ${pct}% of your monthly limit (${formatEstimatedUsd(spend.monthUsd)} / ${formatEstimatedUsd(monthlyLimitUsd)} estimated) — run /budget.`
+          );
+        }
+      }
+    }
   }
 
   const lines: string[] = [];

@@ -105,6 +105,7 @@ export async function generateWithGemini(input: {
   readonly prompt: string;
 }): Promise<{
   readonly response: string;
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
 }> {
   const apiKey =
     process.env.GEMINI_API_KEY;
@@ -142,5 +143,13 @@ export async function generateWithGemini(input: {
   return {
     response:
       result.text ?? "",
+    ...(result.usageMetadata
+      ? {
+          usage: {
+            inputTokens: result.usageMetadata.promptTokenCount ?? 0,
+            outputTokens: result.usageMetadata.candidatesTokenCount ?? 0,
+          },
+        }
+      : {}),
   };
 }

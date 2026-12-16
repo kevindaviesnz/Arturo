@@ -696,6 +696,7 @@ export async function executeWorkerJob(
       }
       return generateWithConfiguredLlm({
         ...request,
+        jobId: executionJob.id,
         ...(executionJob.enterpriseId ? { enterpriseId: executionJob.enterpriseId } : {}),
       });
     };

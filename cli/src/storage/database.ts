@@ -969,6 +969,30 @@ export function migrateRuntimeDatabase(
       enrolled_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS llm_usage_ledger (
+      id TEXT PRIMARY KEY,
+      enterprise_id TEXT,
+      job_id TEXT,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL,
+      output_tokens INTEGER NOT NULL,
+      estimated_cost_usd REAL NOT NULL,
+      pricing_source TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_llm_usage_ledger_enterprise_created
+      ON llm_usage_ledger(enterprise_id, created_at);
+
+    CREATE INDEX IF NOT EXISTS idx_llm_usage_ledger_job
+      ON llm_usage_ledger(job_id);
+
+    CREATE TABLE IF NOT EXISTS business_budgets (
+      enterprise_id TEXT PRIMARY KEY,
+      record_json TEXT NOT NULL
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");

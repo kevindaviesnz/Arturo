@@ -93,6 +93,8 @@ import { clearKeepSignedRecords } from "./keepSignedRecords";
 import { clearOwnerChanges } from "../identity/ownerChange";
 import { clearHostedRelayLoosening } from "../offterminal/hostedRelayLoosening";
 import { clearOwnerRecovery } from "../identity/ownerRecoveryCode";
+import { clearBusinessBudgets } from "../llm/budgetPolicy";
+import { clearCostLedger } from "../llm/costLedger";
 
 export type ResetEntry = {
   readonly id: string;
@@ -158,6 +160,8 @@ export const RESET_REGISTRY: readonly ResetEntry[] = [
   db("clients", "clients, terms, desks and assistant conversations", ["client_records", "client_terms", "client_desks", "assistant_conversations"], ["clientRepository"], clearClients),
   db("work", "work records and the work-change log", ["work_records", "work_changes"], ["workRepository", "workChangeRepository"], clearWork),
   db("practice-settings", "practice settings and work types", ["practice_settings"], ["practiceSettingRepository"], clearPracticeSettings),
+  db("business-budgets", "cloud AI spend budgets", ["business_budgets"], ["budgetPolicyRepository"], clearBusinessBudgets),
+  db("llm-usage-ledger", "recorded model token and cost history", ["llm_usage_ledger"], ["costLedgerRepository"], clearCostLedger),
   db("artefacts", "artefacts", ["artefacts", "artefact_versions"], ["artefactRepository"], clearArtefacts),
   db("memory", "Operational Memory", ["operational_memory"], ["operationalMemoryRepository"], clearOperationalMemory),
   db("notifications", "notifications", ["notifications"], ["notificationRepository"], clearNotifications),

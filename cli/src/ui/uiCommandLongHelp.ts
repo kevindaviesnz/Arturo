@@ -523,6 +523,16 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     failures: ["Refuses interactive setup when not signed in or when running in a non-interactive shell; wrong passwords never unlock the key."],
     boundaries: ["Your private key is encrypted with scrypt + AES-256-GCM on disk and evicted from memory when you lock it or run /sign-out."],
   },
+  "/budget": {
+    whenToUse: ["When you want to check estimated cloud AI spend or set daily, monthly, and per-task approval limits for a business."],
+    workflow: [
+      "Shows today's and this month's estimated USD cloud spend against your business's HMAC-signed budget.",
+      "Owners can update limits with /budget set --daily <usd> --monthly <usd> --approval-over <usd>, or remove them with /budget clear.",
+    ],
+    verification: ["Run /governance and confirm the Cloud budget line reflects your new limits."],
+    failures: ["Non-owners cannot change or clear budgets when sign-in is enabled; tampered budget rows block paid cloud calls fail-closed."],
+    boundaries: ["All dollar amounts are local estimates based on model catalog rates, not official provider bills; local Ollama models are always free ($0.00)."],
+  },
   "/whoami": {
     whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],
     workflow: [

@@ -78,6 +78,7 @@ Tasks. Read the plan first; the run ID is printed by `/ask`. `/start` is in
 | `/web-search` | Inspect governed Web Search configuration, domain policy, and process-local call usage. |
 | `/model` | Choose which AI model Arturo uses, by number, in plain words. |
 | `/model-routing` | Inspect the effective local-first policy, approved aliases, and external-call session cap. |
+| `/budget` | View estimated cloud AI spend and set HMAC-signed daily, monthly, or per-task approval limits (owner only to edit). |
 
 Which model does Arturo's thinking is chosen once, with `/model`, and holds for
 every model-backed command until you change it there. See
