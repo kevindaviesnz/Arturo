@@ -9,10 +9,11 @@ Delegation, Memory, Human Tasks, or model escalation.
 
 ## Before the meeting
 
-From `cli/`, start a fresh isolated state:
+From `cli/`, start a fresh isolated state (if you ran this demo before, clear
+the folder first or pick a new folder name so `/overview` starts empty):
 
 ```bash
-mkdir -p .data/investor-01-brightpath
+rm -rf .data/investor-01-brightpath && mkdir -p .data/investor-01-brightpath
 ARTURO_DATA_DIRECTORY=.data/investor-01-brightpath \
 ARTURO_RUNTIME_DATABASE_PATH=.data/investor-01-brightpath/runtime.db \
 npm run ui
@@ -28,12 +29,6 @@ Check two things before you present:
   demonstration unless you intend to show it.
 
 ## Opening
-
-Say:
-
-> I will start with Arturo's smallest useful example. A founder has a business
-> idea, names one capability the company needs, lets Arturo propose who does
-> that work, and asks for one bounded piece of work.
 
 Run:
 
