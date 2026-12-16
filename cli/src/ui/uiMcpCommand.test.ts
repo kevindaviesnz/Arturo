@@ -7,7 +7,12 @@ import { clearSignIn, redeemInvite, turnOnSignIn } from "../identity/companySign
 import type { HttpFetchFunction } from "../integrations/httpCapabilityAdapter";
 import { clearMcpServers } from "../mcp/mcpRegistry";
 import { runtimeDb } from "../storage/runtimeDatabase";
-import { handleMcpCommand } from "./uiMcpCommand";
+import {
+  answerMcpMenu,
+  clearMcpMenu,
+  handleMcpCommand,
+  isMcpMenuOpen,
+} from "./uiMcpCommand";
 import {
   activateTerminalSessionToken,
   clearTerminalUserSession,
@@ -16,6 +21,7 @@ import {
 const publicResolver = async () => ["93.184.216.34"];
 
 function resetAll(): void {
+  clearMcpMenu();
   clearTerminalUserSession();
   clearMcpServers();
   clearSignIn();
@@ -113,5 +119,44 @@ describe("uiMcpCommand", () => {
       (await handleMcpCommand(["add", "other", "--url", "https://example.com/mcp"]))[0]?.label
     ).toContain("[BLOCKED]");
     expect((await handleMcpCommand(["remove", "feed"]))[0]?.label).toContain("[BLOCKED]");
+  });
+
+  it("guides an eligible owner through the interactive numbered /mcp menu when TTY is active", async () => {
+    expect(
+      setUpBusiness(["Harbour Legal", "--owner", "Principal Lawyer", "--about", "Commercial law."]).created
+    ).toBe(true);
+
+    const origIn = process.stdin.isTTY;
+    const origOut = process.stdout.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    try {
+      const opened = await handleMcpCommand([]);
+      expect(isMcpMenuOpen()).toBe(true);
+      expect(opened[0]?.body).toContain("1. Connect a new external tool server");
+
+      expect((await answerMcpMenu("1"))?.[0]?.label).toContain("MCP · 1/3");
+      expect((await answerMcpMenu("my-feed"))?.[0]?.label).toContain("MCP · 2/3");
+      expect((await answerMcpMenu("https://example.com/mcp"))?.[0]?.label).toContain("MCP · 3/3");
+      const added = await answerMcpMenu("");
+      expect(added?.[0]?.label).toBe("External tool server added");
+      expect(isMcpMenuOpen()).toBe(false);
+
+      // Re-open menu with 1 server: option 2 locks tools, option 4 asks yes to remove
+      const withServer = await handleMcpCommand([]);
+      expect(withServer[0]?.body).toContain("2. Lock (pin) read-only tools for a server");
+      const pinned = await answerMcpMenu("2", { fetchFn: stubFetch, resolver: publicResolver });
+      expect(pinned?.[0]?.label).toBe("External tools locked");
+
+      await handleMcpCommand([]);
+      expect((await answerMcpMenu("4"))?.[0]?.label).toContain("Confirm remove");
+      const removed = await answerMcpMenu("yes");
+      expect(removed?.[0]?.label).toBe("External tool server removed");
+      expect(isMcpMenuOpen()).toBe(false);
+    } finally {
+      clearMcpMenu();
+      Object.defineProperty(process.stdin, "isTTY", { value: origIn, configurable: true });
+      Object.defineProperty(process.stdout, "isTTY", { value: origOut, configurable: true });
+    }
   });
 });

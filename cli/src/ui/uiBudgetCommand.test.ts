@@ -12,13 +12,19 @@ import {
 import { clearBusinessBudgets } from "../llm/budgetPolicy";
 import { clearCostLedger, recordLlmCallCost } from "../llm/costLedger";
 import { runtimeDb } from "../storage/runtimeDatabase";
-import { handleBudgetCommand } from "./uiBudgetCommand";
+import {
+  answerBudgetMenu,
+  clearBudgetMenu,
+  handleBudgetCommand,
+  isBudgetMenuOpen,
+} from "./uiBudgetCommand";
 import {
   activateTerminalSessionToken,
   clearTerminalUserSession,
 } from "./uiUserSession";
 
 function resetAll(): void {
+  clearBudgetMenu();
   clearTerminalUserSession();
   clearBusinessBudgets();
   clearCostLedger();
@@ -134,5 +140,56 @@ describe("uiBudgetCommand", () => {
     expect(eqRes[0]?.body).toContain("$3.00 daily limit");
     expect(eqRes[0]?.body).toContain("$15.00 monthly limit");
     expect(eqRes[0]?.body).toContain("$0.50 per task");
+  });
+
+  it("guides an eligible owner through the interactive numbered /budget menu when TTY is active", () => {
+    expect(
+      setUpBusiness(["Harbour Legal", "--owner", "Principal Lawyer", "--about", "Commercial law."]).created
+    ).toBe(true);
+
+    const origIn = process.stdin.isTTY;
+    const origOut = process.stdout.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    try {
+      const opened = handleBudgetCommand([]);
+      expect(isBudgetMenuOpen()).toBe(true);
+      expect(opened[0]?.body).toContain("1. Set or update spend limits");
+      expect(opened[0]?.body).toContain("2. Remove all spend limits");
+
+      expect(answerBudgetMenu("1")?.[0]?.label).toContain("BUDGET · 1/3");
+      expect(answerBudgetMenu("4")?.[0]?.label).toContain("BUDGET · 2/3");
+      expect(answerBudgetMenu("20")?.[0]?.label).toContain("BUDGET · 3/3");
+      const saved = answerBudgetMenu("skip");
+      expect(saved?.[0]?.label).toBe("Cloud AI budget saved");
+      expect(saved?.[0]?.body).toContain("$4.00 daily limit");
+      expect(saved?.[0]?.body).toContain("$20.00 monthly limit");
+      expect(isBudgetMenuOpen()).toBe(false);
+
+      // Interactive clear flow requires explicit "yes"
+      handleBudgetCommand([]);
+      expect(answerBudgetMenu("2")?.[0]?.label).toContain("Confirm remove");
+      const cleared = answerBudgetMenu("yes");
+      expect(cleared?.[0]?.label).toBe("Cloud AI budget cleared");
+      expect(isBudgetMenuOpen()).toBe(false);
+
+      // Re-verifies live session authority: if sign-in turns on and owner signs out mid-menu, mutation is refused.
+      const enterpriseId = listEnterprises()[0]!.id;
+      const turned = turnOnSignIn({ enterpriseId, owner: "Principal Lawyer" });
+      if ("refused" in turned) throw new Error(turned.refused);
+      const ownerJoin = redeemInvite({ code: turned.code, password: "OwnerPassword-2026!" });
+      if ("refused" in ownerJoin) throw new Error(ownerJoin.refused);
+      activateTerminalSessionToken(ownerJoin.token);
+
+      handleBudgetCommand([]);
+      expect(answerBudgetMenu("2")?.[0]?.label).toContain("Confirm remove");
+      clearTerminalUserSession();
+      const blockedAfterSignOut = answerBudgetMenu("yes");
+      expect(blockedAfterSignOut?.[0]?.label).toContain("[BLOCKED]");
+    } finally {
+      clearBudgetMenu();
+      Object.defineProperty(process.stdin, "isTTY", { value: origIn, configurable: true });
+      Object.defineProperty(process.stdout, "isTTY", { value: origOut, configurable: true });
+    }
   });
 });

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 
 import type {
@@ -7,7 +8,9 @@ import type {
 
 import {
   createApiSecretStore,
+  getApiSecret,
 } from "../integrations/apiSecretStore";
+import { resolveRuntimeDataDirectory } from "./runtimeStoragePaths";
 
 import {
   validateApiSecret,
@@ -217,4 +220,68 @@ export function loadApiSecrets(
       )
     )
   );
+}
+
+/**
+ * Returns the canonical encrypted API secrets file path inside Arturo's runtime
+ * data directory (`<data-dir>/api-secrets.json`).
+ *
+ * PURE: No side effects (when `env` is supplied).
+ */
+export function getDefaultApiSecretsFile(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
+  return path.join(resolveRuntimeDataDirectory(env), "api-secrets.json");
+}
+
+/**
+ * Attempts to unlock Arturo's default encrypted API secret store and confirm
+ * that `secretName` is present, returning plain-English `[BLOCKED]` / `[ALERT]`
+ * errors matching 02-UX-SPEC.md on missing key, missing secret, or decryption
+ * failure. Never leaks secret values in error messages.
+ *
+ * SIDE EFFECT: Reads `<data-dir>/api-secrets.json` and `API_SECRET_ENCRYPTION_KEY`.
+ */
+export function tryLoadDefaultApiSecretStore(
+  secretName: string,
+  filePath: string = getDefaultApiSecretsFile()
+):
+  | { readonly ok: true; readonly store: ApiSecretStore }
+  | { readonly ok: false; readonly error: string } {
+  const key = process.env.API_SECRET_ENCRYPTION_KEY?.trim();
+  if (!key || key.length < 32) {
+    return {
+      ok: false,
+      error: `[BLOCKED] Secret "${secretName}" cannot be unlocked because API_SECRET_ENCRYPTION_KEY is not set. Set API_SECRET_ENCRYPTION_KEY in cli/.env and try again.`,
+    };
+  }
+  const displayFile = path.basename(filePath);
+  if (!fs.existsSync(filePath)) {
+    return {
+      ok: false,
+      error: `[BLOCKED] Secret "${secretName}" was not found in your encrypted API secret store (${displayFile}). Save it first before connecting this server.`,
+    };
+  }
+  try {
+    if (fs.lstatSync(filePath).isSymbolicLink()) {
+      return {
+        ok: false,
+        error: `[ALERT] Refusing to read symlinked API secret store (${displayFile}). Nothing was sent.`,
+      };
+    }
+    const store = loadApiSecrets(filePath);
+    if (!getApiSecret(store, secretName)) {
+      return {
+        ok: false,
+        error: `[BLOCKED] Secret "${secretName}" was not found in your encrypted API secret store (${displayFile}). Save it first before connecting this server.`,
+      };
+    }
+    return { ok: true, store };
+  } catch {
+    return {
+      ok: false,
+      error:
+        "[ALERT] Could not unlock your encrypted API secret store — check API_SECRET_ENCRYPTION_KEY or restore from backup. Nothing was sent.",
+    };
+  }
 }

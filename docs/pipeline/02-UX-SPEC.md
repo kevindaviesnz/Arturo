@@ -1,57 +1,55 @@
-Appro# UX Specification — Arturo v0.8.0: Governed MCP Integration
+# UX Specification — Arturo v0.8.1: MCP & Budget Polish
 
 ### 1. Pain Point Analysis
 
-Solo professionals and small-practice owners do not think in terms of "JSON-RPC 2.0 Streamable HTTP transports", "SHA-256 schema digests", or "rug-pull prompt injection" — they simply want to know **(a) which outside tool servers are connected to their business**, **(b) whether those tools can only read data or change anything**, **(c) if an outside server tried to change what a tool does behind their back**, and **(d) what an external assistant like Claude Desktop or Cursor is allowed to do when connected to Arturo**. Applying Nielsen Norman Group heuristics (*Match between system and the real world*, *Visibility of system status*, *Error prevention*, and *Help users recognize, diagnose, and recover from errors*), the main risks are: (1) overwhelming local-only operators who never connect MCP tools with noisy empty sections on `/overview`; (2) leaving non-technical owners unsure how to recover when a pinned tool changes on a remote server; and (3) causing confusion when an external IDE/desktop assistant submits a Task via `npm run mcp:server` and the user expects it to auto-run without noticing it is safely waiting for `/approve`.
+Non-technical business owners who run `npm run ui` expect everyday commands like `/budget` and `/mcp` to work like `/governance` and `/my-key` — showing their current status and letting them pick a numbered option (`1`, `2`, `3`) rather than memorizing CLI flags (`--daily`, `--monthly`, `--approval-over`, `--url`, `--secret`). At the same time, technical operators connecting real token-authenticated or stateful remote MCP servers hit dead-end errors when a server requires an `Mcp-Session-Id` header or when `--secret` fails without clear instructions on setting `API_SECRET_ENCRYPTION_KEY` and storing the encrypted token. Applying Nielsen Norman Group heuristics (*Consistency and standards*, *Recognition rather than recall*, and *Help users recognize, diagnose, and recover from errors*), `v0.8.1` should bring `/budget` and `/mcp` into parity with Arturo's interactive numbered menus while keeping non-interactive/CI runs and non-owner views 100% read-only and predictable.
 
 ### 2. Design Recommendations
 
-1. **Plain-English `/mcp` Command with Action-First Next Steps (IA & Friction Reduction):**
-   Translate every MCP concept into everyday language (`external tool server`, `read-only tools`, `locked fingerprint`, `Verified`) and print exact copy-pasteable commands at the bottom of every response so owners never have to memorize flags. Support `--flag=value` and reject typos (`--uri`) clearly.
-   - **Empty state (`/mcp`):**
-     ```text
-     ◆ External tool servers (MCP)
-     Business          Harbour Legal
-     Status            No external tool servers connected.
-     Safety rule       Read-only HTTPS servers only. Every tool must be locked by the owner before a checklist can use it.
+1. **Consistent Interactive Numbered Menu for Bare `/budget` (Recognition Over Recall):**
+   When an eligible owner runs bare `/budget` in an interactive TTY (`isInteractiveSession()`), show the exact existing plain-English spend summary followed by numbered choices:
+   ```text
+   ◆ Cloud AI budget
+   Business          Harbour Legal
+   Today             $0.00 of $5.00 daily limit (estimated USD)
+   This month        $0.00 of $25.00 monthly limit (estimated USD)
+   Ask first over    $1.00 per task
+   Local AI          Free ($0.00 on this computer — never counts toward budget)
 
-     Add a server      /mcp add "<name>" --url https://example.com/mcp
-     Connect an IDE    Run `npm run mcp:server` from cli/ (read-only + submit tasks only; never approves or signs off)
-     ```
-   - **Enrolled state (`/mcp` and `/mcp inspect "<name>"`):**
-     ```text
-     ◆ External tool servers (MCP)
-     Business          Harbour Legal
-     1. security-feed  Verified · 2 locked read-only tools · https://feeds.example.com/mcp
+   1. Set or update spend limits
+   2. Remove all spend limits
 
-     Inspect tools     /mcp inspect "<name>"
-     Lock tools        /mcp pin "<name>"
-     Remove server     /mcp remove "<name>"
-     ```
-   - **Owner-only boundary for signed-in non-owners:** Non-owners can read `/mcp` and `/mcp inspect`, while `/mcp add`, `/mcp pin`, and `/mcp remove` fail closed with:
-     `[BLOCKED] Only the business owner can add, lock, or remove external tool servers.`
-   - **Anti-rug-pull drift recovery message (when a remote tool changes after pinning):**
-     ```text
-     [ALERT] Tool "lookup_cve" on "security-feed" changed since it was locked (expected a1b2c3d4, saw 9f8e7d6c). Nothing was run.
-     Check the change with /mcp inspect "security-feed", or lock the new version as the owner with /mcp pin "security-feed".
-     ```
+   Reply with a number, or ESC to go back.
+   ```
+   - Choosing `1` walks through three short plain-English prompts (`Daily cloud AI limit in USD`, `Monthly cloud AI limit in USD`, `Ask for approval on any cloud task over (USD)`), where pressing Enter keeps the current value or leaves it unset, and invalid values re-prompt with an example.
+   - Choosing `2` asks for explicit `yes` confirmation before calling canonical `removeBusinessBudget`.
+   - Non-interactive sessions and non-owner workers never open a pending prompt and see the read-only status immediately.
 
-2. **Quiet-When-Unused `/overview` & Honest Single-Line `/governance` Posture (Visibility Without Noise):**
-   Follow the exact same progressive-disclosure pattern proven in `v0.7.0` `/budget`:
-   - **`/overview`:** Emit **zero** MCP lines when no MCP servers are connected or when all enrolled servers verify cleanly. Only interrupt `/overview` when a server record fails HMAC tamper verification:
-     `[ALERT] External tool server "<name>" failed tamper check — its tools are blocked. Run /mcp as the owner.`
-   - **`/governance`:** Always show one concise `MCP tools:` line inside the Safety posture block:
-     - When none connected: `MCP tools:         None connected`
-     - When healthy: `MCP tools:         1 server · 2 locked read-only tools`
-     - When tampered: `MCP tools:         [ALERT] 1 server failed tamper check — tools blocked.`
+2. **Consistent Interactive Numbered Menu for Bare `/mcp` (Consistency & Safe Discovery):**
+   When an eligible owner runs bare `/mcp` in an interactive TTY (`isInteractiveSession()`), display the connected servers followed by clear numbered actions (hiding server-specific actions when zero servers exist):
+   ```text
+   ◆ External tool servers (MCP)
+   Business          Harbour Legal
+   1. security-feed  Verified · 2 locked read-only tools · https://example.com/mcp
 
-3. **Transparent Firewall Receipts on External `stdio` MCP Server (`npm run mcp:server`) (Error Prevention & Trust Clarity):**
-   When an external AI client (Claude Desktop, Cursor, or IDE agent) calls `arturo_submit_task`, return a structured, plain-English receipt that makes Arturo's trust boundary unmistakable to both the calling AI and the human reading the chat:
-   - Clearly report `taskId`, `status` (`queued` vs. `awaiting_approval`), `approvalRequired`, and the exact terminal command the human must run inside Arturo (`Run /approve <taskId> in Arturo to release it, then /signoff after inspecting the result.`).
-   - Tag the created Task's governance/origin metadata clearly as `Submitted via local MCP` so the owner inspecting `/tasks` or `/approvals` knows at a glance that an external assistant requested it.
-   - Keep `stdout` 100% pure JSON-RPC 2.0 (never printing banners, hints, or logs to `stdout`) so external MCP hosts never choke on startup output.
+   1. Connect a new external tool server
+   2. Lock (pin) read-only tools for a server
+   3. Inspect a server's locked tools
+   4. Remove a server
+
+   Reply with a number, or ESC to go back.
+   ```
+   - Choosing `1` asks for `Server name`, `HTTPS URL`, and optional `Secret name (press Enter for none)` — then calls canonical `enrollMcpServer` and immediately prints the next step (`/mcp pin "<name>"`).
+   - Choosing `2`, `3`, or `4` lets the owner pick a server by number (auto-selecting when only 1 server exists for `inspect`/`pin`, while `remove` always asks for explicit `yes` confirmation before deleting).
+
+3. **Plain-English Failure Recovery for Authenticated & Stateful MCP Servers (Error Recovery):**
+   When `/mcp pin` or deterministic `mcp.call` loads a server with `--secret "<name>"` from `<data-dir>/api-secrets.json` and something is missing or unreadable, fail closed with an actionable 1-sentence fix instead of a raw technical error:
+   - Missing encryption key: `[BLOCKED] Secret "<name>" cannot be unlocked because API_SECRET_ENCRYPTION_KEY is not set. Set API_SECRET_ENCRYPTION_KEY in cli/.env and try again.`
+   - Missing named secret: `[BLOCKED] Secret "<name>" was not found in your encrypted API secret store (<path>). Save it first before connecting this server.`
+   - Corrupted/wrong-key secret file: `[ALERT] Could not unlock your encrypted API secret store — check API_SECRET_ENCRYPTION_KEY or restore from backup. Nothing was sent.`
+   - Stateful `Mcp-Session-Id` forwarding stays completely invisible to the operator on success and rejects malformed/CRLF session headers fail-closed without leaking raw header bytes.
 
 ### 3. Edge Case & Accessibility Concern
 
-**Color-Independent Tamper/Drift Warnings & Long Schema Readability in `NO_COLOR=1` / Screen Readers (WCAG 1.4.1 & 1.3.1):**
-Because Arturo is a terminal-only tool used by operators with `NO_COLOR=1`, monochrome terminals, or screen readers, security states (`Verified`, `[BLOCKED]`, `[ALERT]`) must **never** rely on ANSI color or icons alone, and `/mcp inspect` must never dump raw multi-kilobyte JSON schemas to the screen. Every security line must start with an explicit plain-text marker (`[ALERT]`, `[BLOCKED]`, `Verified`), truncate long tool descriptions cleanly to one scannable line (~120 chars), and display only a short 8-character fingerprint (`fingerprint: a1b2c3d4`) rather than a 64-character hex wall that screen readers read character by character.
+**Preventing Prompt Hijacking in Non-Interactive Sessions, Bots, and Screen Readers (WCAG 3.2.2 & 3.3.2):**
+An interactive menu that triggers unexpectedly inside automated tests, piped scripts, or non-owner sessions would hang or swallow the next slash command. Both `/budget` and `/mcp` menus must gate strictly on `isInteractiveSession() && canEdit`, clear pending state cleanly on `ESC`, `q`, `cancel`, or when a new `/command` is typed, expose explicit `NO_COLOR=1` text markers (`[BLOCKED]`, `[ALERT]`, `Verified`), and include clear step labels (`BUDGET · 1/3`, `MCP · 1/3`) so screen-reader and keyboard-only users always know where they are and how to exit.
