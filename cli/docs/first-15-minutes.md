@@ -36,7 +36,7 @@ Start the pre-seeded one-lawyer sandbox (**Harbour Legal**):
 npm run try
 ```
 
-**What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`.
+**What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`. *(The startup banner also prints the temporary sandbox password in case you ever sign out and back in.)*
 
 ### 1. Check what needs you now
 
@@ -53,10 +53,22 @@ Look at the three sections:
 
 ```text
 /approvals
-/approve task-1
 ```
 
-Because you are signed in at the terminal (`[Principal Lawyer]`), `/approve task-1` runs directly as printed and binds a cryptographic hash of the exact task instruction, worker, and attached agreement.
+`/approvals` shows the full pending record for `task-1`:
+- the exact instruction and the full supplied **Draft services agreement** (`artefact-1@1`, SHA-256 `verified`),
+- **Why it needs you:** *"This is the first Task at this business, so it always needs a go-ahead from a person before it starts."*, and
+- **To approve:** `/approve task-1 --as "Principal Lawyer"`.
+
+Now give the go-ahead — any of these three work identically while you are signed in as `Principal Lawyer` (no extra password prompt needed):
+
+```text
+/approve task-1 --as "Principal Lawyer"
+```
+
+*(You can also type `/approve task-1`, or bare `/approve` and pick `1` for `Principal Lawyer`.)*
+
+Arturo records your approval and binds a cryptographic hash of the exact task instruction, worker, and attached agreement.
 
 > **Important boundary:** `/approve` only authorises the AI worker to **start**. It is **not** approval of what the AI goes on to write.
 

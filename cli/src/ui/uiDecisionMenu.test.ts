@@ -16,6 +16,12 @@ import {
   storeApprovalChain,
 } from "../runtime/approvalChainStore";
 import { clearStaffingAssignments, saveStaffingAssignment } from "../staffing/staffingStore";
+import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
+import { clearSignIn } from "../identity/companySignIn";
+import { assignWorkerOwnership } from "../identity/organisationIdentity";
+import { signInSandboxOwner } from "../scenarios/sandboxSession";
+import { runtimeDb } from "../storage/runtimeDatabase";
+import { clearTerminalUserSession } from "./uiUserSession";
 
 /**
  * Deciding, without switches.
@@ -42,18 +48,26 @@ function waitingJob(instruction: string): Job {
 
 describe("deciding through the guided flow", () => {
   beforeEach(() => {
+    clearTerminalUserSession();
+    clearSignIn();
+    clearEnterprises();
     clearJobs();
     clearWorkers();
     clearApprovalChains();
     clearStaffingAssignments();
     clearCommandMenu();
+    runtimeDb.prepare("DELETE FROM enterprise_worker_memberships").run();
   });
   afterEach(() => {
+    clearTerminalUserSession();
+    clearSignIn();
+    clearEnterprises();
     clearJobs();
     clearWorkers();
     clearApprovalChains();
     clearStaffingAssignments();
     clearCommandMenu();
+    runtimeDb.prepare("DELETE FROM enterprise_worker_memberships").run();
   });
 
   it("refuses up front when nothing is waiting", () => {
@@ -191,5 +205,60 @@ describe("deciding through the guided flow", () => {
     for (const entry of startDecisionMenu("approve")) {
       expect(entry.body).not.toContain("--");
     }
+  });
+
+  it("inherits the verified active terminal session in guided /approve without re-asking for a password", async () => {
+    const enterprise = createAndSaveEnterprise({ name: "Harbour Legal", mission: "Solo practice" });
+    addWorker(createHumanWorker("Principal Lawyer", "guardian", undefined, "available"));
+    assignWorkerOwnership({ workerName: "Principal Lawyer", enterpriseId: enterprise.id });
+    const signedIn = signInSandboxOwner({
+      enterpriseId: enterprise.id,
+      ownerName: "Principal Lawyer",
+      email: "principal@harbourlegal.example",
+    });
+    expect(signedIn.ok).toBe(true);
+
+    const queued = enqueueJob("Review the supplied draft services agreement", "Analyst", {
+      enterpriseId: enterprise.id,
+      requiredCapabilities: ["analysis"],
+    });
+    const job = replaceJob({ ...queued, status: "awaiting_approval" });
+    storeApprovalChain(createApprovalChain(job.id, 1));
+
+    const who = startDecisionMenu("approve");
+    expect(who[0].label).toBe("Who is deciding?");
+    expect(who[0].body).toContain("Principal Lawyer");
+
+    const decided = await handleCommandMenuReply("1");
+    expect(decided?.[0].label).toBe("Approval");
+    expect(decided?.[0].body).toContain("Principal Lawyer");
+    expect(decided?.[0].body).not.toContain("password");
+  });
+
+  it("refuses guided /approve when a signed-in user picks someone else's name", async () => {
+    const enterprise = createAndSaveEnterprise({ name: "Harbour Legal", mission: "Solo practice" });
+    addWorker(createHumanWorker("Principal Lawyer", "guardian", undefined, "available"));
+    addWorker(createHumanWorker("Co-Counsel", "guardian", undefined, "available"));
+    assignWorkerOwnership({ workerName: "Principal Lawyer", enterpriseId: enterprise.id });
+    assignWorkerOwnership({ workerName: "Co-Counsel", enterpriseId: enterprise.id });
+    const signedIn = signInSandboxOwner({
+      enterpriseId: enterprise.id,
+      ownerName: "Principal Lawyer",
+      email: "principal@harbourlegal.example",
+    });
+    expect(signedIn.ok).toBe(true);
+
+    const queued = enqueueJob("Review the supplied draft services agreement", "Analyst", {
+      enterpriseId: enterprise.id,
+      requiredCapabilities: ["analysis"],
+    });
+    const job = replaceJob({ ...queued, status: "awaiting_approval" });
+    storeApprovalChain(createApprovalChain(job.id, 1));
+
+    const who = startDecisionMenu("approve");
+    expect(who[0].label).toBe("Who is deciding?");
+    const decided = await handleCommandMenuReply("2");
+    expect(decided?.[0].label).toBe("Refused");
+    expect(decided?.[0].body).toContain("cannot approve work as Co-Counsel");
   });
 });
