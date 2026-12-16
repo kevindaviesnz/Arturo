@@ -7,7 +7,7 @@ import { clearBusinessFunctions } from "../business/businessFunctionRuntimeStore
 import { setUpBusiness } from "../clients/clientCommands";
 import { clearClients } from "../clients/clientStore";
 import { clearWorkers } from "../control/workers";
-import { clearEnterprises, listEnterprises } from "../enterprise/enterpriseStore";
+import { clearEnterprises, listEnterprises, updateEnterpriseMission } from "../enterprise/enterpriseStore";
 import { clearSignIn } from "../identity/companySignIn";
 import { createTask } from "../repl/taskRoutingCommands";
 import { clearApprovalChains } from "../runtime/approvalChainStore";
@@ -35,6 +35,8 @@ import {
   loadCommandHistory,
 } from "./uiCommandHistory";
 import { createUiOverviewEntries } from "./uiOverviewEntries";
+import { answerDecisionOrHandoverPassword, startDecisionPassword } from "./uiOwnerSignIn";
+import { clearSetupFlow, replyToSetup, startSetupFlow } from "../setup/setupFlow";
 import {
   extractSignOffCheckpoints,
   formatSignOffTaskPreviewLines,
@@ -283,5 +285,37 @@ describe("Wave 2 (v1.0.0) operator readiness fixes (Defects #6–#11)", () => {
     appendCommandHistory("sk-proj-1234567890abcdef", histPath);
     appendCommandHistory("/overview", histPath);
     expect(loadCommandHistory(histPath)).toEqual(["/approve task-1", "/overview"]);
+  });
+
+  it("v1.0.1: /setup confirms before adding a second business and password prompt escapes cleanly on slash commands", async () => {
+    clearSetupFlow();
+    updateEnterpriseMission(enterpriseId, "Advise small businesses on commercial matters.");
+    signInSandboxOwner({
+      enterpriseId,
+      ownerName: "Principal Lawyer",
+      email: "principal@harbourlegal.example",
+    });
+    // Harbour Legal is now completely set up (mission + owner + staffed function).
+    const prompt = await startSetupFlow();
+    expect(prompt[0]!.label).toBe("Step 1 of 4");
+    expect(prompt[0]!.body).toContain("already set up");
+    expect(prompt[0]!.body).toContain("add another business");
+
+    const invalid = await replyToSetup("maybe");
+    expect(invalid[0]!.body).toContain("Please reply 1");
+
+    const kept = await replyToSetup("2");
+    expect(kept[0]!.body).toContain("Kept your existing business");
+
+    // Password prompt cancels cleanly instead of treating /exit as a wrong password.
+    let called = false;
+    startDecisionPassword("Principal Lawyer", () => {
+      called = true;
+      return [];
+    });
+    const escaped = await answerDecisionOrHandoverPassword("/exit");
+    expect(called).toBe(false);
+    expect(escaped?.[0]?.label).toBe("Cancelled");
+    expect(escaped?.[0]?.body).toContain("Re-run /exit now");
   });
 });

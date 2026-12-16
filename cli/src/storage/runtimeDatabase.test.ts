@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import {
@@ -79,5 +81,23 @@ describe("runtimeDatabase state locality", () => {
         "/opt/arturo/cli"
       )
     ).toBe("/var/lib/arturo/runtime.db");
+  });
+
+  it("auto-detects sandbox runtime.db inside ARTURO_DATA_DIRECTORY when worker-runtime.db does not exist (v1.0.1)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-sandbox-db-"));
+    try {
+      const sandboxDb = path.join(tmpDir, "runtime.db");
+      fs.writeFileSync(sandboxDb, "");
+      expect(
+        resolveRuntimeDatabasePath(
+          {
+            ARTURO_DATA_DIRECTORY: tmpDir,
+          },
+          "/opt/arturo/cli"
+        )
+      ).toBe(sandboxDb);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

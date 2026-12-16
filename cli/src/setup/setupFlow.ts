@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import type { WorkStreamEntry } from "../ui/uiState";
 import { resolveConfiguredProvider } from "../llm/llmClient";
-import { createAndSaveEnterprise, getEnterprise, getEnterpriseByName, updateEnterpriseMission } from "../enterprise/enterpriseStore";
+import { createAndSaveEnterprise, getEnterprise, getEnterpriseByName, listEnterprises, updateEnterpriseMission } from "../enterprise/enterpriseStore";
 import { createEnterpriseFunction } from "../business/businessFunctionCreation";
 import { listBusinessFunctionDefinitionsByEnterprise } from "../business/businessFunctionDefinitionStore";
 import { setFunctionMark, type FunctionMarkValue } from "../business/functionMark";
@@ -40,6 +40,7 @@ export const AI_WARNING =
   "Before Arturo suggests anything. What you type here is sent to the AI model set up for Arturo. If that is an outside service, it leaves this computer. Leave out names, private details and confidential work of the people you work for.";
 
 type SetupState =
+  | { readonly stage: "confirm-another"; readonly existingNames: readonly string[] }
   | { readonly stage: "name" }
   | { readonly stage: "mission"; readonly name: string; readonly enterpriseId?: string }
   | { readonly stage: "who"; readonly enterpriseId: string; readonly name: string }
@@ -423,7 +424,29 @@ function askFirstTask(enterpriseId: string, as: string): readonly WorkStreamEntr
  */
 export async function startSetupFlow(): Promise<readonly WorkStreamEntry[]> {
   const incomplete = firstIncompleteEnterprise();
-  if (!incomplete) return askName();
+  if (!incomplete) {
+    const existing = listEnterprises();
+    if (existing.length > 0) {
+      const names = existing.map((one) => one.name);
+      pending = { stage: "confirm-another", existingNames: names };
+      const listLabel = names.join(", ");
+      return [
+        entry(
+          1,
+          "Business already set up",
+          [
+            `${listLabel} ${names.length === 1 ? "is" : "are"} already set up.`,
+            "",
+            "Do you want to add another business?",
+            "1  Yes, add another business",
+            "2  No, keep what I have",
+          ].join("\n"),
+          { showBack: false }
+        ),
+      ];
+    }
+    return askName();
+  }
   const { enterprise, step } = incomplete;
   if (step === 1) {
     if (missionIsEmpty(enterprise)) return askMission(enterprise.name, enterprise.id);
@@ -492,6 +515,30 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
     return cancelled(alreadySaved);
   }
   const state = pending;
+
+  if (state.stage === "confirm-another") {
+    const lower = trimmed.toLowerCase();
+    if (lower === "1" || lower === "yes" || lower === "y") {
+      return askName();
+    }
+    if (lower === "2" || lower === "no" || lower === "n" || isBack(trimmed)) {
+      pending = undefined;
+      return [{ actor: "Arturo", label: "Setup", body: "Kept your existing business. Run /overview to see where things stand." }];
+    }
+    return [
+      entry(
+        1,
+        "Business already set up",
+        [
+          `Please reply 1 (yes, add another business) or 2 (no, keep ${state.existingNames.join(", ")}).`,
+          "",
+          "1  Yes, add another business",
+          "2  No, keep what I have",
+        ].join("\n"),
+        { showBack: false }
+      ),
+    ];
+  }
 
   if (state.stage === "name") {
     if (isBack(trimmed)) return cancelled(false);
@@ -577,14 +624,21 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
         { actor: "Arturo", label: "Setup paused", body: "Once you pick a model, type /setup to pick up right back at Step 2." },
       ];
     }
-    return askWarning(state.enterpriseId, state.as);
+    return [
+      entry(
+        2,
+        "",
+        `Please reply 1 (Continue) or 2 (Switch model).\n\n${warningBody()}`
+      ),
+    ];
   }
 
   if (state.stage === "suggest") {
     if (isBack(trimmed)) return askWarning(state.enterpriseId, state.as);
     if (trimmed === "1") return askMark(state, state.recommendations[state.index]!);
     if (trimmed === "2") return continueAfterChoice(state.enterpriseId, state.as, state.recommendations, state.index);
-    return [suggestEntry(state.enterpriseId, state.recommendations, state.index)];
+    const current = suggestEntry(state.enterpriseId, state.recommendations, state.index);
+    return [{ ...current, body: `Please reply 1 (Add) or 2 (Skip).\n\n${current.body}` }];
   }
 
   if (state.stage === "mark") {
@@ -593,7 +647,10 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
       return [suggestEntry(state.enterpriseId, state.recommendations, state.index)];
     }
     const mark = parseMark(trimmed);
-    if (mark === "invalid") return askMark({ ...state, stage: "suggest" }, state.chosen);
+    if (mark === "invalid") {
+      const retry = askMark({ ...state, stage: "suggest" }, state.chosen);
+      return [{ ...retry[0]!, body: `Please reply with a number (1, 2, or 3).\n\n${retry[0]!.body}` }];
+    }
     const error = saveFunction(state.enterpriseId, state.as, state.chosen.name, state.chosen.objective, mark === "none" ? undefined : mark);
     if (error) return [entry(2, "Business Function", error)];
     return continueAfterChoice(state.enterpriseId, state.as, state.recommendations, state.index);
@@ -616,7 +673,10 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
   if (state.stage === "own-mark") {
     if (isBack(trimmed)) return askOwnObjective(state.enterpriseId, state.as, state.label);
     const mark = parseMark(trimmed);
-    if (mark === "invalid") return askOwnMark(state.enterpriseId, state.as, state.label, state.objective);
+    if (mark === "invalid") {
+      const retry = askOwnMark(state.enterpriseId, state.as, state.label, state.objective);
+      return [{ ...retry[0]!, body: `Please reply with a number (1, 2, or 3).\n\n${retry[0]!.body}` }];
+    }
     const error = saveFunction(state.enterpriseId, state.as, state.label, state.objective, mark === "none" ? undefined : mark);
     if (error) return [entry(2, "Add a Business Function.", error)];
     const count = listBusinessFunctionDefinitionsByEnterprise(state.enterpriseId).length;
@@ -672,7 +732,8 @@ export async function replyToSetup(reply: string): Promise<readonly WorkStreamEn
         ].join("\n"),
       }];
     }
-    return askFirstTask(state.enterpriseId, state.as);
+    const retry = askFirstTask(state.enterpriseId, state.as);
+    return [{ ...retry[0]!, body: `Please reply with 1, 2, or 3.\n\n${retry[0]!.body}` }];
   }
 
   if (state.stage === "first-task-write") {

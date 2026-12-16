@@ -3,11 +3,11 @@
 How to install Arturo and try it in two minutes. Once it starts, go to
 [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
 
-Arturo is open-source, pre-release software that runs locally on your computer.
+Arturo is open-source software that runs locally on your computer.
 
 ## What you need
 
-- **Node.js 22 or later** (`node -v` to check);
+- **Node.js 22.12 or later** (or Node 24 LTS; `node -v` to check);
 - **npm** (included with Node.js); and
 - **[Ollama](https://ollama.com/)** if you want free, private local AI models.
 
@@ -17,7 +17,7 @@ From the `cli` directory:
 
 ```bash
 npm install
-ollama pull llama3.2:latest
+ollama pull qwen2.5:14b   # or llama3.2:latest on smaller machines
 npm run try
 ```
 

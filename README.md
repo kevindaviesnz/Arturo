@@ -92,7 +92,7 @@ AI chats easily turn into an untraceable pile of prompts and unchecked drafts. A
 - **First drafts of routine replies:** draft standard responses ready to inspect and sign off with `/signoff` — never sent by Arturo on its own.
 - **Friday round-up:** see what moved, what is waiting on you, and what stopped for safety in `/overview` and `/timeline`.
 
-## Current capabilities (v1.0.0)
+## Current capabilities (v1.0.1)
 
 The maintained terminal interface (`npm run ui`) supports:
 
@@ -109,7 +109,7 @@ The maintained terminal interface (`npm run ui`) supports:
 
 ## What Arturo does not claim
 
-Arturo is pre-release open-source software designed for local single-operator or small-team use. It does not:
+Arturo is open-source software designed for local single-operator or small-team use. It does not:
 
 - make model output true merely because a Task completed;
 - turn a go-ahead to run work into approval of its eventual result;

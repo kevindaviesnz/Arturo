@@ -359,10 +359,60 @@ export async function planAskWorkflow(
     );
   }
 
-  const objective =
-    await classifyObjective(
-      request
-    );
+function isStructuredModelFormatError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /did not match the expected shape|unexpected token|json|invalid workflow plan|invalid planner output|must be a/i.test(
+    message
+  );
+}
+
+function inferFallbackArchetype(
+  request: string
+): "reviewer" | "analyst" | "researcher" | "creator" | "assistant" {
+  const lower = request.toLowerCase();
+  if (/\b(?:review|audit|check|verify|inspect)\b/.test(lower)) return "reviewer";
+  if (/\b(?:triage|sort|roundup|round-up|summari[sz]e|analy[sz]e|prioriti[sz]e)\b/.test(lower)) return "analyst";
+  if (/\b(?:research|find|compare|investigate)\b/.test(lower)) return "researcher";
+  if (/\b(?:draft|write|reply|replies|letter|email|memo|proposal|note)\b/.test(lower)) return "creator";
+  return "assistant";
+}
+
+function buildFallbackWorkflowPlan(request: string): WorkflowPlan {
+  const preferred = inferFallbackArchetype(request);
+  const aiWorkers = listWorkers().filter((worker) => worker.kind === "ai" && worker.archetype);
+  const matchedArchetype =
+    aiWorkers.some((worker) => worker.archetype === preferred)
+      ? preferred
+      : (aiWorkers[0]?.archetype ?? preferred);
+  return {
+    objective: request,
+    explanation:
+      "Single-step plan built directly from your request because the local model did not return a structured multi-step plan.",
+    steps: [
+      {
+        archetype: matchedArchetype,
+        instruction: request,
+      },
+    ],
+  };
+}
+
+  let objective: ObjectiveClassification;
+  try {
+    objective = await classifyObjective(request);
+  } catch (error: unknown) {
+    if (!isStructuredModelFormatError(error)) {
+      throw error;
+    }
+    objective = {
+      description: request,
+      type: "operate",
+      lifetime: "finite",
+      businessPattern: "General Operation",
+      supported: true,
+      reason: "Proceeding with a direct single-step plan (local model replied in plain prose).",
+    };
+  }
 
   if (!objective.supported) {
     // A blank reason rendered as a bare "Reason" label with nothing after it,
@@ -388,11 +438,15 @@ export async function planAskWorkflow(
     );
   }
 
-  const originalPlan =
-    await createWorkflowPlan(
-      request,
-      objective
-    );
+  let originalPlan: WorkflowPlan;
+  try {
+    originalPlan = await createWorkflowPlan(request, objective);
+  } catch (error: unknown) {
+    if (!isStructuredModelFormatError(error)) {
+      throw error;
+    }
+    originalPlan = buildFallbackWorkflowPlan(request);
+  }
 
   const enforcedPlan = originalPlan;
 

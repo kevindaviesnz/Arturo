@@ -181,24 +181,21 @@ bypassing the cap.
 
 The current implementation provides:
 
-- local generation by default;
-- an explicit external provider and model;
-- one objective escalation trigger;
-- pre-call session-budget reservation;
-- visible usage and the last escalation reason; and
-- no external call when any required setting is absent.
+- local Ollama generation by default;
+- explicit opt-in cloud models via `/model` (Google Gemini, Anthropic Claude, OpenAI GPT) behind a per-business signed `externalModelsAllowed` fence;
+- pre-call process session call caps (`ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION` / `ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION`);
+- persistent SQLite token & estimated-USD ledger (`llm_usage_ledger`), HMAC-signed per-business daily/monthly budgets and per-Task approval thresholds (`/budget`), and per-Task estimated cost in `/task inspect`;
+- one objective automatic escalation trigger (`repeated-structured-output-failure`);
+- visible usage and last escalation reason; and
+- fail-closed refusal when any required setting or budget check fails.
 
 It does not yet provide:
 
-- a currency budget;
-- provider price cards or invoice reconciliation;
-- persistent per-Job token and monetary attribution;
-- a maximum output-token reservation;
-- data-classification routing;
-- approval before each paid call;
+- official provider invoice reconciliation (estimated USD figures come from Arturo's local pricing table);
+- a maximum output-token pre-reservation;
+- automated data-classification or PII redaction before external transfer;
 - comparative scoring of local and external answers;
-- automatic escalation based on model confidence;
-- OpenAI routing—the current paid adapter is Gemini; or
+- automatic escalation based on model confidence; or
 - a guarantee that an external response is correct.
 
 The footer token count remains session observability. It is not a billing statement or spending limit.

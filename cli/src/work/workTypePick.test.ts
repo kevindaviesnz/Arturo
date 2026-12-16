@@ -50,6 +50,19 @@ describe("the work-type pick", () => {
     expect(isPickedTypeLocked("will", [], "A letter to a supplier.")).toBe(true);
   });
 
+  it("does not lock ordinary future-tense English containing 'will' while still locking real wills (v1.0.1)", () => {
+    expect(wordCheckLock("Draft replies confirming we received records and will reply by Friday.")).toBeUndefined();
+    expect(wordCheckLock("This will confirm receipt of your invoice.")).toBeUndefined();
+    expect(wordCheckLock("Goodwill valuation for the cafe purchase.")).toBeUndefined();
+    expect(wordCheckLock("Client is willing to settle on standard terms.")).toBeUndefined();
+    expect(isPickedTypeLocked("general", [], "We will reply by Friday.")).toBe(false);
+
+    // Real testamentary references remain strictly locked.
+    expect(wordCheckLock("Check the will before signing.")).toMatchObject({ type: "will", word: "will" });
+    expect(wordCheckLock("Update her will and testament.")).toMatchObject({ type: "will" });
+    expect(wordCheckLock("Prepare a codicil.")).toMatchObject({ type: "will", word: "codicil" });
+  });
+
   it("repeats the type and who picked it on the go-ahead screen", () => {
     expect(formatWorkTypeGoAhead("Report or summary", "Kevin")).toBe(
       "Work type: Report or summary. Picked by Kevin."
