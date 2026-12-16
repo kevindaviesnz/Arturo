@@ -44,9 +44,7 @@ For example, a toy company might need:
 - Product Safety.
 
 A Function says **what the company must keep doing**. It should
-not depend on one person, one AI model, or one set of steps. (Older chapters call
-an ongoing Function a **Job**; the terminal still accepts `/job` and `/jobs` as
-compatibility aliases.)
+not depend on one person, one AI model, or one set of steps.
 
 ### 3. Worker
 
@@ -104,12 +102,12 @@ Timeline records Arturo activity in time order.
 
 ## What does starting a Function mean?
 
-Starting a Function turns on its operating process. The Function can then watch for
-relevant Events and create Tasks for Workers.
+Starting a Function tells Arturo to actively monitor work for that area. Arturo
+can then watch for relevant Events and create Tasks for its Workers.
 
-Starting a Function does not guarantee that it will create a Task. It may need a
-relevant Event, a Schedule, a suitable Worker, or Governance approval first.
-Older Arturo documentation calls this operating process a **Runtime**.
+Starting a Function does not guarantee that Arturo will create a Task. It may
+need a relevant Event, a Schedule, a suitable Worker, or Governance approval
+first.
 
 ## What is an Event?
 
@@ -119,8 +117,9 @@ Example:
 
 > A new toy idea was submitted.
 
-An Event is a fact or signal, not an order. Running Functions can examine it and
-decide whether a Task is needed.
+An Event is a fact or signal, not an order. When an Event arrives, Arturo
+examines it for any running Functions and decides whether a Task is needed
+(still subject to Governance rules).
 
 ## What is Operational Memory?
 
@@ -182,7 +181,7 @@ Arturo does not:
 
 Use the five-minute
 [BrightPath Studio demonstration](./investor-scenarios/01_BRIGHTPATH_BASIC.md).
-It creates one Enterprise, one ongoing Job, one AI Worker, and one Task.
+It creates one Enterprise, one ongoing Function, one AI Worker, and one Task.
 
 For installation, read
 [Getting started](../cli/docs/getting_started.md).

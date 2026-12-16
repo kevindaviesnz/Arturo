@@ -76,6 +76,7 @@ cp .env.example .env
 
 ### Documentation map
 
+- [`cli/docs/first-15-minutes.md`](./cli/docs/first-15-minutes.md) — hands-on 15-minute walkthrough for solo professionals (`v1.0.1`);
 - [`cli/docs/getting_started.md`](./cli/docs/getting_started.md) — installation, prerequisites, and contributor setup;
 - [`cli/docs/command-reference.md`](./cli/docs/command-reference.md) — every command on the primary terminal surface;
 - [`docs/BACKUP_AND_RECOVERY.md`](./docs/BACKUP_AND_RECOVERY.md) — plain-English 3-step safe backup (`npm run backup`) and recovery guide;

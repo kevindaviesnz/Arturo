@@ -1,0 +1,214 @@
+# First 15 Minutes with Arturo (Solo Professional Guide · v1.0.1)
+
+A hands-on walkthrough for your first quarter-hour with Arturo. You will explore a safe, pre-seeded one-person practice, approve a task, inspect and sign off (or set aside) its draft, test a sensitive-work lock, check your safety controls, run a verified backup, and see how to start your own business.
+
+> **Nothing leaves your computer in this guide.** Everything runs locally with Ollama, inside a disposable sandbox folder (`.data/harbour`), with external internet access blocked by default.
+
+---
+
+## Before you start
+
+- **Node.js 22.12+** (or Node 24 LTS) and **npm** (`node -v` to check)
+- **[Ollama](https://ollama.com/)** running locally with one model installed:
+
+```bash
+ollama pull qwen2.5:14b      # recommended if you have 16 GB+ RAM
+# or: ollama pull llama3.2:latest   # lighter option for 8 GB RAM machines
+```
+
+- Arturo installed from the `cli` folder:
+
+```bash
+git clone https://github.com/kevindaviesnz/Arturo.git
+cd Arturo/cli
+npm install
+```
+
+*(If `npm install` hits a native-module build issue for SQLite on your machine, see the troubleshooting note in [getting_started.md](./getting_started.md).)*
+
+---
+
+## Minutes 0–4: Open the safe sandbox and approve your first task
+
+Start the pre-seeded one-lawyer sandbox (**Harbour Legal**):
+
+```bash
+npm run try
+```
+
+**What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`.
+
+### 1. Check what needs you now
+
+```text
+/overview
+```
+
+Look at the three sections:
+- **Needs you now:** One task (`task-1`) is waiting for your approval before an AI worker can start.
+- **Your business:** Four staffed areas marked `ready (on demand)`, plus your team ratio (`1 human · 5 AI`).
+- **Safety:** `Local AI only · Internet blocked · Sign-in on (Owner: Principal Lawyer)`.
+
+### 2. Inspect why it is waiting, then give it a go-ahead
+
+```text
+/approvals
+/approve task-1
+```
+
+Because you are signed in at the terminal (`[Principal Lawyer]`), `/approve task-1` runs directly as printed and binds a cryptographic hash of the exact task instruction, worker, and attached agreement.
+
+> **Important boundary:** `/approve` only authorises the AI worker to **start**. It is **not** approval of what the AI goes on to write.
+
+Wait a few seconds for the local model to finish, then check progress:
+
+```text
+/tasks
+```
+
+Once `task-1` shows as finished, inspect the full record:
+
+```text
+/task inspect task-1
+```
+
+Notice the provenance lines at the top: Arturo explicitly labels the output as written by an AI model and not yet checked by a person. Any unsigned draft saved to disk is quarantined in `~/Arturo drafts (unsigned)/` — never mixed with signed-off work.
+
+---
+
+## Minutes 4–7: Read, sign off, or set aside
+
+Now review the finished draft through the sign-off gate:
+
+```text
+/signoff
+```
+
+1. Pick `1` to open `task-1`.
+2. Read the **`Check before signing:`** callout (figures, dates, placeholders, and assumptions detected in the draft) and the full draft text underneath.
+3. Choose what to do:
+   - Reply **`yes`** to sign it off as Principal Lawyer. Arturo records a separate signed-off hash of the exact result and exports a private (`0600`), HMAC-verified copy to `~/Arturo signed-off/`.
+   - Or reply **`set aside`** if the draft isn't good enough — Arturo asks for a short reason, marks the result as not accepted on the audit record, and exports **nothing**.
+
+### Verify the audit trail
+
+```text
+/timeline
+```
+
+You should see separate, plain-English entries for:
+- approval to start (`released to run, result not signed off`),
+- unsigned draft saved (`Unsigned draft saved (not signed off)` — never called `"exported"`), and
+- your sign-off (or set-aside).
+
+Run `/overview` again — `task-1` now shows as `signed off` (or `set aside`), never falsely lumped into a vague `"done"` count.
+
+---
+
+## Minutes 7–10: Run your own routine draft — and test a safety lock
+
+### 1. Ask for a routine reply
+
+Try a realistic everyday task:
+
+```text
+/task "Draft a short reply confirming we received the client's lease documents and will reply by Friday." --type general
+```
+
+Because you already gave the business's first go-ahead on `task-1` and this is routine general work (ordinary English *"will reply"* is not treated as a legal testament), Arturo routes it straight to an AI worker. When it finishes, run `/signoff` to review it or set it aside.
+
+### 2. Test a sensitive-work lock
+
+Now try a mixed morning-intake batch where one item touches a locked area (a court hearing):
+
+```text
+/task "Triage today's enquiries: 1) shop lease question, 2) urgent court hearing next week." --type general
+```
+
+**Verify:** Arturo refuses **before** creating any task or calling any AI model. It names the exact trigger word (`"hearing"` / `Court work`) and tells you to handle that item yourself (or track it with `/create-human-task`) and re-run `/task` with just the routine items.
+
+*(Tip: you can also try `/ask "sort my overnight enquiries and flag anything urgent"` to have Arturo propose a workflow plan — even if your local model replies in plain prose, Arturo falls back cleanly to a single-step plan.)*
+
+---
+
+## Minutes 10–13: Inspect your safety controls
+
+Check the live governance dashboard:
+
+```text
+/governance
+```
+
+Verify that:
+- **Model boundary** is `Local only` (nothing leaves your computer),
+- **External access** is off (`Web search off · Paid escalation off · Outbound HTTP blocked`), and
+- **Audit log** shows **`Verified`** (every runtime, policy, and approval event is hash-chained and HMAC-signed).
+
+*(Press `Esc` if you want to leave the interactive governance menu without adding a rule.)*
+
+### Optional controls to know about as you grow
+
+| Command | What it does |
+|---|---|
+| `/model` | Switch local Ollama models or opt into a cloud model (Gemini, Claude, or OpenAI — off by default, fenced per business by `externalModelsAllowed`, and capped per session). |
+| `/budget` | Set HMAC-signed daily/monthly USD spend caps and per-task approval thresholds if you ever turn on a cloud model. |
+| `/my-key` | Enrol a local, password-encrypted personal **Ed25519 signing key** to co-sign your approvals on top of Arturo's local HMAC secret. |
+| `/mcp` | Register read-only or owner-pinned external MCP tools (SHA-256 pinned, fail-closed, off by default). |
+| `/me` | View your active session, change your password (`/owner-password`), or invite a colleague (`/invite`). |
+
+---
+
+## Minutes 13–15: Make a verified backup & start your own business
+
+Exit the sandbox terminal:
+
+```text
+/exit
+```
+
+### 1. Take and verify a safe online backup
+
+From `cli/`, back up the Harbour Legal sandbox (Arturo auto-detects `.data/harbour/runtime.db` from `ARTURO_DATA_DIRECTORY`):
+
+```bash
+ARTURO_DATA_DIRECTORY=.data/harbour npm run backup
+```
+
+Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then verify the snapshot against its HMAC-signed SHA-256 manifest:
+
+```bash
+ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify <backup-folder-from-receipt>
+```
+
+*(Notice that running plain `npm run backup` against an empty database refuses fail-closed so you never accidentally back up an empty folder and think you're protected. See [BACKUP_AND_RECOVERY.md](../../docs/BACKUP_AND_RECOVERY.md) for restore steps.)*
+
+### 2. Set up your own real business
+
+When you're ready to leave the sandbox and set up your own practice or business in your main data directory:
+
+```bash
+npm run ui
+```
+
+Inside Arturo, run:
+
+```text
+/setup
+```
+
+The four-step wizard walks you through:
+1. Naming your business, mission, owner password, and one-time recovery code (write the recovery code down).
+2. Creating your ongoing business areas (Functions) — e.g. *Client Intake*, *Routine Drafting*, *Practice Admin*.
+3. Staffing your team (AI workers + yourself as accountable human).
+4. Starting your first bounded task.
+
+*(You can press `Esc` to pause `/setup` at any time and type `/setup` later to pick up where you left off. Once your business is set up, re-running `/setup` always asks before adding a second business.)*
+
+---
+
+## What Arturo guarantees — and what stays yours
+
+- **Guaranteed in code:** AI workers cannot start gated work without a signed go-ahead bound to the exact task definition; post-approval tampering is refused and flagged as `INVALIDATED`; unsigned drafts stay quarantined from `~/Arturo signed-off/`; and locked work types never reach an AI model.
+- **Always yours:** Checking facts, numbers, dates, and professional judgement before signing off. A completed AI task is a draft — never verified truth.
+
+**Next reads:** [Command reference](./command-reference.md) · [Backup & Recovery](../../docs/BACKUP_AND_RECOVERY.md) · [Model Routing & Budgets](../../docs/Model_Routing.md) · [Email Bridges](./email.md)

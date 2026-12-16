@@ -8,14 +8,15 @@ If the product ideas are new to you, read
 ## Start here
 
 1. [Getting started](./getting_started.md) — install Arturo and confirm it runs.
-2. [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md) — set up a business, then carry on through the lessons.
-3. [Command reference](./command-reference.md) — every primary command, grouped, one line each.
-4. [MVP happy path](./mvp-happy-path.md) — create an Enterprise, Function, Runtime, Workers, governed Task, and Human Task.
-5. [Tutorial index](./tutorial.md) — focused exercises using supported commands.
-6. [Scenario guide](./scenarios/README.md) — realistic synthetic operating scenarios.
-7. [Configuration](./configuration.md) — optional settings: web access, Web Search, network, headless.
-8. [Using email with Arturo](./email.md) — connect Gmail/IMAP via decoupled inbound and human-signed-off outbound bridges.
-9. [CLI FAQ](./faq.md) — primary versus advanced kernel commands.
+2. [First 15 minutes (Solo Professional Guide)](./first-15-minutes.md) — current `v1.0.1` hands-on walkthrough from sandbox to your own business.
+3. [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md) — set up a business, then carry on through the lessons.
+4. [Command reference](./command-reference.md) — every primary command, grouped, one line each.
+5. [MVP happy path](./mvp-happy-path.md) — create an Enterprise, Function, Runtime, Workers, governed Task, and Human Task.
+6. [Tutorial index](./tutorial.md) — focused exercises using supported commands.
+7. [Scenario guide](./scenarios/README.md) — realistic synthetic operating scenarios.
+8. [Configuration](./configuration.md) — optional settings: web access, Web Search, network, headless.
+9. [Using email with Arturo](./email.md) — connect Gmail/IMAP via decoupled inbound and human-signed-off outbound bridges.
+10. [CLI FAQ](./faq.md) — primary versus advanced kernel commands.
 
 The running terminal gives the most accurate command help:
 
