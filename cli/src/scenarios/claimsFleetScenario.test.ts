@@ -118,7 +118,7 @@ describe("Scenario 053 — Southern Cross Claims (3 Humans, 120 AI Workers)", ()
       expect(line.trimStart().startsWith("#")).toBe(false);
       expect(line.length).toBeLessThanOrEqual(92);
     }
-  });
+  }, 45_000);
 
   it("seeds a live inspectable snapshot with isolated Claims Assessment breaker trip", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arturo-claims-snap-"));

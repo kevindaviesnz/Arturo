@@ -19,8 +19,10 @@ describe("Job restart continuity", () => {
       revisionRequestedAt: 3, revisionInstructions: "Check clause",
       humanTaskRevision: { sourceHumanTaskId: "human-1", sourceHumanJobId: "job-human-1", revisionInstructions: "Verify original" },
     };
-    const run = (code: string) => spawnSync(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", code], {
-      cwd: path.resolve(__dirname, "../.."), encoding: "utf8",
+    const cliDir = path.resolve(__dirname, "../..");
+    const tsxBin = path.join(cliDir, "node_modules", ".bin", "tsx");
+    const run = (code: string) => spawnSync(tsxBin, ["-e", code], {
+      cwd: cliDir, encoding: "utf8",
       env: { ...process.env, ARTURO_DATA_DIRECTORY: directory, ARTURO_RUNTIME_DATABASE_PATH: path.join(directory, "runtime.db") },
     });
     try {

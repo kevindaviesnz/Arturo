@@ -45,7 +45,7 @@ describe("the real-person test gate", () => {
     expect(text).toContain("hosted relay is not used");
     expect(text).toContain("PUBLIC_BASE_URL");
     expect(text).toContain("TLS must end here");
-    expect(text).toContain("npx ts-node scripts/startOffTerminalListener.ts");
+    expect(text).toContain("npx tsx scripts/startOffTerminalListener.ts");
     expect(text).toContain("Wait 12 hours");
     expect(text).toContain("without help");
     expect(text).toContain("the rest is not built");

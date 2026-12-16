@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 describe("organisation restart continuity", () => {
   it("restores authenticated authority, signed User attribution and executable workflow definition", () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), "arturo-organisation-restart-"));
-    const run = (code: string) => spawnSync(process.execPath, ["-r", "ts-node/register/transpile-only", "-e", code], {
-      cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout: 20_000,
+    const cliDir = path.resolve(__dirname, "../..");
+    const tsxBin = path.join(cliDir, "node_modules", ".bin", "tsx");
+    const run = (code: string) => spawnSync(tsxBin, ["-e", code], {
+      cwd: cliDir, encoding: "utf8", timeout: 20_000,
       env: { ...process.env, ARTURO_DATA_DIRECTORY: directory, ARTURO_RUNTIME_DATABASE_PATH: path.join(directory, "runtime.db") },
     });
     try {

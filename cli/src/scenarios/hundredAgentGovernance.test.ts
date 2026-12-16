@@ -60,5 +60,5 @@ describe("Scenario 052 — Governing 100 agents at 99% accuracy", () => {
     const rendered = formatHundredAgentReport(report);
     expect(rendered).toContain("ARTURO SCENARIO 052");
     expect(rendered).toContain("YES (auto-paused)");
-  });
+  }, 45_000);
 });

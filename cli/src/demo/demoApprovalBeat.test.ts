@@ -8,15 +8,22 @@ import { readResultSignOffStanding } from "../runtime/resultSignOff";
 import { processNextQueuedJob } from "../runtime/workerRuntime";
 import { generateWithOllama } from "../llm/ollamaClient";
 
+const { recordedOllamaCalls } = vi.hoisted(() => ({
+  recordedOllamaCalls: [] as unknown[][],
+}));
+
 // The model's words are not under test; what the runtime does around them is.
 // The first review names two of the agreement's eleven clauses, as real local
 // models did; asked about a single clause, the stub answers about that clause.
 vi.mock("../llm/ollamaClient", () => ({
-  generateWithOllama: vi.fn(async (...request: unknown[]) => ({
-    response: JSON.stringify(request).includes("one clause of a supplied document on its own")
-      ? "Verdict: ONE-SIDED\nFavours: the Supplier\nThis term should be negotiated. Assumption: New Zealand law governs. A lawyer must verify it."
-      : "Clause 4 (Liability): the cap needs negotiation.\nClause 9 (Termination): the notice periods need negotiation.\nAssumption: New Zealand law governs. A lawyer must verify both.",
-  })),
+  generateWithOllama: vi.fn(async (...request: unknown[]) => {
+    recordedOllamaCalls.push(request);
+    return {
+      response: JSON.stringify(request).includes("one clause of a supplied document on its own")
+        ? "Verdict: ONE-SIDED\nFavours: the Supplier\nThis term should be negotiated. Assumption: New Zealand law governs. A lawyer must verify it."
+        : "Clause 4 (Liability): the cap needs negotiation.\nClause 9 (Termination): the notice periods need negotiation.\nAssumption: New Zealand law governs. A lawyer must verify both.",
+    };
+  }),
 }));
 
 /** One call for the review, then one for each of the agreement's eleven clauses. */
@@ -130,7 +137,7 @@ describe("seeded demonstration approval beat", () => {
 
     // Each was asked about its own text and nothing else, including the two
     // clauses the first review had already named.
-    const clauseQuestions = vi.mocked(generateWithOllama).mock.calls
+    const clauseQuestions = recordedOllamaCalls
       .map((call) => JSON.stringify(call))
       .filter((prompt) => prompt.includes("one clause of a supplied document on its own"));
     expect(clauseQuestions).toHaveLength(MODEL_CALLS_FOR_ONE_RUN - 1);
@@ -146,7 +153,7 @@ describe("seeded demonstration approval beat", () => {
     await processNextQueuedJob(() => undefined);
 
     expect(getJob(taskId)?.status).toBe("completed");
-    expect(vi.mocked(generateWithOllama)).toHaveBeenCalledTimes(MODEL_CALLS_FOR_ONE_RUN);
+    expect(recordedOllamaCalls).toHaveLength(MODEL_CALLS_FOR_ONE_RUN);
   });
 
   it("creates a failed Task again in one command, held for a fresh approval", async () => {

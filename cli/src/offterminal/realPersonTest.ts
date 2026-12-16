@@ -99,7 +99,7 @@ export function formatRealPersonTestInstructions(): string {
     "   PUBLIC_BASE_URL — https:// plus your hostname, not an IP, for example https://sign.yourbusiness.example",
     "2. Put a TLS certificate for that hostname on this computer. TLS must end here.",
     "3. Start the Arturo sign-off listener:",
-    "   npx ts-node scripts/startOffTerminalListener.ts",
+    "   npx tsx scripts/startOffTerminalListener.ts",
     "   It listens only on 127.0.0.1 and will print the port.",
     "4. Point your own tunnel or reverse proxy at that port, passing through TLS or",
     "   terminating TLS on this computer and forwarding to 127.0.0.1. Do not use a",
