@@ -27,6 +27,8 @@ export type HttpCapabilityRequest = {
   signal?: AbortSignal;
   /** Optional response size cap override (clamped to MAX_BOUNDED_HTTP_RESPONSE_BYTES). */
   maxResponseBytes?: number;
+  /** When true, returns the bounded UTF-8 response string instead of requiring JSON parsing. */
+  rawText?: boolean;
 };
 
 export type HttpCapabilitySuccess = {
@@ -765,10 +767,10 @@ export async function executeBoundedHttpRequest(
       }
       try {
         const limitBytes = resolveResponseLimitBytes(request.maxResponseBytes);
-        return createHttpResultFromResponse(
-          status,
-          await readBoundedResponse(response, controller.signal, limitBytes)
-        );
+        const bodyText = await readBoundedResponse(response, controller.signal, limitBytes);
+        return request.rawText
+          ? createHttpSuccessResult(status, bodyText)
+          : createHttpResultFromResponse(status, bodyText);
       } catch (error) {
         if (error instanceof HttpResponseLimitError) return createHttpFailureResult(error.message, status);
         throw error;

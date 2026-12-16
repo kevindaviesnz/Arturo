@@ -993,6 +993,13 @@ export function migrateRuntimeDatabase(
       record_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS mcp_servers (
+      enterprise_id TEXT NOT NULL,
+      server_name TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (enterprise_id, server_name)
+    );
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");

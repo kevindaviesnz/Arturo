@@ -1,6 +1,6 @@
 {
   "name": "arturo-cli",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Open-source CLI runtime for governed AI agents",
   "private": false,
   "license": "Apache-2.0",
@@ -30,6 +30,7 @@
     "test:coverage": "APPROVAL_SIGNING_SECRET=test-approval-secret-000000000000 HUMAN_TASK_TOKEN_SECRET=test-human-task-secret-000000000000 RUNTIME_REPLAY_ATTESTATION_SECRET=test-replay-secret-000000000000000 API_SECRET_ENCRYPTION_KEY=test-api-secret-encryption-key-00000000 ARTURO_HTTP_ALLOWED_HOSTS=example.com vitest run --fileParallelism=false --pool=forks --coverage",
     "test:bridges": "node --test ../examples/email-intake-bridge/bridge.test.mjs ../examples/email-outbound-bridge/bridge.test.mjs",
     "backup": "tsx scripts/backupArturo.ts",
+    "mcp:server": "tsx src/mcp/mcpStdioServer.ts",
     "kernel:test": "tsx src/kernel/testKernel.ts",
     "test-email": "tsx scripts/testEmail.ts",
     "ui": "tsx src/ui/lineInterface.ts",

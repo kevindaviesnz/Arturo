@@ -175,6 +175,7 @@ import {
 } from "./uiUserSession";
 import { handleMyKeyCommand } from "./uiPersonalKeyFlow";
 import { handleBudgetCommand } from "./uiBudgetCommand";
+import { handleMcpCommand } from "./uiMcpCommand";
 import {
   createUnsupportedUiCommandEntry,
   findSimilarUiCommands,
@@ -10495,6 +10496,10 @@ export async function handleUiCommand(
 
   if (command === "/budget") {
     return handleBudgetCommand(args);
+  }
+
+  if (command === "/mcp") {
+    return await handleMcpCommand(args);
   }
 
   if (command === "/whoami") {

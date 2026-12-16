@@ -1,64 +1,57 @@
-# UX Specification — Arturo v0.7.0 (Cost Controls & Plain-English Spend Governance)
-
-**Date:** 16 December 2026
-**Author:** Senior UX Designer (Team Lead Pipeline — Stage 2)
-**Input BRD:** `docs/pipeline/01-BRD.md`
-**Target Audience:** Solo professionals (lawyers, accountants, consultants) running Arturo locally — mostly on free local Ollama, with optional paid cloud models (Claude, GPT, Gemini) on approved businesses.
-**Status:** Ready for User Approval (Stage 2 Gate)
-
----
+Appro# UX Specification — Arturo v0.8.0: Governed MCP Integration
 
 ### 1. Pain Point Analysis
 
-Cost controls fail solo professionals in three predictable ways (Nielsen's *Match between system and the real world*, *Aesthetic and minimalist design*, and *Help users recognize, diagnose, and recover from errors*):
-
-1. **Billing-math overload:** Showing raw "input/output token pricing per 1,000,000 tokens" forces a busy solo lawyer to do mental arithmetic between client calls. They care about simple answers: *"How much have I spent today and this month, how much is left, and will Arturo stop before I overspend?"*
-2. **Noise for local-only users:** Most solo users run local Ollama (`$0.00`) by default. Showing empty `$0.00 / no limit` budget dashboards on `/overview` adds cognitive clutter and falsely implies they are spending money.
-3. **Mysterious stops when a budget cap or approval threshold hits:** If a paid cloud Task stops with a terse error (`Budget exceeded`), users cannot tell whether they hit their daily limit, hit their monthly limit, triggered a per-Task approval pause, or hit a tampered budget rule — or what single command fixes it.
-
----
+Solo professionals and small-practice owners do not think in terms of "JSON-RPC 2.0 Streamable HTTP transports", "SHA-256 schema digests", or "rug-pull prompt injection" — they simply want to know **(a) which outside tool servers are connected to their business**, **(b) whether those tools can only read data or change anything**, **(c) if an outside server tried to change what a tool does behind their back**, and **(d) what an external assistant like Claude Desktop or Cursor is allowed to do when connected to Arturo**. Applying Nielsen Norman Group heuristics (*Match between system and the real world*, *Visibility of system status*, *Error prevention*, and *Help users recognize, diagnose, and recover from errors*), the main risks are: (1) overwhelming local-only operators who never connect MCP tools with noisy empty sections on `/overview`; (2) leaving non-technical owners unsure how to recover when a pinned tool changes on a remote server; and (3) causing confusion when an external IDE/desktop assistant submits a Task via `npm run mcp:server` and the user expects it to auto-run without noticing it is safely waiting for `/approve`.
 
 ### 2. Design Recommendations
 
-1. **Guided, Plain-English `/budget` Command & Receipt (US-2):**
-   - Keep `/budget` calm and scannable at ~12-year-old reading level, always labelling figures clearly as estimates:
-     - **Status (`/budget`):**
-       ```text
-       ◆ Cloud AI budget
-       Business          Harbour Legal
-       Today             $0.18 of $5.00 daily limit (estimated USD)
-       This month        $1.42 of $25.00 monthly limit (estimated USD)
-       Ask first over    $1.00 per task
-       Local AI          Free ($0.00 on this computer — never counts toward budget)
+1. **Plain-English `/mcp` Command with Action-First Next Steps (IA & Friction Reduction):**
+   Translate every MCP concept into everyday language (`external tool server`, `read-only tools`, `locked fingerprint`, `Verified`) and print exact copy-pasteable commands at the bottom of every response so owners never have to memorize flags. Support `--flag=value` and reject typos (`--uri`) clearly.
+   - **Empty state (`/mcp`):**
+     ```text
+     ◆ External tool servers (MCP)
+     Business          Harbour Legal
+     Status            No external tool servers connected.
+     Safety rule       Read-only HTTPS servers only. Every tool must be locked by the owner before a checklist can use it.
 
-       Update budget     /budget set --daily 5 --monthly 25 --approval-over 1
-       Remove limits     /budget clear
-       ```
-     - **Interactive guided mode (bare `/budget` when TTY and owner):** Offer a simple 1–2–3 menu below the status (`1. Set or change spend limits`, `2. Remove spend limits`, `q to keep as-is`) so owners never have to memorize flags, while still supporting one-line `/budget set --daily ... --monthly ... --approval-over ...` for scripts and power users.
-     - **Non-owner or non-interactive:** Show the exact read-only status above and plainly explain `Only the business owner can change spend limits.` (or `Open an interactive terminal or pass --daily/--monthly to update limits.`).
+     Add a server      /mcp add "<name>" --url https://example.com/mcp
+     Connect an IDE    Run `npm run mcp:server` from cli/ (read-only + submit tasks only; never approves or signs off)
+     ```
+   - **Enrolled state (`/mcp` and `/mcp inspect "<name>"`):**
+     ```text
+     ◆ External tool servers (MCP)
+     Business          Harbour Legal
+     1. security-feed  Verified · 2 locked read-only tools · https://feeds.example.com/mcp
 
-2. **Quiet-When-Local `/overview` & Action-First `/governance` and `/task inspect` Lines (US-1, US-3, US-4, US-5):**
-   - **`/overview`:** Stay completely silent about budgets when a business runs local Ollama only or has <80% spend used. Only expand a single plain-text line under `◆ Safety` when actionable:
-     - Approaching cap (>=80%): `[NOTE] Cloud AI spend is at 84% of your monthly limit ($21.00 / $25.00 estimated) — run /budget.`
-     - Cap reached (100%): `[BLOCKED] Cloud AI daily limit reached ($5.00 / $5.00 estimated) — switch to local AI with /model or adjust /budget.`
-     - Tampered budget row: `[ALERT] Cloud AI budget rule failed tamper check — paid cloud models are blocked. Run /budget as the owner.`
-   - **`/governance`:** Always show one concise, honest line:
-     - Local-only / no cloud spend or cap: `Cloud budget:      Local only (no cloud spend)`
-     - Active cap & healthy: `Cloud budget:      $1.42 / $25.00 this month · $0.18 / $5.00 today (estimated USD)`
-     - Tampered: `Cloud budget:      [ALERT] Budget rule failed tamper check — paid cloud calls blocked.`
-   - **`/task inspect <id>`:** Add one scannable cost line right under `Governance`:
-     - Cloud call recorded: `Estimated cost     $0.02 (1,420 tokens via claude-sonnet-5 — estimate only)`
-     - Local model call: `Estimated cost     $0.00 (local model on this computer)`
+     Inspect tools     /mcp inspect "<name>"
+     Lock tools        /mcp pin "<name>"
+     Remove server     /mcp remove "<name>"
+     ```
+   - **Owner-only boundary for signed-in non-owners:** Non-owners can read `/mcp` and `/mcp inspect`, while `/mcp add`, `/mcp pin`, and `/mcp remove` fail closed with:
+     `[BLOCKED] Only the business owner can add, lock, or remove external tool servers.`
+   - **Anti-rug-pull drift recovery message (when a remote tool changes after pinning):**
+     ```text
+     [ALERT] Tool "lookup_cve" on "security-feed" changed since it was locked (expected a1b2c3d4, saw 9f8e7d6c). Nothing was run.
+     Check the change with /mcp inspect "security-feed", or lock the new version as the owner with /mcp pin "security-feed".
+     ```
 
-3. **Two-Step Recovery Copy on Budget Blocks & Per-Task Approval Holds (US-3, US-4):**
-   - **Pre-call cap block (`generateWithConfiguredLlm`):** Always state *which* cap was hit, the dollar numbers, and the exact two recovery paths:
-     `[BLOCKED] This cloud AI call (estimated $0.12) would push Harbour Legal over its $5.00 daily limit ($4.95 spent today). Nothing was sent. Switch to a free local model with /model, or ask the owner to update /budget.`
-   - **Per-Task approval threshold hold (`jobGovernance.ts`):** Explain clearly in plain words why the Task paused:
-     `Held for approval: estimated cloud AI cost ($1.25) is at or above your $1.00 per-task limit. Check with /approvals and approve with /approve <task-id> if you want to run it.`
+2. **Quiet-When-Unused `/overview` & Honest Single-Line `/governance` Posture (Visibility Without Noise):**
+   Follow the exact same progressive-disclosure pattern proven in `v0.7.0` `/budget`:
+   - **`/overview`:** Emit **zero** MCP lines when no MCP servers are connected or when all enrolled servers verify cleanly. Only interrupt `/overview` when a server record fails HMAC tamper verification:
+     `[ALERT] External tool server "<name>" failed tamper check — its tools are blocked. Run /mcp as the owner.`
+   - **`/governance`:** Always show one concise `MCP tools:` line inside the Safety posture block:
+     - When none connected: `MCP tools:         None connected`
+     - When healthy: `MCP tools:         1 server · 2 locked read-only tools`
+     - When tampered: `MCP tools:         [ALERT] 1 server failed tamper check — tools blocked.`
 
----
+3. **Transparent Firewall Receipts on External `stdio` MCP Server (`npm run mcp:server`) (Error Prevention & Trust Clarity):**
+   When an external AI client (Claude Desktop, Cursor, or IDE agent) calls `arturo_submit_task`, return a structured, plain-English receipt that makes Arturo's trust boundary unmistakable to both the calling AI and the human reading the chat:
+   - Clearly report `taskId`, `status` (`queued` vs. `awaiting_approval`), `approvalRequired`, and the exact terminal command the human must run inside Arturo (`Run /approve <taskId> in Arturo to release it, then /signoff after inspecting the result.`).
+   - Tag the created Task's governance/origin metadata clearly as `Submitted via local MCP` so the owner inspecting `/tasks` or `/approvals` knows at a glance that an external assistant requested it.
+   - Keep `stdout` 100% pure JSON-RPC 2.0 (never printing banners, hints, or logs to `stdout`) so external MCP hosts never choke on startup output.
 
 ### 3. Edge Case & Accessibility Concern
 
-**Color-Only Spend Warnings & Estimate Honesty (WCAG 1.4.1 — Use of Color, `NO_COLOR=1`, and Financial Trust):**
-Never use yellow/red terminal ANSI colors alone to convey "near budget", "budget reached", or "budget tampered". Every threshold or refusal message MUST lead with an explicit plain-text marker (`[NOTE]`, `[BLOCKED]`, or `[ALERT]`), emit zero ANSI escape sequences into stored records or logs, and format currency cleanly to two decimal places (showing `<$0.01` for tiny non-zero cloud calls so a `$0.0004` call never misleads the user into thinking a paid cloud call was `$0.00` free!). Every dollar figure must include `estimated` / `estimate only` so no user mistakes local catalog math for an official Anthropic, OpenAI, or Google invoice.
+**Color-Independent Tamper/Drift Warnings & Long Schema Readability in `NO_COLOR=1` / Screen Readers (WCAG 1.4.1 & 1.3.1):**
+Because Arturo is a terminal-only tool used by operators with `NO_COLOR=1`, monochrome terminals, or screen readers, security states (`Verified`, `[BLOCKED]`, `[ALERT]`) must **never** rely on ANSI color or icons alone, and `/mcp inspect` must never dump raw multi-kilobyte JSON schemas to the screen. Every security line must start with an explicit plain-text marker (`[ALERT]`, `[BLOCKED]`, `Verified`), truncate long tool descriptions cleanly to one scannable line (~120 chars), and display only a short 8-character fingerprint (`fingerprint: a1b2c3d4`) rather than a 64-character hex wall that screen readers read character by character.

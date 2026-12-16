@@ -18,8 +18,11 @@ import crypto from "node:crypto";
 import {
   createHttpGetRequest,
   type HttpFetchFunction,
+  type HttpHostnameResolver,
 } from "../integrations/httpCapabilityAdapter";
 import { executeHttpCapabilityRuntime } from "../integrations/httpCapabilityRuntime";
+import { listEnterprises } from "../enterprise/enterpriseStore";
+import { callPinnedMcpTool } from "../mcp/mcpHttpClient";
 import { appendRuntimeEventToStore } from "../runtime/runtimeEventStore";
 import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
 import type { ProcedureStep } from "./procedure";
@@ -39,6 +42,7 @@ export type DeterministicStepExecutionContext = {
   readonly inputs: Readonly<Record<string, unknown>>;
   readonly previousOutputs: readonly unknown[];
   readonly fetchFn: HttpFetchFunction;
+  readonly resolver?: HttpHostnameResolver;
 };
 
 export type DeterministicStepOutcome =
@@ -128,6 +132,91 @@ async function executeDeterministicHttpGet(
   };
 }
 
+/**
+ * Built-in deterministic MCP tool call handler (`action: "mcp.call"`).
+ *
+ * Security invariants:
+ * - Requires `step.capability === "web"` so non-network steps cannot invoke MCP.
+ * - Uses ONLY HMAC-signed `step.params.server`, `step.params.tool`, and
+ *   optional `step.params.arguments` (never mutable caller `inputs`).
+ * - Delegates to `callPinnedMcpTool`, which verifies the enrolled server's HMAC
+ *   signature, confirms the tool is owner-pinned read-only, and checks live
+ *   SHA-256 anti-rug-pull pin integrity before calling `tools/call`.
+ *
+ * SIDE EFFECT: Reads SQLite MCP registry and performs allowlisted HTTPS requests.
+ */
+async function executeDeterministicMcpCall(
+  ctx: DeterministicStepExecutionContext
+): Promise<DeterministicStepOutcome> {
+  if (ctx.step.capability !== "web") {
+    return {
+      ok: false,
+      error: `Deterministic mcp.call step requires capability "web" (got "${ctx.step.capability}").`,
+    };
+  }
+  const serverName =
+    typeof ctx.step.params?.server === "string"
+      ? ctx.step.params.server.trim()
+      : "";
+  const toolName =
+    typeof ctx.step.params?.tool === "string"
+      ? ctx.step.params.tool.trim()
+      : "";
+  if (!serverName || !toolName) {
+    return {
+      ok: false,
+      error:
+        "Deterministic mcp.call step requires HMAC-signed params.server and params.tool strings.",
+    };
+  }
+  const explicitEnterpriseId =
+    typeof ctx.step.params?.enterpriseId === "string"
+      ? ctx.step.params.enterpriseId.trim()
+      : "";
+  const enterpriseId =
+    explicitEnterpriseId ||
+    (() => {
+      const all = listEnterprises();
+      return all.length === 1 ? all[0]!.id : "";
+    })();
+  if (!enterpriseId) {
+    return {
+      ok: false,
+      error:
+        "Deterministic mcp.call step requires a business (params.enterpriseId) when more than one or no business exists.",
+    };
+  }
+  const args =
+    ctx.step.params?.arguments &&
+    typeof ctx.step.params.arguments === "object" &&
+    !Array.isArray(ctx.step.params.arguments)
+      ? (ctx.step.params.arguments as Readonly<Record<string, unknown>>)
+      : {};
+
+  const outcome = await callPinnedMcpTool({
+    enterpriseId,
+    serverName,
+    toolName,
+    arguments: args,
+    fetchFn: ctx.fetchFn,
+    resolver: ctx.resolver,
+  });
+  if (!outcome.ok) {
+    return { ok: false, error: outcome.error };
+  }
+  if (outcome.evidence.isError) {
+    return {
+      ok: false,
+      error: `MCP tool "${toolName}" on "${serverName}" reported an error response.`,
+    };
+  }
+  return {
+    ok: true,
+    output: outcome.evidence,
+    summary: `MCP ${serverName}/${toolName} -> external untrusted evidence`,
+  };
+}
+
 function defaultFetchAdapter(): HttpFetchFunction {
   return async (url, options) => {
     const response = await fetch(url, options);
@@ -164,6 +253,7 @@ export async function executeDeterministicProcedure(input: {
   readonly inputs?: Readonly<Record<string, unknown>>;
   readonly secret?: string;
   readonly fetchFn?: HttpFetchFunction;
+  readonly resolver?: HttpHostnameResolver;
   readonly now?: number;
 }): Promise<DeterministicProcedureReceipt> {
   const now = input.now ?? Date.now();
@@ -225,6 +315,7 @@ export async function executeDeterministicProcedure(input: {
 
   const allHandlers: Readonly<Record<string, DeterministicStepHandler>> = {
     "http.get": executeDeterministicHttpGet,
+    "mcp.call": executeDeterministicMcpCall,
     ...(input.handlers ?? {}),
   };
   const fetchFn = input.fetchFn ?? defaultFetchAdapter();
@@ -277,6 +368,7 @@ export async function executeDeterministicProcedure(input: {
         inputs,
         previousOutputs,
         fetchFn,
+        resolver: input.resolver,
       });
     } catch (err: unknown) {
       outcome = {

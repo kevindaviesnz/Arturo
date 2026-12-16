@@ -1,87 +1,87 @@
-# Quality Assurance Report — v0.7.0 (Cost Controls, UI Modularization & Roadmap Sync)
+# Quality Assurance Report — v0.8.0 (Governed MCP Integration)
 
 ## Analysis
 
 ### Scope Evaluated
 - **Stage 1 BRD:** `docs/pipeline/01-BRD.md` (US-1 through US-6)
-- **Stage 2 UX Spec:** `docs/pipeline/02-UX-SPEC.md` (plain-English `/budget`, quiet-when-local `/overview`, `/governance`, `/task inspect`, `NO_COLOR=1` accessibility, `<$0.01` formatting)
+- **Stage 2 UX Spec:** `docs/pipeline/02-UX-SPEC.md` (plain-English `/mcp`, quiet-when-unused `/overview`, `/governance` `MCP tools:` line, transparent `stdio` firewall receipts, `NO_COLOR=1` / WCAG 1.4.1 compliance)
 - **Stage 3 Implementation + Stage 4 Security Remediations:**
-  - Persistent SQLite cost ledger (`llm_usage_ledger`, `modelPricing.ts`, `costLedgerRepository.ts`, `costLedger.ts`, provider `usage` extraction)
-  - HMAC-signed per-business cloud spend budgets & deterministic gates (`business_budgets`, `budgetPolicyRepository.ts`, `budgetPolicy.ts`, `llmClient.ts`, `jobGovernanceEngine.ts`, `taskExecutor.ts`, `resetRegistry.ts`)
-  - Plain-English `/budget` command & UI posture (`uiBudgetCommand.ts`, `uiGovernanceSummary.ts`, `uiJobDetailEntries.ts`, `uiUserSession.ts`, `uiCommandHelp.ts`, `uiCommandLongHelp.ts`, `command-reference.md`)
-  - UI modularization (`uiFlagHelpers.ts`, `uiFunctionFormatters.ts`, `uiWorkflowFormatters.ts`, re-exported from `uiCommandHandlers.ts`: 12,789 → 12,091 lines, -698 lines)
-  - Roadmap, README, version bump (`0.7.0`), and end-to-end smoke test (`scenarioSmoke.test.ts`)
+  - HMAC-signed SQLite MCP server registry & canonical SHA-256 read-only tool pinning (`mcp_servers`, `mcpServerRepository.ts`, `mcpToolPinning.ts`, `mcpRegistry.ts`, `resetRegistry.ts`)
+  - Zero-dependency Streamable HTTP MCP client (`mcpHttpClient.ts`, reusing `httpCapabilityAdapter.ts` DNS pinning, SSRF blocking, `ARTURO_HTTP_ALLOWED_HOSTS`, 256 KB streaming cap, and JSON-RPC `id` matching) + deterministic `mcp.call` step (`procedureExecutor.ts`)
+  - Plain-English `/mcp` terminal command & `/governance` / `/overview` visibility (`uiMcpCommand.ts`, `uiGovernanceSummary.ts`, `uiCommandHandlers.ts`, `uiUserSession.ts`, `uiCommandHelp.ts`, `uiCommandLongHelp.ts`, `command-reference.md`)
+  - Zero-dependency local `stdio` governed MCP server (`mcpStdioServer.ts`, `npm run mcp:server`) exposing strictly 6 bounded read/submit tools through canonical `createTask`
+  - End-to-end smoke test (`scenarioSmoke.test.ts`), docs (`ROADMAP.md`, `README.md`, `THREAT_MODEL.md`), and `0.8.0` packaging (`cli/package.json`, `cli/package-lock.json`)
 
 ### Verification Summary (Observed Results)
 - `tsc --noEmit`: **Passed (0 errors)**
 - `tsc -p tsconfig.build.json`: **Passed (0 errors, 0 test files in `dist/`)**
-- `npm pack --dry-run`: **Passed (`arturo-cli-0.7.0.tgz`, 636 files, 1.3 MB)**
-- Targeted Vitest regression suite (`vitest run --fileParallelism=false --pool=forks`): **22/22 files, 120/120 tests passed (9.44 s)**
-- Email intake/outbound bridges (`node --test`): **7/7 tests passed (135 ms)**
-- V8 coverage across all 7 new `v0.7.0` logic/UI modules: **90.43% lines, 97.26% functions, 87.81% statements** (`costLedger.ts` 100%, `uiFlagHelpers.ts` 100%, `uiWorkflowFormatters.ts` 100%, `modelPricing.ts` 95.83%, `budgetPolicy.ts` 84.69%, `uiBudgetCommand.ts` 84.09%, `uiFunctionFormatters.ts` 71.42%)
+- `npm pack --dry-run`: **Passed (`arturo-cli-0.8.0.tgz`, 642 files, 1.3 MB)**
+- Targeted Vitest regression suite (`vitest run --fileParallelism=false --pool=forks`): **14/14 files, 95/95 tests passed (7.33 s)**
+- Email intake/outbound bridges (`node --test`): **7/7 tests passed (96 ms)**
+- V8 coverage across the 5 new `v0.8.0` MCP modules: **79.23% lines, 85.18% functions, 78.36% statements** (`mcpToolPinning.ts` 91.42%, `mcpRegistry.ts` 86.53%, `uiMcpCommand.ts` 79.85%, `mcpHttpClient.ts` 77.39%, `mcpStdioServer.ts` 69.44%)
 
 ### Remaining Risks & Non-Blocking Gaps
-1. **No interactive guided `/budget` menu flow yet:** `/budget set` uses explicit flags (`--daily`, `--monthly`, `--approval-over`), whereas `/governance` and `/my-key` offer interactive numbered menus. Non-technical operators must type flag syntax (guided by the command's plain-English examples).
-2. **Pre-call cloud cost estimate uses a bounded output heuristic:** Before a cloud API responds, `estimatePreCallCostUsd` estimates output tokens as `max(512, min(4096, inputTokens))`. A single very long cloud response (>4,096 output tokens) can push actual recorded spend slightly above the configured cap on that final call, after which subsequent calls are immediately blocked.
-3. **Continued `uiCommandHandlers.ts` size:** Extracting 3 helper modules removed 698 lines (down to 12,091 lines), meeting the `v0.7.0` US-5 target cleanly, but additional handler clusters remain for future releases (`v0.8.0+`).
+1. **Stateful `Mcp-Session-Id` header forwarding not yet implemented on the Streamable HTTP client:** Stateless Streamable HTTP MCP servers work cleanly, whereas remote servers that require echoing an `Mcp-Session-Id` header returned by `initialize` on subsequent `tools/list` / `tools/call` requests will need session-header forwarding in a `v0.8.1` follow-up.
+2. **Encrypted secret-store bootstrap for `/mcp pin` on authenticated servers:** `/mcp add --secret <name>` stores only the secret reference name cleanly, and `McpCommandDeps` accepts an injected `ApiSecretStore`, but interactive terminal `/mcp pin` does not yet auto-open a persisted `apiSecretRepository` file path without an explicit store configuration.
+3. **No interactive numbered menu for `/mcp`:** `/mcp` uses copy-pasteable subcommands (`/mcp add`, `/mcp pin`, `/mcp inspect`, `/mcp remove`), matching `/budget`.
 
 ---
 
 ## Test Cases
 
 ### Happy Path (Positive Testing)
-1. **Local Ollama usage recorded at `$0.00` without budget friction:** Execute a local Ollama call → row persisted in `llm_usage_ledger` with `estimated_cost_usd = 0`, `pricing_source = "local-free"`, excluded from cloud daily/monthly totals, and `/task inspect` renders `$0.00 (local model on this computer · N tokens)`.
-2. **Owner configures HMAC-signed budget via `/budget set`:** Run `/budget set --daily 5 --monthly 25 --approval-over 1` (and `--daily=3 --monthly=15 --approval-over=0.50`) → signed row stored in `business_budgets`, verified with `timingSafeEqual`, rendered in `/budget` and `/governance` with explicit `estimated USD` wording.
-3. **Cloud call recorded with provider usage tokens:** Execute cloud call returning provider `usage` → exact input/output token counts persisted in `llm_usage_ledger`, summed by local calendar day & month per Enterprise and per `jobId`.
-4. **Per-Task spend approval threshold triggers deterministic go-ahead:** Submit a cloud Task whose estimated cost (including attached input Artefacts) meets or exceeds `taskApprovalThresholdUsd` → `jobGovernanceEngine` deterministically returns `effect: "require-approval"` (`matchedRuleId: "budget-spend-threshold"`).
-5. **Quiet-when-local `/overview` posture:** Local-only business with zero cloud spend renders zero budget clutter in `/overview` and `Cloud budget: Local only (no cloud spend)` in `/governance`.
-6. **Paid escalation honours budget & logs spend:** `generateWithPaidEscalation` checks `refuseCloudCallForBudget` before reserving allowance and logs completed Gemini usage to `llm_usage_ledger`.
-7. **Re-exported UI helpers preserve backwards compatibility:** Importing all 22 extracted helpers from `uiCommandHandlers.ts` or from `uiFlagHelpers.ts` / `uiFunctionFormatters.ts` / `uiWorkflowFormatters.ts` yields identical behavior.
+1. **Enrol allowlisted HTTPS MCP server & pin read-only tools:** Owner runs `/mcp add "security-feed" --url https://example.com/mcp` and `/mcp pin "security-feed"` → HMAC-signed row persisted in `mcp_servers`, canonical SHA-256 digest locked for `readOnlyHint: true` tools, `/mcp inspect` prints 8-char fingerprint and 1-line description.
+2. **Canonical key-order stability:** Reordering keys inside a remote tool's `inputSchema` produces the exact same SHA-256 digest and passes `verifyPinnedMcpTool`.
+3. **Streamable HTTP JSON & SSE tool invocation:** `callPinnedMcpTool` parses both `application/json` and `text/event-stream` (`data: {...}`) responses with strict JSON-RPC `id` matching, returning `provenance: "mcp:<server>/<tool>"`, `verified: false`, and logging an audit event.
+4. **Deterministic `mcp.call` Procedure step:** Human-published deterministic Procedure with `requiredCapabilities: ["web"]` executes `action: "mcp.call"` cleanly when run by a `web`-capable Worker.
+5. **Local `stdio` MCP server (`npm run mcp:server`):** Responds cleanly to `initialize`, `notifications/initialized` (no stdout emission), `ping`, `tools/list` (strictly 6 tools), `arturo_overview`, `arturo_governance_status`, `arturo_list_tasks`, `arturo_inspect_task`, `arturo_list_files`, and `arturo_submit_task` (which routes through canonical `createTask` and holds governed work for `/approve`).
+6. **Quiet-when-unused `/overview` & single-line `/governance`:** Zero MCP noise on `/overview` when healthy/unused; `/governance` displays `MCP tools: None connected` or `N server(s) · M locked read-only tool(s)`.
 
 ### Negative Testing
-1. **Cloud call exceeding daily or monthly cap fails closed pre-call:** When `todayUsd + estimated > dailyLimitUsd` or `monthUsd + estimated > monthlyLimitUsd`, both `generateWithConfiguredLlm` and `generateWithPaidEscalation` throw a `[BLOCKED]` error before network I/O and before consuming session call allowance.
-2. **SQLite budget tampering fails closed across all surfaces:** Modifying `business_budgets.record_json` directly in SQLite causes `getBusinessBudgetStanding` to return `state: "tampered"`, blocks all paid cloud calls (even when `enterpriseId` is omitted), holds cloud Tasks in `jobGovernanceEngine`, and surfaces `[ALERT]` in `/budget`, `/governance`, and `/overview`.
-3. **Non-owner blocked from modifying or clearing budget when sign-in is on:** Signed-in non-owner worker can read `/budget` (read-only) but receives `[BLOCKED]` on `/budget set` and `/budget clear`.
-4. **Invalid flag values and typos refused cleanly:** Negative numbers, non-numeric values, `dailyLimitUsd > monthlyLimitUsd`, sub-cent positive values (`0.004`), unknown flags (`--day 5`), and omitted `set` (`/budget --daily 5`) are refused with plain-English guidance rather than silently ignored or coerced.
-5. **Empty actor/enterprise refused on mutation:** `setBusinessBudget` and `removeBusinessBudget` refuse blank `enterpriseId` or actor names.
+1. **Omitted `annotations` / `readOnlyHint` fails closed:** Remote tool omitting `annotations` or `readOnlyHint` (default `false` in MCP spec) or declaring `destructiveHint: true` is refused during pinning and verification.
+2. **Rug-pull description/schema drift blocked before `tools/call`:** Mutating a remote tool's description after pinning causes `callPinnedMcpTool` to fail closed with `[ALERT]` and **never** invoke `tools/call`.
+3. **Spoofed or mismatched JSON-RPC `id` rejected:** Direct JSON or trailing SSE frame with a non-matching `id` is rejected fail-closed.
+4. **Plain HTTP & non-allowlisted hosts refused:** `http://example.com/mcp` and `https://evil.invalid/mcp` are rejected at enrolment and transport time.
+5. **SQLite tampering fails closed across all surfaces:** Direct edit to `mcp_servers.record_json` triggers `state: "tampered"`, blocks all MCP calls, and emits `[ALERT]` in `/mcp`, `/governance`, and `/overview`.
+6. **Non-owner mutation blocked when sign-in is on:** Signed-in non-owners can read `/mcp` / `/mcp inspect` but receive `[BLOCKED]` on `/mcp add`, `/mcp pin`, and `/mcp remove`.
+7. **Governance firewall on local `stdio` MCP server:** Calling `arturo_approve`, `arturo_signoff`, `arturo_reset`, `arturo_budget_set`, or `arturo_mcp_add` returns JSON-RPC error `-32602` (`terminal/owner only`); untyped Tasks on a law practice are refused by canonical `createTask`; flag-shaped arguments (`--*`) are rejected.
 
 ### Extreme Edge Cases
-1. **Tiny non-zero cloud cost (`0 < usd < 0.005`):** `formatEstimatedUsd` renders `<$0.01` rather than `$0.00` so paid cloud usage is never mistaken for free local usage.
-2. **Explicit `$0.00` cloud spend cap:** Setting `--daily 0` or `--monthly 0` blocks every paid cloud call pre-call, permits local Ollama freely, and surfaces `[BLOCKED]` in `/overview` whenever a cloud model is active (while staying quiet if the operator is on local Ollama).
-3. **Unattributed cloud call (`enterpriseId` omitted):** `refuseCloudCallForBudget` fails closed on any tampered persisted budget row and enforces the sole Enterprise's budget (or any verified exhausted budget) rather than bypassing spend controls.
-4. **Approval-only budget (no daily/monthly cap):** Configuring only `--approval-over 1` displays `ask first over $1.00/task` in `/governance` instead of `(no limit set)`.
-5. **`/reset` cleanliness:** `resetRegistry.test.ts` confirms both `llm_usage_ledger` and `business_budgets` are registered and cleared cleanly on `/reset`.
-6. **Provider omits token counts:** `recordLlmCallCost` falls back cleanly to character-based token estimation (`+estimated-chars`) without throwing or returning `NaN`.
+1. **Uppercase URL scheme (`HTTPS://EXAMPLE.COM/mcp`):** Normalized via `new URL(...)` to `https://example.com/mcp` at enrolment and verifies cleanly on read.
+2. **Oversized remote `tools/list` (>200 tools):** Rejected fail-closed (`maximum allowed is 200`) before persisting to SQLite.
+3. **Oversized `stdio` JSON-RPC line (>1 MB) & oversized `arturo_submit_task` instruction (>8,000 chars):** Rejected cleanly with JSON-RPC / tool error without crashing the `stdio` loop or bloating SQLite `jobs`.
+4. **Malformed JSON on `stdio`:** Returns standard JSON-RPC `-32700` Parse error while keeping the server loop alive.
+5. **Missing `web` capability on deterministic `mcp.call`:** Procedure resolution refuses execution before any step runs.
+6. **`/reset` cleanliness:** `resetRegistry.test.ts` confirms `mcp_servers` (`mcpServerRepository`) is registered and cleared cleanly on `/reset`.
 
 ---
 
 ## Bug Reports
 
-### Bug Report 1 (Non-Blocking UX Enhancement)
-- **Issue Title:** `/budget` does not yet offer an interactive numbered menu for setting limits
+### Bug Report 1 (Non-Blocking Enhancement)
+- **Issue Title:** Streamable HTTP MCP client does not yet forward `Mcp-Session-Id` across stateful endpoints
 - **Steps to Reproduce:**
-  1. Launch `npm run ui` in an interactive TTY with a configured business.
-  2. Run `/budget`.
-  3. Attempt to update spend limits without typing CLI flags (`--daily`, `--monthly`, `--approval-over`).
-- **Expected Behavior:** Non-technical users can optionally walk through a numbered interactive menu (similar to `/governance` or `/my-key`) to set or clear limits without remembering flag names.
-- **Actual Behavior:** `/budget` displays current status and prints copy-pasteable flag examples (`/budget set --daily 5 --monthly 25 --approval-over 1`), requiring manual flag entry.
-- **Severity/Priority:** Low / Post-v0.7.0 enhancement
+  1. Enrol a remote Streamable HTTP MCP server that issues an `Mcp-Session-Id` response header during `initialize` and rejects `tools/list` / `tools/call` without that header.
+  2. Run `/mcp pin "<server>"`.
+- **Expected Behavior:** The client captures `Mcp-Session-Id` from `initialize` and echoes it on subsequent `tools/list` and `tools/call` requests within the same call sequence.
+- **Actual Behavior:** Stateless Streamable HTTP servers succeed; stateful servers requiring `Mcp-Session-Id` return an HTTP/JSON-RPC session error.
+- **Severity/Priority:** Low / Follow-up for `v0.8.1`
 
-### Bug Report 2 (Non-Blocking Architectural Limitation)
-- **Issue Title:** Single cloud response exceeding 4,096 output tokens can overshoot a remaining cap on that final call
+### Bug Report 2 (Non-Blocking UX Enhancement)
+- **Issue Title:** Interactive `/mcp pin` on `--secret`-authenticated servers requires a configured `ApiSecretStore`
 - **Steps to Reproduce:**
-  1. Set `/budget set --daily 0.05` on a business using a high-cost cloud model (e.g., `claude-opus-4-8`).
-  2. Send a short prompt whose pre-call estimate (`expectedOutputTokens = 512`) fits under `$0.05`, but where the cloud model returns 8,000+ output tokens.
-- **Expected Behavior:** Total daily spend never exceeds `$0.05` even by a fraction on a single response.
-- **Actual Behavior:** Because exact output token count is unknown until the provider finishes responding, that single call can land above `$0.05`; all subsequent cloud calls are immediately blocked pre-call.
-- **Severity/Priority:** Low / Known cloud-billing limitation (pass `max_tokens` derived from remaining budget in a future release if strict hard capping per response is desired)
+  1. Run `/mcp add "private-feed" --url https://example.com/mcp --secret my-token`.
+  2. Run `/mcp pin "private-feed"` from the terminal without wiring an encrypted `ApiSecretStore` instance.
+- **Expected Behavior:** `/mcp pin` automatically loads `my-token` from the installation's default encrypted secret store file when `API_SECRET_ENCRYPTION_KEY` is configured.
+- **Actual Behavior:** Fails closed with a clear message (`no secret store was provided`) unless a store is supplied programmatically via `McpCommandDeps`.
+- **Severity/Priority:** Low / Follow-up for `v0.8.1`
 
 ---
 
 ## Recommendations
 
-1. **Ship `v0.7.0` now:** All Stage 1 BRD acceptance criteria, Stage 2 UX copy/accessibility specs, and all 7 Stage 4 security/maintainability findings are resolved and verified across 22 test files (120/120 tests) + 7/7 bridge tests + clean `tsc` build and `npm pack`.
-2. **Follow-up in `v0.7.1` / `v0.8.0`:**
-   - Add an optional interactive numbered prompt flow to `/budget` (mirroring `/my-key`) for non-technical operators.
-   - Continue extracting cohesive handler groups from `cli/src/ui/uiCommandHandlers.ts` (e.g., task/approval command handlers and enterprise/staffing handlers) alongside the planned `v0.8.0` Governed MCP work.
-   - Consider threading a dynamic `max_tokens` ceiling derived from remaining daily/monthly budget into provider clients when a strict budget cap is active.
+1. **Ship `v0.8.0` now:** All Stage 1 BRD acceptance criteria, Stage 2 UX specs, and all 7 Stage 4 security/maintainability findings are resolved and verified across 14 Vitest files (95/95 tests), 7/7 bridge tests, clean `tsc` production build (`0` test files in `dist/`), and clean `npm pack`.
+2. **Follow-ups for `v0.8.1` / `v0.9.0`:**
+   - Capture and echo `Mcp-Session-Id` headers across `initialize` → `tools/list` → `tools/call` in `mcpHttpClient.ts`.
+   - Wire a default data-directory encrypted secret store loader for `/mcp pin` and deterministic `mcp.call` steps when `secretName` is set.
+   - Implement **MCP Phase 2 (Write MCP Tools)** in `v0.9.0` bound to H1 `jobContentHash` + H2 personal Ed25519 co-signing.

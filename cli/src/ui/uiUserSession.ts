@@ -567,6 +567,7 @@ const ALWAYS_ALLOWED_FOR_WORKER = new Set([
   "/me",
   "/my-key",
   "/budget",
+  "/mcp",
   "/whoami",
   "/sign-out",
   "/sign-in",

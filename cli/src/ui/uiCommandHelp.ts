@@ -84,6 +84,7 @@ const COMMAND_EXPLANATIONS: Readonly<
   "/me": "The /me command opens your account summary — like clicking 'Your account' in an app. It shows who you are signed in as, which business your session belongs to, whether you are the owner or a team member, what you can approve or sign off, and plain-English instructions for changing your password, inviting someone, or signing out. It is read-only and never changes Arturo records.",
   "/my-key": "The /my-key command opens a guided, hidden-password menu for your personal Ed25519 signing key. You can see whether your personal key is active, set one up, unlock or lock it for the current session, replace (rotate) it while keeping past approvals verified, or cancel (revoke) a lost key.",
   "/budget": "The /budget command shows your business's estimated cloud AI spend for today and this month, and lets the owner set HMAC-signed daily limits, monthly limits, and per-task approval thresholds. Free local Ollama models never count toward cloud budgets.",
+  "/mcp": "The /mcp command manages read-only external tool servers (MCP) over allowlisted HTTPS. Owners can connect a server, lock (SHA-256 pin) its read-only tools so a remote server cannot change them silently, inspect locked fingerprints, or remove a server. Non-owners can view connected servers read-only.",
   "/whoami": "The /whoami command reports which person is currently signed in at this terminal, which business their session belongs to, whether they hold owner or worker authority, whether they can sign off results or give go-aheads, and how many open Human Tasks are assigned to them. It reads only verified session state and changes nothing in Arturo.",
   "/keep-signed-records": "Keep signed records makes /reset refuse to run without a checked copy, and a legal hold makes it refuse altogether. Switching either on takes effect at once, after the owner signs in. Switching off, or lifting a hold, is owner-only loosening: a typed reason, an email notice, and a 12-hour wait; anyone who can sign off may cancel during the wait.",
   "/help": "Help is Arturo's built-in guide to the supported terminal surface. The overview groups primary commands by purpose, while /help followed by a command explains the concept, prerequisites, syntax, switches, examples, internal workflow, side effects, verification, recovery, and safety boundaries; /help all exposes lower-level developer commands separately. Help is read-only and reflects the maintained command catalog, but it cannot prove that an external provider, credential, connector, or Human participant is currently available.",
@@ -439,6 +440,7 @@ export const UI_COMMAND_HELP: readonly UiCommandHelp[] = [
   help("/me", "Show your account: name, role, permissions, and password or sign-out instructions.", ["/me"], ["/me"]),
   help("/my-key", "Set up, unlock, lock, replace, or cancel your personal signing key.", ["/my-key", "/my-key status"], ["/my-key", "/my-key status"]),
   help("/budget", "View cloud AI spend and set signed daily, monthly, or per-task spend limits (owner only to edit).", ["/budget", "/budget set --daily <usd> --monthly <usd> --approval-over <usd>", "/budget clear"], ["/budget", "/budget set --daily 5 --monthly 25 --approval-over 1"]),
+  help("/mcp", "View and manage connected read-only external tool servers (MCP) and locked tool fingerprints (owner only to edit).", ["/mcp", '/mcp add "<name>" --url https://example.com/mcp', '/mcp inspect "<name>"', '/mcp pin "<name>"', '/mcp remove "<name>"'], ["/mcp", '/mcp add "security-feed" --url https://example.com/mcp']),
   help("/whoami", "Compatibility alias for /me: show the currently signed-in user and rights.", ["/whoami"], ["/whoami"]),
   help("/exit", "Stop the native terminal interface.", ["/exit"], ["/exit"]),
 ];
@@ -453,7 +455,7 @@ export const UI_HELP_GROUPS: readonly UiCommandHelpGroup[] = [
   // scenario now runs it.
   { title: "Clients", commands: ["/talk", "/assistant", "/clients", "/client", "/work"] },
   { title: "Workers and work", commands: ["/workers", "/archetypes", "/capabilities", "/add-ai-worker", "/add-human-worker", "/refine-worker", "/tasks", "/task", "/chat", "/ask"] },
-  { title: "Knowledge and operations", commands: ["/files", "/file", "/memory", "/event", "/schedule", "/events", "/health", "/delegation", "/timeline", "/web-search", "/model", "/model-routing", "/budget"] },
+  { title: "Knowledge and operations", commands: ["/files", "/file", "/memory", "/event", "/schedule", "/events", "/health", "/delegation", "/timeline", "/web-search", "/model", "/model-routing", "/budget", "/mcp"] },
   { title: "Governance and people", commands: ["/governance", "/procedure", "/approvals", "/approve", "/signoff", "/resume", "/reject", "/approval-status", "/human-tasks", "/human-task", "/create-human-task", "/complete-human-task", "/block-task", "/revise-task", "/off-terminal"] },
   { title: "Terminal", commands: ["/me", "/my-key", "/clear", "/reset", "/invite", "/sign-in", "/sign-out", "/owner-password", "/owner-change", "/keep-signed-records", "/sign-off-rule", "/help", "/exit"] },
 ];
@@ -625,6 +627,7 @@ const EFFECTS: Readonly<Record<string, string>> = {
   "/me": "Read-only. Shows your account name, role, permissions, and password/sign-out instructions.",
   "/my-key": "Conditional. /my-key status is read-only; guided setup, rotation, and cancellation write signed Ed25519 key records to SQLite after hidden-password confirmation.",
   "/budget": "Conditional. /budget and /budget status are read-only; /budget set and /budget clear write or remove the business's HMAC-signed budget record (owner only when sign-in is on).",
+  "/mcp": "Conditional. /mcp and /mcp inspect are read-only; /mcp add, /mcp pin, and /mcp remove update HMAC-signed server records in SQLite (owner only when sign-in is on), and /mcp pin makes an allowlisted HTTPS tools/list request.",
   "/clear": "Changes only the terminal display; Arturo records remain intact.",
   "/reset": "Destructive, owner only. Writes a reset record and an optional copy outside the data folder, then deletes Arturo's records; Arturo cannot undo it. A refusal writes and deletes nothing.",
   "/sign-off-rule": "Conditional. person writes the signed rule at once; allow-ai and grant write only after the owner signs in and the email notice is accepted, and take effect after 12 hours; remove-grant deletes the grant at once; terminal-only writes the signed mark at once; remove-terminal-only writes only after the owner signs in, with a typed reason. A refused command writes nothing. Status is read-only.",
@@ -695,6 +698,7 @@ const RELATED: Readonly<Record<string, readonly string[]>> = {
   "/me": ["/my-key", "/sign-in", "/sign-out", "/owner-password", "/overview"],
   "/my-key": ["/me", "/approve", "/sign-in", "/sign-out"],
   "/budget": ["/model", "/model-routing", "/governance", "/overview"],
+  "/mcp": ["/procedure", "/governance", "/overview", "/web-search"],
   "/clear": ["/help"],
   "/reset": ["/keep-signed-records", "/overview", "/enterprise"],
   "/owner-password": ["/reset", "/sign-off-rule", "/keep-signed-records", "/owner-change"],
