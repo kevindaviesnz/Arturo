@@ -28,7 +28,8 @@ import {
 export function appendScheduledJobDispatchEvents(
   log: RuntimeEventLog,
   executions: ScheduledJobExecutionRecord[],
-  timestamp: number
+  timestamp: number,
+  signingSecret?: string
 ): RuntimeEventLog {
   if (executions.length === 0) {
     return log;
@@ -51,7 +52,8 @@ export function appendScheduledJobDispatchEvents(
     ) =>
       appendRuntimeEvent(
         currentLog,
-        event
+        event,
+        signingSecret
       ),
     log
   );

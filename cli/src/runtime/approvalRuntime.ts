@@ -20,6 +20,7 @@ import {
 } from "../identity/personSigningKeys";
 
 import {
+  verifyApprovalRequirementsSignature,
   withRequirementsSignature,
 } from "./approvalRequirementsSigning";
 
@@ -131,6 +132,16 @@ export function refuseApprovalRelease(
     if (decisionMismatch) {
       return `Task ${chain.jobId} no longer matches what was signed. Release refused; submit and approve a fresh Task.`;
     }
+  }
+
+  if (
+    chain.requirementsSignature !== undefined &&
+    !verifyApprovalRequirementsSignature(
+      chain,
+      getRuntimeApprovalSigningSecret()
+    )
+  ) {
+    return `Task ${chain.jobId} approval requirements failed integrity verification. Release refused; submit and approve a fresh Task.`;
   }
 
   if (chain.status === "approved") return undefined;

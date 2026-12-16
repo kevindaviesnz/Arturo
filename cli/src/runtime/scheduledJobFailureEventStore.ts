@@ -25,7 +25,8 @@ import {
 export function appendScheduledJobRetryEvent(
   log: RuntimeEventLog,
   job: RetryableScheduledJob,
-  timestamp: number
+  timestamp: number,
+  signingSecret?: string
 ): RuntimeEventLog {
   return appendRuntimeEvent(
     log,
@@ -33,7 +34,8 @@ export function appendScheduledJobRetryEvent(
       job,
       log.events.length + 1,
       timestamp
-    )
+    ),
+    signingSecret
   );
 }
 
@@ -52,7 +54,8 @@ export function appendScheduledJobDeadLetteredEvent(
   log: RuntimeEventLog,
   job: RetryableScheduledJob,
   reason: string,
-  timestamp: number
+  timestamp: number,
+  signingSecret?: string
 ): RuntimeEventLog {
   return appendRuntimeEvent(
     log,
@@ -61,6 +64,7 @@ export function appendScheduledJobDeadLetteredEvent(
       reason,
       log.events.length + 1,
       timestamp
-    )
+    ),
+    signingSecret
   );
 }

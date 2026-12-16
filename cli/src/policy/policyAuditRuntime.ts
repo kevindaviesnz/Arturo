@@ -9,17 +9,13 @@ import {
 } from "../storage/policyAuditLogRepository";
 
 import {
-  loadRuntimeEventLog,
-  saveRuntimeEventLog,
-} from "../storage/runtimeEventRepository";
+  appendRuntimeEventToStore,
+  getRuntimeEventStore,
+} from "../runtime/runtimeEventStore";
 
 import type {
   PolicyRule,
 } from "./policyRule";
-
-import {
-  appendRuntimeEvent,
-} from "../runtime/runtimeEventLog";
 
 import {
   createPolicyCreatedEvent,
@@ -67,17 +63,11 @@ export function recordPolicyCreated(
   const timestamp =
     Date.now();
 
-  const runtimeEventLog =
-    loadRuntimeEventLog();
-
-  saveRuntimeEventLog(
-    appendRuntimeEvent(
-      runtimeEventLog,
-      createPolicyCreatedEvent(
-        runtimeEventLog.events.length + 1,
-        rule,
-        timestamp
-      )
+  appendRuntimeEventToStore(
+    createPolicyCreatedEvent(
+      getRuntimeEventStore().events.length + 1,
+      rule,
+      timestamp
     )
   );
 
@@ -124,17 +114,11 @@ export function recordPolicyUpdated(
   const timestamp =
     Date.now();
 
-  const runtimeEventLog =
-    loadRuntimeEventLog();
-
-  saveRuntimeEventLog(
-    appendRuntimeEvent(
-      runtimeEventLog,
-      createPolicyUpdatedEvent(
-        runtimeEventLog.events.length + 1,
-        rule,
-        timestamp
-      )
+  appendRuntimeEventToStore(
+    createPolicyUpdatedEvent(
+      getRuntimeEventStore().events.length + 1,
+      rule,
+      timestamp
     )
   );
 
@@ -179,17 +163,11 @@ export function recordPolicyDeleted(
   const timestamp =
     Date.now();
 
-  const runtimeEventLog =
-    loadRuntimeEventLog();
-
-  saveRuntimeEventLog(
-    appendRuntimeEvent(
-      runtimeEventLog,
-      createPolicyDeletedEvent(
-        runtimeEventLog.events.length + 1,
-        policyId,
-        timestamp
-      )
+  appendRuntimeEventToStore(
+    createPolicyDeletedEvent(
+      getRuntimeEventStore().events.length + 1,
+      policyId,
+      timestamp
     )
   );
 

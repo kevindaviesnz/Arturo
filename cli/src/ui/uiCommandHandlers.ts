@@ -10770,9 +10770,11 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("approve");
     }
+    const asName = getUiFlagValue(args, "--as")?.trim();
+    const canPromptPassword = Boolean(asName && isInteractiveSession());
     return promptIfPasswordRequired(
-      getUiFlagValue(args, "--as")?.trim(),
-      decideApproval(args),
+      asName,
+      decideApproval(args, { deferPasswordPrompt: canPromptPassword }),
       (password) => decideApproval(args, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Approval" : REFUSED_LABEL, body: outcome.message }],
     );
@@ -10782,9 +10784,11 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("reject");
     }
+    const asName = getUiFlagValue(args, "--as")?.trim();
+    const canPromptPassword = Boolean(asName && isInteractiveSession());
     return promptIfPasswordRequired(
-      getUiFlagValue(args, "--as")?.trim(),
-      decideRejection(args),
+      asName,
+      decideRejection(args, { deferPasswordPrompt: canPromptPassword }),
       (password) => decideRejection(args, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Rejection" : REFUSED_LABEL, body: outcome.message }],
     );

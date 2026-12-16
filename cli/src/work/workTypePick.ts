@@ -134,6 +134,7 @@ export function formatWorkTypeMenu(input: {
   const lines: string[] = ["What kind of work is this?"];
   if (wordCheck) {
     lines.push(`Locked because it mentions "${wordCheck.word}". A person does it.`);
+    lines.push(`If this mixes several items, handle "${wordCheck.word}" yourself and run the routine items separately.`);
   }
   let number = 1;
   for (const option of options) {

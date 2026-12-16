@@ -13,13 +13,9 @@ import {
 } from "./scheduledJobQueue";
 
 import {
-  loadRuntimeEventLog,
-  saveRuntimeEventLog,
-} from "../storage/runtimeEventRepository";
-
-import {
-  appendRuntimeEvent,
-} from "./runtimeEventLog";
+  appendRuntimeEventToStore,
+  getRuntimeEventStore,
+} from "./runtimeEventStore";
 
 import {
   createScheduledJobQueuedEvents,
@@ -68,32 +64,16 @@ export function queueDueScheduledJobs(
       })
     );
 
-  const runtimeEventLog =
-    loadRuntimeEventLog();
-
   const queuedEvents =
     createScheduledJobQueuedEvents(
       queuedJobs,
-      runtimeEventLog.events.length + 1,
+      getRuntimeEventStore().events.length + 1,
       now
     );
 
-  const updatedRuntimeEventLog =
-    queuedEvents.reduce(
-      (
-        log,
-        event
-      ) =>
-        appendRuntimeEvent(
-          log,
-          event
-        ),
-      runtimeEventLog
-    );
-
-  saveRuntimeEventLog(
-    updatedRuntimeEventLog
-  );
+  queuedEvents.forEach((event) => {
+    appendRuntimeEventToStore(event);
+  });
 
   return queuedJobs;
 }

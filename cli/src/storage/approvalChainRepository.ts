@@ -6,6 +6,7 @@ export function loadApprovalChains(): ApprovalChain[] {
     SELECT job_id AS jobId, required_approvals AS requiredApprovals,
            decisions_json AS decisionsJson, status, policy_json AS policyJson,
            governance_policy_id AS governancePolicyId,
+           job_content_hash AS jobContentHash,
            requirements_signature AS requirementsSignature
     FROM approval_chains
   `).all() as Array<Record<string, unknown>>;
@@ -18,6 +19,9 @@ export function loadApprovalChains(): ApprovalChain[] {
     ...(row.governancePolicyId
       ? { governancePolicyId: String(row.governancePolicyId) }
       : {}),
+    ...(row.jobContentHash
+      ? { jobContentHash: String(row.jobContentHash) }
+      : {}),
     ...(row.requirementsSignature
       ? { requirementsSignature: String(row.requirementsSignature) }
       : {}),
@@ -28,9 +32,9 @@ export function saveApprovalChain(chain: ApprovalChain): void {
   runtimeDb.prepare(`
     INSERT OR REPLACE INTO approval_chains (
       job_id, required_approvals, decisions_json, status, policy_json,
-      governance_policy_id, requirements_signature
+      governance_policy_id, job_content_hash, requirements_signature
     ) VALUES (@jobId, @requiredApprovals, @decisionsJson, @status, @policyJson,
-      @governancePolicyId, @requirementsSignature)
+      @governancePolicyId, @jobContentHash, @requirementsSignature)
   `).run({
     jobId: chain.jobId,
     requiredApprovals: chain.requiredApprovals,
@@ -38,6 +42,7 @@ export function saveApprovalChain(chain: ApprovalChain): void {
     status: chain.status,
     policyJson: chain.policy ? JSON.stringify(chain.policy) : null,
     governancePolicyId: chain.governancePolicyId ?? null,
+    jobContentHash: chain.jobContentHash ?? null,
     requirementsSignature: chain.requirementsSignature ?? null,
   });
 }

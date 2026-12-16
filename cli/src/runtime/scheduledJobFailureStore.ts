@@ -3,6 +3,7 @@ import {
   saveDeadLetterQueue,
 } from "../storage/deadLetterQueueRepository";
 
+import { getLocalApprovalSigningSecret } from "./runtimeSecrets";
 import {
   loadRuntimeEventLog,
   saveRuntimeEventLog,
@@ -87,7 +88,8 @@ export function persistScheduledJobFailure(
       appendScheduledJobRetryEvent(
         runtimeEventLog,
         result.retryJob,
-        failedAt
+        failedAt,
+        getLocalApprovalSigningSecret()
       )
     );
 
@@ -113,7 +115,8 @@ export function persistScheduledJobFailure(
       runtimeEventLog,
       job,
       reason,
-      failedAt
+      failedAt,
+      getLocalApprovalSigningSecret()
     )
   );
 

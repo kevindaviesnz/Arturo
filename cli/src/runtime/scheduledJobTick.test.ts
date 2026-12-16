@@ -176,7 +176,7 @@ describe("scheduledJobTick", () => {
 
     expect(
       loadRuntimeEventLog().events
-    ).toEqual([
+    ).toMatchObject([
       {
         sequence: 1,
         id:
@@ -188,6 +188,7 @@ describe("scheduledJobTick", () => {
         message:
           "Scheduled job dispatched: job-1",
         timestamp: 200,
+        prevHash: "genesis",
         payload: {
           scheduledJobId:
             "job-1",
@@ -196,6 +197,8 @@ describe("scheduledJobTick", () => {
         },
       },
     ]);
+    expect(loadRuntimeEventLog().events[0]?.eventHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(loadRuntimeEventLog().events[0]?.signature).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it("does nothing when no jobs are due", () => {

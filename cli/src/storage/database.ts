@@ -43,6 +43,7 @@ const allowedRuntimeColumnNames =
     "web_search_query",
     "work_type",
     "governance_policy_id",
+    "job_content_hash",
     "completed_by",
     "input_artefact_refs",
     "artefact_approval_dependencies",
@@ -785,6 +786,7 @@ export function migrateRuntimeDatabase(
       status TEXT NOT NULL,
       policy_json TEXT,
       governance_policy_id TEXT,
+      job_content_hash TEXT,
       requirements_signature TEXT
     );
 
@@ -1293,6 +1295,13 @@ export function migrateRuntimeDatabase(
     db,
     "approval_chains",
     "governance_policy_id",
+    "TEXT"
+  );
+
+  addColumnIfMissing(
+    db,
+    "approval_chains",
+    "job_content_hash",
     "TEXT"
   );
 

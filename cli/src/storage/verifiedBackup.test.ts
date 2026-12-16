@@ -63,9 +63,23 @@ describe("verifiedBackup", () => {
     expect(verification.checkedFiles).toBeGreaterThanOrEqual(1);
 
     const receipt = formatBackupReceipt(result);
+    expect(receipt).toContain("Source folder");
+    expect(receipt).toContain("Business");
     expect(receipt).toContain("Backup saved");
     expect(receipt).toContain("Verified (SQLite snapshot + audit chain OK)");
     expect(receipt).toContain("APPROVAL_SIGNING_SECRET_FILE");
+  });
+
+  it("refuses to back up an empty database when rejectEmpty is true (Defect #5)", async () => {
+    const targetDir = path.join(tempRoot, "snap-empty-refused");
+    await expect(
+      createVerifiedBackup({
+        targetDir,
+        dataDirectory: tempRoot,
+        rejectEmpty: true,
+      })
+    ).rejects.toThrow(/empty Arturo database.*ARTURO_DATA_DIRECTORY/s);
+    expect(fs.existsSync(targetDir)).toBe(false);
   });
 
   it("includes runtime-events.json when present in dataDirectory", async () => {
