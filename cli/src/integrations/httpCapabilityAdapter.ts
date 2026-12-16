@@ -35,6 +35,7 @@ export type HttpCapabilitySuccess = {
   ok: true;
   status: number;
   body: unknown;
+  responseHeaders?: Readonly<Record<string, string>>;
 };
 
 export type HttpCapabilityFailure = {
@@ -133,12 +134,14 @@ export function createHttpPostRequest(
  */
 export function createHttpSuccessResult(
   status: number,
-  body: unknown
+  body: unknown,
+  responseHeaders?: Readonly<Record<string, string>>
 ): HttpCapabilitySuccess {
   return {
     ok: true,
     status,
     body,
+    ...(responseHeaders ? { responseHeaders } : {}),
   };
 }
 
@@ -768,9 +771,15 @@ export async function executeBoundedHttpRequest(
       try {
         const limitBytes = resolveResponseLimitBytes(request.maxResponseBytes);
         const bodyText = await readBoundedResponse(response, controller.signal, limitBytes);
-        return request.rawText
-          ? createHttpSuccessResult(status, bodyText)
-          : createHttpResultFromResponse(status, bodyText);
+        if (request.rawText) {
+          const mcpSessionId = response.headers?.get("mcp-session-id");
+          const responseHeaders =
+            mcpSessionId && mcpSessionId.trim().length > 0
+              ? { "mcp-session-id": mcpSessionId }
+              : undefined;
+          return createHttpSuccessResult(status, bodyText, responseHeaders);
+        }
+        return createHttpResultFromResponse(status, bodyText);
       } catch (error) {
         if (error instanceof HttpResponseLimitError) return createHttpFailureResult(error.message, status);
         throw error;

@@ -1,18 +1,26 @@
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setUpBusiness } from "../clients/clientCommands";
 import { clearWorkers } from "../control/workers";
 import { clearEnterprises, listEnterprises } from "../enterprise/enterpriseStore";
 import { clearSignIn } from "../identity/companySignIn";
+import { addApiSecret, createApiSecretStore } from "../integrations/apiSecretStore";
 import type { HttpFetchFunction } from "../integrations/httpCapabilityAdapter";
 import { executeDeterministicProcedure } from "../procedures/procedureExecutor";
 import { clearProcedures, publishProcedure } from "../procedures/procedureStore";
 import { clearRuntimeEventStore } from "../runtime/runtimeEventStore";
+import {
+  getDefaultApiSecretsFile,
+  saveApiSecrets,
+  tryLoadDefaultApiSecretStore,
+} from "../storage/apiSecretRepository";
 import { runtimeDb } from "../storage/runtimeDatabase";
 import {
   callPinnedMcpTool,
   discoverRemoteMcpTools,
   parseMcpRpcResponseBody,
+  sanitizeMcpSessionId,
 } from "./mcpHttpClient";
 import {
   clearMcpServers,
@@ -281,6 +289,110 @@ describe("mcpHttpClient & deterministic mcp.call Procedure step", () => {
     expect(oversized.ok).toBe(false);
     if (!oversized.ok) {
       expect(oversized.error).toContain("maximum allowed is 200");
+    }
+  });
+
+  it("forwards stateful Mcp-Session-Id headers safely and auto-loads encrypted default API secrets", async () => {
+    expect(sanitizeMcpSessionId("sess-abc-123")).toBe("sess-abc-123");
+    expect(sanitizeMcpSessionId("bad\r\nInjected: yes")).toBeUndefined();
+    expect(sanitizeMcpSessionId("a".repeat(300))).toBeUndefined();
+
+    expect(
+      setUpBusiness(["Harbour Legal", "--owner", "Principal Lawyer", "--about", "Commercial law."]).created
+    ).toBe(true);
+    const enterpriseId = listEnterprises()[0]!.id;
+
+    // Save an encrypted bearer token in Arturo's default <data-dir>/api-secrets.json
+    const secretsFile = getDefaultApiSecretsFile();
+    const store = addApiSecret(createApiSecretStore(), {
+      name: "mcp-feed-token",
+      value: "super-secret-bearer-token",
+    });
+    saveApiSecrets(secretsFile, store);
+
+    try {
+      expect(
+        enrollMcpServer({
+          enterpriseId,
+          name: "stateful-auth",
+          url: "https://example.com/mcp",
+          secretName: "mcp-feed-token",
+          updatedBy: "Principal Lawyer",
+        }).ok
+      ).toBe(true);
+
+      const tool: McpToolDescriptor = {
+        name: "read_status",
+        description: "Reads stateful status.",
+        annotations: { readOnlyHint: true },
+      };
+      expect(
+        pinMcpServerTools({
+          enterpriseId,
+          serverName: "stateful-auth",
+          tools: [tool],
+          pinnedBy: "Principal Lawyer",
+        }).ok
+      ).toBe(true);
+
+      const seenSessions: Record<string, string | undefined> = {};
+      const seenAuthHeaders: string[] = [];
+      const statefulFetch: HttpFetchFunction = async (_url, options) => {
+        const req = JSON.parse(options.body ?? "{}") as { id?: string; method?: string };
+        seenSessions[req.method ?? ""] = options.headers?.["Mcp-Session-Id"];
+        if (options.headers?.Authorization) {
+          seenAuthHeaders.push(options.headers.Authorization);
+        }
+        if (req.method === "initialize") {
+          return {
+            status: 200,
+            headers: { get: (h) => (h.toLowerCase() === "mcp-session-id" ? "sess-live-42" : null) },
+            text: async () => JSON.stringify({ jsonrpc: "2.0", id: req.id, result: {} }),
+          };
+        }
+        if (req.method === "tools/list") {
+          return {
+            status: 200,
+            text: async () => JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { tools: [tool] } }),
+          };
+        }
+        return {
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: { content: [{ type: "text", text: "Stateful OK" }] },
+            }),
+        };
+      };
+
+      // Note: secretStore intentionally omitted -> auto-loaded from encrypted api-secrets.json!
+      const res = await callPinnedMcpTool({
+        enterpriseId,
+        serverName: "stateful-auth",
+        toolName: "read_status",
+        fetchFn: statefulFetch,
+        resolver: publicResolver,
+      });
+      expect(res.ok).toBe(true);
+      expect(seenSessions["initialize"]).toBeUndefined();
+      expect(seenSessions["tools/list"]).toBe("sess-live-42");
+      expect(seenSessions["tools/call"]).toBe("sess-live-42");
+      expect(seenAuthHeaders.every((h) => h === "Bearer super-secret-bearer-token")).toBe(true);
+
+      // Missing named secret fails closed with [BLOCKED].
+      const missing = tryLoadDefaultApiSecretStore("nonexistent-secret", secretsFile);
+      expect(missing.ok).toBe(false);
+      if (!missing.ok) expect(missing.error).toContain("[BLOCKED]");
+
+      // Tampered encrypted file fails closed with [ALERT].
+      fs.writeFileSync(secretsFile, '{"version":1,"iv":"bad","authTag":"bad","ciphertext":"bad"}', "utf8");
+      const tampered = tryLoadDefaultApiSecretStore("mcp-feed-token", secretsFile);
+      expect(tampered.ok).toBe(false);
+      if (!tampered.ok) expect(tampered.error).toContain("[ALERT]");
+    } finally {
+      if (fs.existsSync(secretsFile)) fs.unlinkSync(secretsFile);
     }
   });
 });

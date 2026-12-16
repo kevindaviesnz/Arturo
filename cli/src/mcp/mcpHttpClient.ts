@@ -30,6 +30,7 @@ import {
   type HttpHostnameResolver,
 } from "../integrations/httpCapabilityAdapter";
 import { appendRuntimeEventToStore } from "../runtime/runtimeEventStore";
+import { tryLoadDefaultApiSecretStore } from "../storage/apiSecretRepository";
 import { getMcpServerStanding } from "./mcpRegistry";
 import {
   verifyPinnedMcpTool,
@@ -40,6 +41,22 @@ export const MCP_PROTOCOL_VERSION = "2025-03-26";
 export const DEFAULT_MCP_TIMEOUT_MS = 15_000;
 export const MAX_MCP_RESPONSE_BYTES = 256 * 1024;
 export const MAX_MCP_TOOLS = 200;
+export const MAX_MCP_SESSION_ID_LENGTH = 256;
+
+const VALID_MCP_SESSION_ID_PATTERN = /^[\x21-\x7e]{1,256}$/;
+
+/**
+ * Validates an `Mcp-Session-Id` header value against CRLF/control characters
+ * and maximum length before echoing it on subsequent Streamable HTTP calls.
+ *
+ * PURE: No side effects.
+ */
+export function sanitizeMcpSessionId(raw: string | undefined): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_MCP_SESSION_ID_LENGTH) return undefined;
+  return VALID_MCP_SESSION_ID_PATTERN.test(trimmed) ? trimmed : undefined;
+}
 
 type JsonRpcSuccessResponse = {
   readonly jsonrpc: "2.0";
@@ -49,7 +66,11 @@ type JsonRpcSuccessResponse = {
 };
 
 export type McpDiscoveryResult =
-  | { readonly ok: true; readonly tools: readonly McpToolDescriptor[] }
+  | {
+      readonly ok: true;
+      readonly tools: readonly McpToolDescriptor[];
+      readonly sessionId?: string;
+    }
   | { readonly ok: false; readonly error: string };
 
 export type McpToolCallEvidence = {
@@ -181,12 +202,16 @@ async function sendMcpJsonRpc(input: {
   readonly url: string;
   readonly method: string;
   readonly params?: Readonly<Record<string, unknown>>;
+  readonly sessionId?: string;
   readonly secretName?: string;
   readonly secretStore?: ApiSecretStore;
   readonly fetchFn?: HttpFetchFunction;
   readonly resolver?: HttpHostnameResolver;
   readonly timeoutMs?: number;
-}): Promise<{ readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: string }> {
+}): Promise<
+  | { readonly ok: true; readonly result: unknown; readonly sessionId?: string }
+  | { readonly ok: false; readonly error: string }
+> {
   const requestId = `arturo-${crypto.randomUUID()}`;
   const rpcBody = {
     jsonrpc: "2.0",
@@ -212,23 +237,31 @@ async function sendMcpJsonRpc(input: {
     rawText: true,
   };
 
+  const safeOutgoingSessionId = sanitizeMcpSessionId(input.sessionId);
+  const extraHeaders: Record<string, string> = {
+    Accept: "application/json, text/event-stream",
+    "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+    ...(safeOutgoingSessionId ? { "Mcp-Session-Id": safeOutgoingSessionId } : {}),
+  };
+
   const prepareOptions = () => {
     if (input.secretName) {
-      if (!input.secretStore) {
-        return {
-          ok: false as const,
-          error: `MCP server requires secret "${input.secretName}", but no secret store was provided.`,
-        };
+      let resolvedStore = input.secretStore;
+      if (!resolvedStore) {
+        const loaded = tryLoadDefaultApiSecretStore(input.secretName);
+        if (!loaded.ok) {
+          return { ok: false as const, error: loaded.error };
+        }
+        resolvedStore = loaded.store;
       }
-      const authOptions = createAuthenticatedFetchOptions(input.secretStore, request);
+      const authOptions = createAuthenticatedFetchOptions(resolvedStore, request);
       if (!authOptions.ok) return authOptions;
       return {
         ok: true as const,
         options: {
           ...authOptions.options,
           headers: {
-            Accept: "application/json, text/event-stream",
-            "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+            ...extraHeaders,
             ...(authOptions.options.headers ?? {}),
           },
         },
@@ -241,8 +274,7 @@ async function sendMcpJsonRpc(input: {
       options: {
         ...plain,
         headers: {
-          Accept: "application/json, text/event-stream",
-          "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+          ...extraHeaders,
           ...(plain.headers ?? {}),
         },
       },
@@ -270,7 +302,14 @@ async function sendMcpJsonRpc(input: {
       error: `MCP error (${parsed.message.error.code ?? "unknown"}): ${parsed.message.error.message ?? "Remote MCP server returned an error."}`,
     };
   }
-  return { ok: true, result: parsed.message.result };
+  const returnedSessionId =
+    sanitizeMcpSessionId(httpResult.responseHeaders?.["mcp-session-id"]) ??
+    safeOutgoingSessionId;
+  return {
+    ok: true,
+    result: parsed.message.result,
+    ...(returnedSessionId ? { sessionId: returnedSessionId } : {}),
+  };
 }
 
 function parseRemoteToolsList(result: unknown): McpDiscoveryResult {
@@ -340,14 +379,14 @@ export async function discoverRemoteMcpTools(input: {
   readonly resolver?: HttpHostnameResolver;
   readonly timeoutMs?: number;
 }): Promise<McpDiscoveryResult> {
-  // Best-effort MCP initialize handshake (some stateless endpoints respond directly to tools/list).
-  await sendMcpJsonRpc({
+  // Best-effort MCP initialize handshake; capture any Mcp-Session-Id for stateful servers.
+  const initRes = await sendMcpJsonRpc({
     url: input.url,
     method: "initialize",
     params: {
       protocolVersion: MCP_PROTOCOL_VERSION,
       capabilities: {},
-      clientInfo: { name: "arturo", version: "0.8.0" },
+      clientInfo: { name: "arturo", version: "0.8.1" },
     },
     secretName: input.secretName,
     secretStore: input.secretStore,
@@ -356,10 +395,13 @@ export async function discoverRemoteMcpTools(input: {
     timeoutMs: input.timeoutMs,
   });
 
+  const sessionId = initRes.ok ? initRes.sessionId : undefined;
+
   const listed = await sendMcpJsonRpc({
     url: input.url,
     method: "tools/list",
     params: {},
+    sessionId,
     secretName: input.secretName,
     secretStore: input.secretStore,
     fetchFn: input.fetchFn,
@@ -370,7 +412,14 @@ export async function discoverRemoteMcpTools(input: {
   if (!listed.ok) {
     return { ok: false, error: listed.error };
   }
-  return parseRemoteToolsList(listed.result);
+  const parsed = parseRemoteToolsList(listed.result);
+  if (!parsed.ok) return parsed;
+  const effectiveSessionId = listed.sessionId ?? sessionId;
+  return {
+    ok: true,
+    tools: parsed.tools,
+    ...(effectiveSessionId ? { sessionId: effectiveSessionId } : {}),
+  };
 }
 
 /**
@@ -430,6 +479,7 @@ export async function callPinnedMcpTool(input: {
   }
 
   // Anti-rug-pull defense: verify live remote tool descriptor against pinned SHA-256 BEFORE tools/call.
+  let activeSessionId: string | undefined;
   if (input.verifyLivePin !== false) {
     const discovered = await discoverRemoteMcpTools({
       url: server.url,
@@ -445,6 +495,7 @@ export async function callPinnedMcpTool(input: {
         error: `[BLOCKED] Could not verify locked tool "${pinned.name}" on "${server.name}": ${discovered.error}`,
       };
     }
+    activeSessionId = discovered.sessionId;
     const remoteTool = discovered.tools.find((t) => t.name === pinned.name);
     if (!remoteTool) {
       return {
@@ -483,6 +534,7 @@ export async function callPinnedMcpTool(input: {
       name: pinned.name,
       arguments: input.arguments ?? {},
     },
+    sessionId: activeSessionId,
     secretName: server.secretName,
     secretStore: input.secretStore,
     fetchFn: input.fetchFn,

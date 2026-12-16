@@ -37,6 +37,16 @@ import {
   isPersonalKeyFlowOpen,
   isPersonalKeySecret,
 } from "./uiPersonalKeyFlow";
+import {
+  answerBudgetMenu,
+  clearBudgetMenu,
+  isBudgetMenuOpen,
+} from "./uiBudgetCommand";
+import {
+  answerMcpMenu,
+  clearMcpMenu,
+  isMcpMenuOpen,
+} from "./uiMcpCommand";
 import { handleUiWorkerChatContinuation } from "./uiWorkerChatEntries";
 import { handleUiAdviseContinuation } from "./uiAdviseEntries";
 
@@ -108,7 +118,9 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
     namedAbandon(abandonAddHumanWorkerFlow()) ??
     namedAbandon(isStaffReviewActive() ? "reviewing the suggested team" : undefined) ??
     namedAbandon(isNextReviewActive() ? "reviewing the suggested Functions" : undefined) ??
-    namedAbandon(isModelMenuActive() ? "choosing a model" : undefined);
+    namedAbandon(isModelMenuActive() ? "choosing a model" : undefined) ??
+    namedAbandon(isBudgetMenuOpen() ? "updating cloud AI budget" : undefined) ??
+    namedAbandon(isMcpMenuOpen() ? "managing external tool servers" : undefined);
   // Cleared unconditionally: naming the first one open is for the operator,
   // but leaving a second one set would reintroduce the same bug behind it.
   clearStaffReview();
@@ -116,6 +128,8 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
   clearPendingModelState();
   clearUserSignInPrompt();
   clearPersonalKeyPrompt();
+  clearBudgetMenu();
+  clearMcpMenu();
   // A pending /reset is single-use too: once the person has moved on, a later
   // "yes" must never be read as the go-ahead to wipe (reset brief final, story 1).
   clearPendingResetConfirmation();
@@ -135,6 +149,9 @@ const SLASH_PREFIXED_REPLY =
 /** Whether some flow is waiting on the operator's next plain reply. */
 export function isGuidedFlowOpen(): boolean {
   return (
+    isPersonalKeyFlowOpen() ||
+    isBudgetMenuOpen() ||
+    isMcpMenuOpen() ||
     isUserSignInOpen() ||
     isAddHumanWorkerFlowActive() ||
     isCommandMenuActive() ||
@@ -151,6 +168,9 @@ export function isGuidedFlowOpen(): boolean {
  * matching the exact precedence chain used by `routeUiLine`.
  */
 export function activeGuidedModuleName(): string | undefined {
+  if (isPersonalKeyFlowOpen()) return "my-key";
+  if (isBudgetMenuOpen()) return "budget";
+  if (isMcpMenuOpen()) return "mcp";
   if (isUserSignInOpen()) return "sign-in";
   if (isAddHumanWorkerFlowActive()) return "add person";
   const menuModule = activeCommandMenuModule();
@@ -268,6 +288,10 @@ export async function routeUiLine(
 
   const guidedFlow = parsed.kind === "ask" && isPersonalKeyFlowOpen()
     ? answerPersonalKeyPrompt(parsed.request)
+    : (parsed.kind === "ask" || parsed.kind === "empty") && isBudgetMenuOpen()
+    ? answerBudgetMenu(parsed.kind === "ask" ? parsed.request : "")
+    : (parsed.kind === "ask" || parsed.kind === "empty") && isMcpMenuOpen()
+    ? await answerMcpMenu(parsed.kind === "ask" ? parsed.request : "")
     : parsed.kind === "ask" && isUserSignInOpen()
     ? answerUserSignIn(parsed.request)
     : parsed.kind === "ask" && isAddHumanWorkerFlowActive()

@@ -30,6 +30,8 @@ import { isSetupOwnerPasswordSecret } from "../setup/setupFlow";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import { activeUserSignInPromptKind, clearUserSignInPrompt, isUserSignInSecret } from "./uiUserSession";
 import { clearPersonalKeyPrompt, isPersonalKeySecret } from "./uiPersonalKeyFlow";
+import { clearBudgetMenu } from "./uiBudgetCommand";
+import { clearMcpMenu } from "./uiMcpCommand";
 import type { OwnerPromptKind } from "./uiPromptState";
 import type { WorkStreamEntry } from "./uiState";
 
@@ -65,6 +67,8 @@ export function clearOwnerSignIn(): void {
   clearAllPromptStates();
   clearUserSignInPrompt();
   clearPersonalKeyPrompt();
+  clearBudgetMenu();
+  clearMcpMenu();
 }
 
 /** SIDE EFFECT: Reads the clock. */

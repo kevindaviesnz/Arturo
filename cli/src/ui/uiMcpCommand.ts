@@ -7,6 +7,7 @@
  * fingerprints, single-line truncated tool descriptions).
  */
 
+import { isInteractiveSession } from "../core/interactivity";
 import {
   getEnterpriseByIdOrName,
   listEnterprises,
@@ -27,6 +28,7 @@ import {
   removeMcpServer,
 } from "../mcp/mcpRegistry";
 import { shortPinFingerprint } from "../mcp/mcpToolPinning";
+import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import {
   findUnknownUiFlags,
   getUiFlagValue,
@@ -34,6 +36,59 @@ import {
 } from "./uiFlagHelpers";
 import type { WorkStreamEntry } from "./uiState";
 import { getActiveTerminalAccount } from "./uiUserSession";
+
+type McpMenuPending =
+  | {
+      readonly stage: "menu";
+      readonly enterpriseId: string;
+      readonly enterpriseName: string;
+      readonly actorName: string;
+      readonly serverNames: readonly string[];
+      readonly askedAt: number;
+    }
+  | {
+      readonly stage: "add-name" | "add-url" | "add-secret";
+      readonly enterpriseId: string;
+      readonly enterpriseName: string;
+      readonly actorName: string;
+      readonly serverName?: string;
+      readonly url?: string;
+      readonly askedAt: number;
+    }
+  | {
+      readonly stage: "pick-pin" | "pick-inspect" | "pick-remove";
+      readonly enterpriseId: string;
+      readonly enterpriseName: string;
+      readonly actorName: string;
+      readonly serverNames: readonly string[];
+      readonly askedAt: number;
+    }
+  | {
+      readonly stage: "confirm-remove";
+      readonly enterpriseId: string;
+      readonly enterpriseName: string;
+      readonly actorName: string;
+      readonly serverName: string;
+      readonly askedAt: number;
+    };
+
+const MCP_QUIT_WORDS = new Set(["q", "quit", "cancel"]);
+let mcpMenuPending: McpMenuPending | undefined;
+
+/** Clears any open interactive `/mcp` menu. SIDE EFFECT: Resets menu state. */
+export function clearMcpMenu(): void {
+  mcpMenuPending = undefined;
+}
+
+/** Whether an interactive `/mcp` menu is waiting for the operator's reply. */
+export function isMcpMenuOpen(now = Date.now()): boolean {
+  if (!mcpMenuPending) return false;
+  if (now - mcpMenuPending.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) {
+    mcpMenuPending = undefined;
+    return false;
+  }
+  return true;
+}
 
 const entry = (label: string, body: string): WorkStreamEntry => ({
   actor: "Arturo",
@@ -155,6 +210,42 @@ export async function handleMcpCommand(
         entry(
           "External tool servers not changed",
           `Unknown option: ${unknown.join(", ")}. Run /help mcp to see valid options.`
+        ),
+      ];
+    }
+    if (!sub && isInteractiveSession() && canEditMcp(enterprise.id)) {
+      const standings = listMcpServerStandings(enterprise.id);
+      const serverNames = standings.map((s) =>
+        s.state === "verified" ? s.server.name : s.serverName
+      );
+      const account = getActiveTerminalAccount();
+      const actorName = account?.workerName ?? (signInOn(enterprise.id) ? "" : "Owner");
+      mcpMenuPending = {
+        stage: "menu",
+        enterpriseId: enterprise.id,
+        enterpriseName: enterprise.name,
+        actorName: actorName || "Owner",
+        serverNames,
+        askedAt: Date.now(),
+      };
+      const choices = serverNames.length > 0
+        ? [
+            "1. Connect a new external tool server",
+            "2. Lock (pin) read-only tools for a server",
+            "3. Inspect a server's locked tools",
+            "4. Remove a server",
+          ]
+        : ["1. Connect a new external tool server"];
+      return [
+        entry(
+          "External tool servers (MCP)",
+          [
+            buildListBody(enterprise.id, enterprise.name),
+            "",
+            ...choices,
+            "",
+            "Reply with a number, or ESC to go back.",
+          ].join("\n")
         ),
       ];
     }
@@ -430,4 +521,200 @@ export async function handleMcpCommand(
       ].join("\n")
     ),
   ];
+}
+
+/**
+ * Handles one plain-text reply while the interactive `/mcp` menu is open.
+ *
+ * SIDE EFFECT: Advances or closes interactive menu state and delegates mutations
+ * to the canonical `/mcp` handlers.
+ */
+export async function answerMcpMenu(
+  rawReply: string,
+  deps: McpCommandDeps = {},
+  now = Date.now()
+): Promise<readonly WorkStreamEntry[] | undefined> {
+  if (!isMcpMenuOpen(now) || !mcpMenuPending) return undefined;
+
+  const state = mcpMenuPending;
+  const reply = rawReply.trim();
+  const lower = reply.toLowerCase();
+
+  if (MCP_QUIT_WORDS.has(lower)) {
+    clearMcpMenu();
+    return [entry("Cancelled", "No problem — external tool servers were not changed.")];
+  }
+
+  if (state.stage === "menu") {
+    if (reply === "1") {
+      mcpMenuPending = {
+        stage: "add-name",
+        enterpriseId: state.enterpriseId,
+        enterpriseName: state.enterpriseName,
+        actorName: state.actorName,
+        askedAt: now,
+      };
+      return [
+        entry(
+          "MCP · 1/3  Server name",
+          "What short name should Arturo use for this external tool server (e.g. security-feed)?"
+        ),
+      ];
+    }
+    if (state.serverNames.length > 0 && (reply === "2" || reply === "3" || reply === "4")) {
+      if (state.serverNames.length === 1) {
+        const only = state.serverNames[0]!;
+        if (reply === "2") {
+          clearMcpMenu();
+          return handleMcpCommand(["pin", only, "--enterprise", state.enterpriseId], deps);
+        }
+        if (reply === "3") {
+          clearMcpMenu();
+          return handleMcpCommand(["inspect", only, "--enterprise", state.enterpriseId], deps);
+        }
+        mcpMenuPending = {
+          stage: "confirm-remove",
+          enterpriseId: state.enterpriseId,
+          enterpriseName: state.enterpriseName,
+          actorName: state.actorName,
+          serverName: only,
+          askedAt: now,
+        };
+        return [
+          entry(
+            "MCP · Confirm remove",
+            `Remove external tool server "${only}" and all its locked tools? Reply yes to remove, or ESC to cancel.`
+          ),
+        ];
+      }
+
+      const nextStage =
+        reply === "2" ? "pick-pin" : reply === "3" ? "pick-inspect" : "pick-remove";
+      const verb =
+        reply === "2" ? "lock read-only tools for" : reply === "3" ? "inspect" : "remove";
+      mcpMenuPending = {
+        stage: nextStage,
+        enterpriseId: state.enterpriseId,
+        enterpriseName: state.enterpriseName,
+        actorName: state.actorName,
+        serverNames: state.serverNames,
+        askedAt: now,
+      };
+      return [
+        entry(
+          "MCP · Pick server",
+          [
+            `Which server do you want to ${verb}?`,
+            "",
+            ...state.serverNames.map((n, i) => `${i + 1}. ${n}`),
+            "",
+            "Reply with a number, or ESC to cancel.",
+          ].join("\n")
+        ),
+      ];
+    }
+    return [
+      entry(
+        "Choose a number",
+        state.serverNames.length > 0
+          ? "Reply 1, 2, 3, or 4 — or ESC to cancel."
+          : "Reply 1 to connect a server, or ESC to cancel."
+      ),
+    ];
+  }
+
+  if (state.stage === "add-name") {
+    if (!reply) {
+      return [entry("Try again", "Enter a short server name (e.g. security-feed), or ESC to cancel.")];
+    }
+    mcpMenuPending = {
+      ...state,
+      stage: "add-url",
+      serverName: reply,
+      askedAt: now,
+    };
+    return [
+      entry(
+        "MCP · 2/3  HTTPS URL",
+        `What is the https:// URL for "${reply}" (its host must be listed in ARTURO_HTTP_ALLOWED_HOSTS)?`
+      ),
+    ];
+  }
+
+  if (state.stage === "add-url") {
+    if (!reply) {
+      return [entry("Try again", "Enter an https:// URL (e.g. https://example.com/mcp), or ESC to cancel.")];
+    }
+    mcpMenuPending = {
+      ...state,
+      stage: "add-secret",
+      url: reply,
+      askedAt: now,
+    };
+    return [
+      entry(
+        "MCP · 3/3  Auth secret (optional)",
+        "If this server needs a bearer token from Arturo's encrypted secret store, type the secret name — or press Enter / type skip for none."
+      ),
+    ];
+  }
+
+  if (state.stage === "add-secret") {
+    const secretName = !reply || lower === "skip" ? undefined : reply;
+    clearMcpMenu();
+    return handleMcpCommand(
+      [
+        "add",
+        state.serverName!,
+        "--url",
+        state.url!,
+        ...(secretName ? ["--secret", secretName] : []),
+        "--enterprise",
+        state.enterpriseId,
+      ],
+      deps
+    );
+  }
+
+  if (state.stage === "pick-pin" || state.stage === "pick-inspect" || state.stage === "pick-remove") {
+    const idx = Number(reply);
+    if (!Number.isInteger(idx) || idx < 1 || idx > state.serverNames.length) {
+      return [
+        entry(
+          "Try again",
+          `Reply with a number from 1 to ${state.serverNames.length}, or ESC to cancel.`
+        ),
+      ];
+    }
+    const chosen = state.serverNames[idx - 1]!;
+    if (state.stage === "pick-pin") {
+      clearMcpMenu();
+      return handleMcpCommand(["pin", chosen, "--enterprise", state.enterpriseId], deps);
+    }
+    if (state.stage === "pick-inspect") {
+      clearMcpMenu();
+      return handleMcpCommand(["inspect", chosen, "--enterprise", state.enterpriseId], deps);
+    }
+    mcpMenuPending = {
+      stage: "confirm-remove",
+      enterpriseId: state.enterpriseId,
+      enterpriseName: state.enterpriseName,
+      actorName: state.actorName,
+      serverName: chosen,
+      askedAt: now,
+    };
+    return [
+      entry(
+        "MCP · Confirm remove",
+        `Remove external tool server "${chosen}" and all its locked tools? Reply yes to remove, or ESC to cancel.`
+      ),
+    ];
+  }
+
+  if (state.stage !== "confirm-remove") return undefined;
+  clearMcpMenu();
+  if (lower !== "yes") {
+    return [entry("Cancelled", "No problem — external tool servers were not changed.")];
+  }
+  return handleMcpCommand(["remove", state.serverName, "--enterprise", state.enterpriseId], deps);
 }
