@@ -11860,6 +11860,7 @@ if (command === "/workers") {
   }
 
   if (command === "/setup") {
+    if (args.length > 0) return [...runSetupScript(args)];
     if (isInteractiveSession()) return [...await startSetupFlow()];
     return [...runSetupScript(args)];
   }

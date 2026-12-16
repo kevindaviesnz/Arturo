@@ -176,6 +176,10 @@ export async function answerDecisionOrHandoverPassword(reply: string, now = Date
     if (now - open.askedAt >= RESET_CONFIRMATION_MINUTES * 60_000) { decisionPassword = undefined; return [entry("Expired", "The sign-in timed out. Nothing was recorded.")]; }
     const trimmed = reply.trim();
     if (QUIT_WORDS.includes(trimmed.toLowerCase())) { decisionPassword = undefined; return [entry("Okay", "Nothing was recorded.")]; }
+    if (trimmed.startsWith("/")) {
+      decisionPassword = undefined;
+      return [entry("Cancelled", `Password entry cancelled (nothing was recorded). Re-run ${trimmed} now.`)];
+    }
     if (!trimmed) {
       return [entry("Sign in", `Type ${open.name}'s password (it will not show as you type), or type q to quit.`)];
     }

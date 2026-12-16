@@ -32,6 +32,14 @@ export const WORD_CHECK_LOCKS: readonly { readonly type: string; readonly words:
   { type: "relationship-property", words: ["relationship property", "prenuptial", "prenup"] },
 ];
 
+/**
+ * Matches testamentary uses of "will" (e.g. "draft a will", "the will",
+ * "last will", "their will") without locking ordinary future-tense English
+ * like "we will reply by Friday" or "goodwill". PURE.
+ */
+const TESTAMENTARY_WILL_PATTERN =
+  /\b(?:(?:last|living|mutual|mirror|new|old|existing|signed|unsigned|valid|invalid|draft(?:ed|ing)?|revok(?:e|ed|ing)|updat(?:e|ed|ing)|amend(?:ed|ing)?|review(?:ed|ing)?|check(?:ed|ing)?|prepar(?:e|ed|ing)?|execut(?:e|ed|ing)?|writ(?:e|ing|ten)|chang(?:e|ed|ing)|contest(?:ed|ing)?|probate(?:\s+of)?)\s+(?:a\s+|the\s+|my\s+|his\s+|her\s+|their\s+|our\s+|client(?:'s)?\s+)?will|(?:a|the|my|his|her|their|our|client(?:'s)?)\s+will)\b/i;
+
 export type WorkTypeChoice = {
   readonly id: string;
   readonly label: string;
@@ -60,8 +68,17 @@ export function clearWorkTypePicks(): void {
 export function wordCheckLock(text: string): { readonly type: string; readonly word: string } | undefined {
   const lower = text.toLowerCase();
   for (const rule of WORD_CHECK_LOCKS) {
-    const word = rule.words.find((item) => lower.includes(item));
-    if (word) return { type: rule.type, word };
+    for (const item of rule.words) {
+      if (rule.type === "will" && item === "will") {
+        if (TESTAMENTARY_WILL_PATTERN.test(text)) {
+          return { type: rule.type, word: item };
+        }
+        continue;
+      }
+      if (lower.includes(item)) {
+        return { type: rule.type, word: item };
+      }
+    }
   }
   return undefined;
 }

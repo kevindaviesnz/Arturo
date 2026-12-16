@@ -20,14 +20,23 @@ import type {
 } from "./objective";
 import { resolveConfiguredLlmModel } from "../config/llmConfig";
 
-/** Removes an optional Markdown fence around a model JSON response. */
+/** Removes an optional Markdown fence or surrounding prose around a JSON object. */
 function stripMarkdownFences(
   text: string
 ): string {
-  return text
+  const unfenced = text
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
+  if (unfenced.startsWith("{")) {
+    return unfenced;
+  }
+  const firstBrace = unfenced.indexOf("{");
+  const lastBrace = unfenced.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return unfenced.slice(firstBrace, lastBrace + 1).trim();
+  }
+  return unfenced;
 }
 
 /** Builds a repair request without deciding the workflow's semantic content. */

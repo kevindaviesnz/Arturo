@@ -15,6 +15,9 @@ import {
 } from "../agents/classifyObjective";
 
 import {
+  clearWorkers,
+} from "../control/workers";
+import {
   planAskWorkflow,
 } from "./askWorkflow";
 
@@ -28,6 +31,7 @@ vi.mock("../agents/createWorkflowPlan", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearWorkers();
 });
 
 describe("planAskWorkflow objective handling", () => {
@@ -83,5 +87,23 @@ describe("planAskWorkflow objective handling", () => {
     );
 
     expect(createWorkflowPlan).not.toHaveBeenCalled();
+  });
+
+  it("falls back cleanly to a single-step plan when a local model returns non-JSON prose (v1.0.1)", async () => {
+    vi.mocked(classifyObjective).mockRejectedValue(
+      new Error("(The model's reply did not match the expected shape after 3 attempts: Unexpected token 'H')")
+    );
+    vi.mocked(createWorkflowPlan).mockRejectedValue(
+      new SyntaxError("Unexpected token 'S', \"Sure, here\"... is not valid JSON")
+    );
+
+    const planned = await planAskWorkflow([
+      "--auto-workers",
+      "draft replies confirming we received records and will reply by Friday",
+    ]);
+
+    expect(planned.stepCount).toBe(1);
+    expect(planned.originalPlan.steps[0]?.archetype).toBe("creator");
+    expect(planned.originalPlan.explanation).toContain("Single-step plan");
   });
 });

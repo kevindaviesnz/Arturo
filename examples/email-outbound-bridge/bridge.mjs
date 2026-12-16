@@ -100,7 +100,10 @@ export async function processSignedOffFile({
   const content = fs.readFileSync(filePath, "utf8");
   const parsed = parseSignedOffMarkdown(content);
   if (!parsed.ok) {
-    return { status: "skipped", reason: parsed.reason, filePath };
+    if (parsed.reason === "no originating email sender (not an email submission)") {
+      return { status: "skipped", reason: parsed.reason, filePath };
+    }
+    return { status: "rejected", reason: parsed.reason, filePath };
   }
 
   const macCheck = verifySignedOffExportMac(parsed, signingSecret);

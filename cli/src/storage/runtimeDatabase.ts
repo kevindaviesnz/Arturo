@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 import {
@@ -50,17 +51,20 @@ export function resolveRuntimeDatabasePath(
     environment.ARTURO_DATA_DIRECTORY
       ?.trim();
 
-  return dataDirectory
-    ? path.join(
-        path.resolve(
-          dataDirectory
-        ),
-        "worker-runtime.db"
-      )
-    : path.join(
-        applicationDirectory,
-        "worker-runtime.db"
-      );
+  if (dataDirectory) {
+    const resolvedDir = path.resolve(dataDirectory);
+    const workerDbPath = path.join(resolvedDir, "worker-runtime.db");
+    const sandboxDbPath = path.join(resolvedDir, "runtime.db");
+    if (!fs.existsSync(workerDbPath) && fs.existsSync(sandboxDbPath)) {
+      return sandboxDbPath;
+    }
+    return workerDbPath;
+  }
+
+  return path.join(
+    applicationDirectory,
+    "worker-runtime.db"
+  );
 }
 
 export const runtimeDb =
