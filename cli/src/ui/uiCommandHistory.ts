@@ -59,6 +59,45 @@ export function loadCommandHistory(
   );
 }
 
+/**
+ * Returns true when a submitted line looks like an API key, token, or
+ * accidentally typed password that should never be saved to command history.
+ *
+ * PURE: No side effects.
+ */
+export function isLikelySecretHistoryLine(
+  command: string,
+  previousCommand?: string
+): boolean {
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  // Common provider API key / bearer token prefixes.
+  if (
+    /^(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})$/.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+  // Single non-slash token with mixed character classes typed right after a
+  // command that prompts for a password (e.g. a user typing their password at
+  // the wrong prompt or after a refusal).
+  if (
+    previousCommand &&
+    /^\/(?:approve|reject|sign-in|signoff|owner-password|my-key|reset|task\s+(?:signoff|setaside))\b/i.test(
+      previousCommand.trim()
+    ) &&
+    !trimmed.startsWith("/") &&
+    !/\s/.test(trimmed) &&
+    trimmed.length >= 8 &&
+    /[A-Za-z]/.test(trimmed) &&
+    /[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(trimmed)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Appends one submitted command using an atomic file replacement. */
 export function appendCommandHistory(
   command: string,
@@ -74,10 +113,14 @@ export function appendCommandHistory(
     );
   }
 
+  const existing = loadCommandHistory(filePath);
+  const previousCommand = existing[existing.length - 1];
+  if (isLikelySecretHistoryLine(normalized, previousCommand)) {
+    return existing;
+  }
+
   const history = [
-    ...loadCommandHistory(
-      filePath
-    ),
+    ...existing,
     normalized,
   ].slice(
     -MAX_COMMAND_HISTORY_ENTRIES

@@ -15,7 +15,7 @@ Mission → ongoing Functions → bounded Tasks → Workers
 
 ## Try Arturo in two minutes
 
-Requirements: **Node.js 22+**, npm, and [Ollama](https://ollama.com/) with a local model (for example `ollama pull llama3.2:latest`). Local signing secrets auto-provision on first run — you do not need to create `.env` secrets just to try Arturo.
+Requirements: **Node.js 22.12+** (or Node 24 LTS), npm, and [Ollama](https://ollama.com/) with a local model (for example `ollama pull qwen2.5:14b`). Local signing secrets auto-provision on first run — you do not need to create `.env` secrets just to try Arturo.
 
 ```bash
 git clone https://github.com/kevindaviesnz/Arturo.git
@@ -38,12 +38,12 @@ Run /approve task-1 to approve it (or /approvals to inspect).
 Harbour Legal
 Purpose       Run a one-lawyer practice that gives small businesses clear, affordable commercial advice.
 Areas
-"Client Intake"           off
-"Client Advice"           off
-"Contract Review"         off
-"Practice Administration" off
+"Client Intake"           ready (on demand)
+"Client Advice"           ready (on demand)
+"Contract Review"         ready (on demand)
+"Practice Administration" ready (on demand)
 
-Work   0/1 tasks done · 6/6 workers ready (1 human · 5 AI · 1:5 ratio)
+Work   0/1 tasks finished · 6/6 workers ready (1 human · 5 AI · 1:5 ratio)
 
 ◆ Safety
 Local AI only (qwen2.5:14b) · Internet blocked · Sign-in on (Owner: Principal Lawyer)
@@ -92,14 +92,14 @@ AI chats easily turn into an untraceable pile of prompts and unchecked drafts. A
 - **First drafts of routine replies:** draft standard responses ready to inspect and sign off with `/signoff` — never sent by Arturo on its own.
 - **Friday round-up:** see what moved, what is waiting on you, and what stopped for safety in `/overview` and `/timeline`.
 
-## Current capabilities (v0.9.0)
+## Current capabilities (v1.0.0)
 
 The maintained terminal interface (`npm run ui`) supports:
 
 - **Guided business & client setup:** `/setup`, Enterprises, ongoing Functions, Clients (`/talk`, `/assistant`, `/clients`, `/client`), and named matters/work with "no AI" locks (`/work`);
 - **AI and Human Workers:** 16 single-archetype roles, strict opt-in `email-read` permission (assistant-only), and read-only Worker Chat (`/chat`);
 - **Deterministic Governance & safety stops:** pure-code policy rules signed over content and evaluation order, HMAC-signed deterministic Procedures (`/procedure`), oversight circuit breakers with `/resume`, and random human audit sampling;
-- **Separate signed go-aheads and sign-offs:** `/approve` binds a canonical SHA-256 hash of the exact task definition (instruction, capabilities, worker, procedure, web-search query, artefacts) and re-verifies at release and execution; `/signoff` binds the finished result hash and exports only human-signed-off copies to `~/Arturo signed-off/`;
+- **Separate signed go-aheads and sign-offs:** `/approve` binds a canonical SHA-256 hash of the exact task definition (instruction, capabilities, worker, procedure, web-search query, artefacts) and re-verifies at release, execution, and across `/approvals`, `/approval-status`, and `/task inspect`; unsigned AI drafts stay quarantined in `~/Arturo drafts (unsigned)/`, while `/signoff` binds the finished result hash and exports only human-signed-off HMAC-verified copies to `~/Arturo signed-off/`;
 - **Identity, personal Ed25519 keys & off-terminal sign-off (opt-in):** owner and invited-worker sign-in (`/owner-password`, `/invite`, `/sign-in`, `/me`) with scrypt password hashing, wrong-guess limits, and hash-chained authority log; opt-in local password-encrypted personal Ed25519 signing keys (`/my-key`) with key rotation, revocation, and downgrade defense; plus opt-in passkey-verified off-terminal sign-off (`/off-terminal`) on a localhost-only listener;
 - **Hash-chained audit log, client-isolated memory & safe backups:** hash-chained & HMAC-signed runtime event log, HMAC-signed Operational Memory strictly isolated by client and matter (`clientId`/`workId`), live `/governance` tamper checks, and online SQLite snapshots with HMAC-signed SHA-256 manifests (`npm run backup` / `npm run backup -- --verify`);
 - **Files, schedules & intake:** versioned local files (`/files`, `/file read`, `/file open`) with SHA-256 integrity checks and `.docx` text extraction, watched-folder intake, and persistent daily/weekly local-time schedules (`/schedule`);

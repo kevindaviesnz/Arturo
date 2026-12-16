@@ -77,7 +77,13 @@ export function setAsideTaskResult(
   const decider = resolveResultDecider(args, USAGE, "set aside");
   if ("refused" in decider) return refused(decider.refused);
   const { job, worker } = decider;
-  const reason = decider.rest.join(" ").trim();
+  const rawRest = [...decider.rest];
+  if (rawRest[0] === "--reason") {
+    rawRest.shift();
+  } else if (rawRest[0]?.startsWith("--reason=")) {
+    rawRest[0] = rawRest[0].slice("--reason=".length);
+  }
+  const reason = rawRest.join(" ").trim();
   const badReason = refuseSetAsideReason(reason);
   if (badReason) return refused(`${badReason}\n${USAGE}`);
 

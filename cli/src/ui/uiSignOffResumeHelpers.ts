@@ -17,10 +17,58 @@ import { withoutEvidenceBanner } from "../runtime/taskExecutor";
 import { designatedApproversForFunction } from "../staffing/functionApprovers";
 import { getActiveTerminalAccount } from "./uiUserSession";
 
-const SIGNOFF_PREVIEW_MAX_LINES = 14;
-const SIGNOFF_PREVIEW_MAX_CHARS = 1000;
+const SIGNOFF_PREVIEW_MAX_LINES = 120;
+const SIGNOFF_PREVIEW_MAX_CHARS = 8000;
 const SIGNOFF_ANSI_PATTERN =
   /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+
+/**
+ * Extracts key figures, dates/deadlines, placeholders, and assumptions from a
+ * draft so the human reviewer's eye goes straight to what needs verification
+ * before signing off. PURE.
+ */
+export function extractSignOffCheckpoints(text: string): readonly string[] {
+  const checks: string[] = [];
+  const figures = Array.from(
+    new Set(
+      text.match(/(?:(?:NZ|US|AU)?\$\s?\d[\d,]*(?:\.\d+)?|\b\d+(?:\.\d+)?%|\b\d+\s+(?:business\s+)?(?:days?|weeks?|months?|years?)\b)/gi) ?? []
+    )
+  ).slice(0, 6);
+  if (figures.length > 0) {
+    checks.push(`Figures & terms: ${figures.join(", ")}`);
+  }
+
+  const dates = Array.from(
+    new Set(
+      text.match(/(?:\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}\b)/gi) ?? []
+    )
+  ).slice(0, 4);
+  if (dates.length > 0) {
+    checks.push(`Dates: ${dates.join(", ")}`);
+  }
+
+  const placeholders = Array.from(
+    new Set(text.match(/\[(?:Your Name|Current Date|Date|Title|Client|TBD|TODO|Insert[^\]]*)\]/gi) ?? [])
+  ).slice(0, 4);
+  if (placeholders.length > 0) {
+    checks.push(`Placeholders to fill in: ${placeholders.join(", ")}`);
+  }
+
+  const assumptionLines = text
+    .split("\n")
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, "").trim())
+    .filter((line) => /\b(assum(?:ption|ing|ed)|must verify|lawyer must|verify|confirm)\b/i.test(line))
+    .slice(0, 2);
+  if (assumptionLines.length > 0) {
+    checks.push(
+      `Assumptions / items to verify: ${assumptionLines
+        .map((line) => (line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line))
+        .join(" | ")}`
+    );
+  }
+
+  return checks;
+}
 
 export interface ResumablePausedArea {
   readonly functionId: string;
@@ -140,13 +188,17 @@ export function formatSignOffTaskPreviewLines(taskId: string): readonly string[]
   const authorLine = isVerifiedDeterministic
     ? `Produced by: ${job.selectedWorker ?? job.worker ?? "Arturo"} (deterministic checklist)`
     : `Written by: ${job.selectedWorker ?? job.worker ?? "AI worker"} (AI model — nobody has checked it yet)`;
+  const checkpoints = extractSignOffCheckpoints(cleanOutput);
   return [
     `Task: ${shortSignOffTaskTitle(job.id)} (${job.id})`,
     authorLine,
+    ...(checkpoints.length > 0
+      ? ["", "Check before signing:", ...checkpoints.map((item) => `  - ${item}`)]
+      : []),
     "",
     preview,
     ...(truncated
-      ? ["", `(Preview cut short — run /task inspect ${job.id} to read the full result.)`]
+      ? ["", `(Preview cut short at ${SIGNOFF_PREVIEW_MAX_LINES} lines — run /task inspect ${job.id} to read the full result.)`]
       : []),
   ];
 }

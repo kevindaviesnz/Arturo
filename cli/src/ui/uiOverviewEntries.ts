@@ -11,6 +11,10 @@ import { listJobs } from "../runtime/jobQueue";
 import { listWorkflowRuns } from "../runtime/workflowRunStore";
 import { listHumanTasks } from "../runtime/humanTaskStore";
 import { listApprovalChains } from "../runtime/approvalChainStore";
+import { inspectApprovalChainIntegrity } from "../runtime/approvalGate";
+import { readResultSetAsideStanding } from "../runtime/resultSetAside";
+import { readResultSignOffStanding } from "../runtime/resultSignOff";
+import { listStaffingAssignments } from "../staffing/staffingStore";
 import type { WorkStreamEntry } from "./uiState";
 import { formatHandBackWaitingSection, listOpenHandBacks } from "../staffing/handBack";
 import { formatSignOffHomeLines, formatWaitingSignOffChanges } from "../business/signOffHomeLines";
@@ -89,7 +93,17 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const runs = listWorkflowRuns();
   const tasks = listHumanTasks();
   const approvals = listApprovalChains();
-  const completedJobs = jobs.filter((job) => job.status === "completed").length;
+  const completedJobs = jobs.filter((job) => job.status === "completed");
+  const signedOffJobs = completedJobs.filter(
+    (job) => readResultSignOffStanding(job).state === "signed"
+  ).length;
+  const setAsideJobs = completedJobs.filter(
+    (job) => readResultSetAsideStanding(job).state === "set_aside"
+  ).length;
+  const awaitingSignOffJobs = Math.max(
+    0,
+    completedJobs.length - signedOffJobs - setAsideJobs
+  );
   const activeRuntimes = runtimes.filter((runtime) => runtime.state === "running").length;
   const availableWorkers = workers.filter((worker) => isWorkerAvailableForNewTask(worker)).length;
   const humanWorkers = workers.filter((worker) => worker.kind === "human").length;
@@ -111,11 +125,20 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   // Build deduplicated lists of tasks waiting to start vs. waiting for sign-off.
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
   const approvalStartItems: Array<{ readonly id: string; readonly title: string }> = [];
+  const invalidatedApprovalIds: string[] = [];
   const seenApprovalIds = new Set<string>();
   for (const chain of approvals) {
-    if (chain.status !== "pending" || seenApprovalIds.has(chain.jobId)) continue;
-    seenApprovalIds.add(chain.jobId);
+    if (seenApprovalIds.has(chain.jobId)) continue;
     const job = jobsById.get(chain.jobId);
+    if (job && (job.status === "completed" || job.status === "failed")) continue;
+    const integrity = inspectApprovalChainIntegrity(chain, job);
+    if (!integrity.valid) {
+      seenApprovalIds.add(chain.jobId);
+      invalidatedApprovalIds.push(chain.jobId);
+      continue;
+    }
+    if (chain.status !== "pending") continue;
+    seenApprovalIds.add(chain.jobId);
     approvalStartItems.push({
       id: chain.jobId,
       title: resolveInlineTaskTitle(job?.task, jobsById),
@@ -200,6 +223,15 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
     );
   }
 
+  if (invalidatedApprovalIds.length > 0) {
+    if (attentionLines.length > 0) attentionLines.push("");
+    attentionLines.push(
+      `[ALERT] ${invalidatedApprovalIds.length} approval record${
+        invalidatedApprovalIds.length === 1 ? "" : "s"
+      } INVALIDATED (${invalidatedApprovalIds.join(", ")}) — run /approvals to inspect.`
+    );
+  }
+
   if (approvalStartItems.length > 0) {
     if (attentionLines.length > 0) attentionLines.push("");
     attentionLines.push("Tasks waiting for approval to start:");
@@ -265,20 +297,23 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
             job.businessFunctionId === def.id &&
             (job.status === "running" || job.status === "queued")
         ).length;
+        const staffedCount = listStaffingAssignments(def.id).length;
         const stateLabel =
           rt?.state === "paused"
             ? "paused"
-            : rt?.state === "running"
-              ? inFlight > 0
-                ? `working (${inFlight} task${inFlight === 1 ? "" : "s"})`
-                : "ready"
-              : "off";
+            : inFlight > 0
+              ? `working (${inFlight} task${inFlight === 1 ? "" : "s"})`
+              : rt?.state === "running"
+                ? "ready"
+                : staffedCount > 0
+                  ? "ready (on demand)"
+                  : "unstaffed";
         const priority =
           stateLabel === "paused"
             ? 0
             : stateLabel.startsWith("working")
               ? 1
-              : stateLabel === "off"
+              : stateLabel === "unstaffed"
                 ? 2
                 : 3;
         return { label: def.label, stateLabel, priority };
@@ -305,7 +340,21 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
 
   const workParts: string[] = [];
   if (jobs.length > 0) {
-    workParts.push(`${completedJobs}/${jobs.length} tasks done`);
+    const taskBreakdown: string[] = [];
+    if (signedOffJobs > 0) {
+      taskBreakdown.push(`${signedOffJobs} signed off`);
+    }
+    if (awaitingSignOffJobs > 0) {
+      taskBreakdown.push(`${awaitingSignOffJobs} awaiting sign-off`);
+    }
+    if (setAsideJobs > 0) {
+      taskBreakdown.push(`${setAsideJobs} set aside`);
+    }
+    const summary =
+      taskBreakdown.length > 0
+        ? `${taskBreakdown.join(", ")} (${jobs.length} total)`
+        : `0/${jobs.length} tasks finished`;
+    workParts.push(summary);
   }
   if (workers.length > 0) {
     workParts.push(`${availableWorkers}/${workers.length} workers ready${workerRatioDetail}`);
@@ -324,14 +373,17 @@ export function createUiOverviewEntries(): readonly WorkStreamEntry[] {
   const safetyLines = formatCompactSafetyOverviewLines();
 
   // 4. Plain-English next step (only when nothing already filled `Needs you now`).
+  const isTeamStaffed = humanWorkers > 0 && aiWorkers > 0;
   const nextStepBody =
     attentionLines.length > 0
       ? undefined
       : definitions.length === 0
         ? `Run /next "${enterprises[0]!.name}" to set up your first areas of work.`
-        : activeRuntimes === 0
+        : !isTeamStaffed
           ? 'Run /staff to build your team, then /suggest to see what they can do.'
-          : "Everything is running smoothly. Type what you want done in plain English, or run /timeline to see what happened.";
+          : activeRuntimes === 0
+            ? "Your team is ready. Type what you want done in plain English, run /suggest for task ideas, or /timeline to review history."
+            : "Everything is running smoothly. Type what you want done in plain English, or run /timeline to see what happened.";
 
   return [
     ...(attentionLines.length > 0

@@ -4,14 +4,28 @@
 
 Model routing means choosing which AI model handles a request.
 
-Arturo can try a local model first. It can use an approved external model only
-when that route is configured and authorised. External calls may share data
-with another provider and may cost money.
+Arturo runs **local-first** via Ollama by default. It can route to an approved
+external cloud model (**Google Gemini**, **Anthropic Claude**, or **OpenAI GPT**)
+only when that route is explicitly chosen or configured, permitted by the
+business's signed practice setting (`externalModelsAllowed: true`), within the
+process session call cap, and within any configured `/budget` spend limits.
+External calls share prompt data with the chosen provider and may cost money.
 
-The current call limit counts calls in one running process. It is not a money
-budget or a provider bill.
+Arturo enforces **two separate layers** of cost protection:
 
-Arturo can use a local Ollama model for ordinary generation and make a bounded external Gemini escalation after a deterministic validation gate repeatedly fails.
+1. **Process-local session call cap** (`ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION`
+   / `ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION`): bounds the number of
+   external calls in a single running process (including failed attempts).
+2. **Persistent SQLite cost ledger & HMAC-signed spend budgets (`/budget`)**:
+   tracks token usage and estimated USD spend in `llm_usage_ledger` across
+   restarts, enforces per-business daily and monthly USD limits (fail-closed on
+   budget-row tampering), and supports per-Task spend approval thresholds.
+   Estimated USD values come from Arturo's local pricing table and are an
+   operational guardrail, not your provider's official invoice.
+
+For automatic fallback, Arturo can use a local Ollama model for ordinary
+generation and make a bounded external escalation after a deterministic
+validation gate repeatedly fails.
 
 The terminal describes this boundary as **external escalation** because an
 approved remote model may be covered by a provider free tier. Existing
@@ -145,13 +159,23 @@ It never displays the API key.
 It does not prove that the provider currently grants quota, accepts the key, or
 is available. Those conditions are checked only when Arturo makes a request.
 
-## Hard call budget
+## Hard call budget and persistent spend budgets (`/budget`)
 
-Arturo reserves one call before making external network I/O. A failed provider request therefore still consumes a session allowance. This prevents repeated network or provider failures from bypassing the cap.
+Arturo reserves one call from the process-local session cap before making
+external network I/O. A failed provider request therefore still consumes a
+session allowance, preventing repeated network or provider failures from
+bypassing the cap.
 
-The counter resets when Arturo restarts or `/reset` is used. It is process-local, not a persistent financial ledger. Running multiple Arturo processes gives each process its own allowance.
-
-`ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION` must be a non-negative integer. Missing, invalid, negative, or zero values disable external escalation.
+- **Session call counter:** Resets when Arturo restarts or `/reset` is used.
+  `ARTURO_PAID_ESCALATION_MAX_CALLS_PER_SESSION` must be a non-negative integer;
+  missing, invalid, negative, or zero values disable automatic escalation.
+- **Persistent spend ledger & `/budget`:** Every cloud call is also recorded in
+  SQLite (`llm_usage_ledger`) with input/output tokens and estimated USD cost.
+  Use `/budget` to configure HMAC-signed per-business daily caps, monthly caps,
+  and per-Task approval thresholds. Before any cloud model call or paid
+  escalation runs, Arturo verifies the signed budget record and refuses
+  fail-closed if the limit would be exceeded or the budget record was altered.
+  Per-Task estimated cost is displayed in `/task inspect <task-id>`.
 
 ## What this controls—and what it does not
 
