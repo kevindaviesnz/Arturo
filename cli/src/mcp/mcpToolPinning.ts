@@ -29,14 +29,24 @@ export type McpToolDescriptor = {
   readonly annotations?: McpToolAnnotations;
 };
 
+export type McpToolAccessMode = "read-only" | "write";
+
 export type PinnedMcpTool = {
   readonly name: string;
   readonly title?: string;
   readonly descriptionSummary: string;
   readonly sha256: string;
+  /** Defaults to `"read-only"` when omitted (v0.8.x backwards compatibility). */
+  readonly accessMode?: McpToolAccessMode;
+  readonly destructive?: boolean;
   readonly pinnedAt: number;
   readonly pinnedBy: string;
 };
+
+/** Returns the effective access mode for a pinned tool (defaults to read-only). PURE. */
+export function effectivePinnedAccessMode(pinned: PinnedMcpTool): McpToolAccessMode {
+  return pinned.accessMode === "write" ? "write" : "read-only";
+}
 
 /**
  * Recursively sorts plain-object keys for deterministic canonical hashing.
@@ -143,13 +153,48 @@ export function isToolAllowedForReadOnlyPinning(
 }
 
 /**
- * Creates a PinnedMcpTool entry from a validated read-only MCP tool descriptor.
+ * Enforces Arturo v0.9.0 explicit single-tool write pinning rules.
+ * Requires a valid tool name; refuses `destructiveHint: true` unless
+ * `allowDestructive` is explicitly true.
+ *
+ * PURE: No side effects.
+ */
+export function isToolAllowedForWritePinning(
+  tool: McpToolDescriptor,
+  options: { readonly allowDestructive?: boolean } = {}
+): { readonly ok: true; readonly destructive: boolean } | { readonly ok: false; readonly reason: string } {
+  const name = typeof tool.name === "string" ? tool.name.trim() : "";
+  if (!name || !/^[A-Za-z0-9._:-]{1,128}$/.test(name)) {
+    return {
+      ok: false,
+      reason: "Tool name is missing or contains unsupported characters.",
+    };
+  }
+  const destructive = tool.annotations?.destructiveHint === true;
+  if (destructive && !options.allowDestructive) {
+    return {
+      ok: false,
+      reason: [
+        `Tool "${name}" is marked destructive. Nothing was locked.`,
+        `If you truly intend to allow it behind human /approve gates, re-run with --allow-write --allow-destructive.`,
+      ].join("\n"),
+    };
+  }
+  return { ok: true, destructive };
+}
+
+/**
+ * Creates a PinnedMcpTool entry from a validated MCP tool descriptor.
+ * Preserves minimal v0.8.x shape for read-only tools and records explicit
+ * `accessMode: "write"` (plus `destructive` when applicable) for write tools.
  *
  * PURE: No side effects.
  */
 export function createPinnedMcpTool(input: {
   readonly tool: McpToolDescriptor;
   readonly pinnedBy: string;
+  readonly accessMode?: McpToolAccessMode;
+  readonly destructive?: boolean;
   readonly pinnedAt?: number;
 }): PinnedMcpTool {
   return {
@@ -157,13 +202,16 @@ export function createPinnedMcpTool(input: {
     ...(input.tool.title?.trim() ? { title: input.tool.title.trim() } : {}),
     descriptionSummary: summarizeMcpToolDescription(input.tool.description),
     sha256: computeMcpToolPinHash(input.tool),
+    ...(input.accessMode === "write" ? { accessMode: "write" as const } : {}),
+    ...(input.destructive === true ? { destructive: true } : {}),
     pinnedAt: input.pinnedAt ?? Date.now(),
     pinnedBy: input.pinnedBy.trim(),
   };
 }
 
 /**
- * Verifies a live remote tool descriptor against its owner-pinned SHA-256 digest.
+ * Verifies a live remote tool descriptor against its owner-pinned SHA-256 digest
+ * and pinned access mode (`read-only` vs. `write` / `destructive`).
  * Fails closed with a plain-English `[ALERT]` drift message matching 02-UX-SPEC.md.
  *
  * PURE: No side effects.
@@ -180,14 +228,29 @@ export function verifyPinnedMcpTool(input: {
       readonly actualHash: string;
       readonly reason: string;
     } {
-  const readOnlyCheck = isToolAllowedForReadOnlyPinning(input.remoteTool);
-  if (!readOnlyCheck.ok) {
-    return {
-      ok: false,
-      expectedHash: input.pinned.sha256,
-      actualHash: computeMcpToolPinHash(input.remoteTool),
-      reason: `[ALERT] Tool "${input.pinned.name}" on "${input.serverName}" is no longer read-only (${readOnlyCheck.reason}). Nothing was run.`,
-    };
+  const mode = effectivePinnedAccessMode(input.pinned);
+  if (mode === "read-only") {
+    const readOnlyCheck = isToolAllowedForReadOnlyPinning(input.remoteTool);
+    if (!readOnlyCheck.ok) {
+      return {
+        ok: false,
+        expectedHash: input.pinned.sha256,
+        actualHash: computeMcpToolPinHash(input.remoteTool),
+        reason: `[ALERT] Tool "${input.pinned.name}" on "${input.serverName}" is no longer read-only (${readOnlyCheck.reason}). Nothing was run.`,
+      };
+    }
+  } else {
+    const writeCheck = isToolAllowedForWritePinning(input.remoteTool, {
+      allowDestructive: input.pinned.destructive === true,
+    });
+    if (!writeCheck.ok) {
+      return {
+        ok: false,
+        expectedHash: input.pinned.sha256,
+        actualHash: computeMcpToolPinHash(input.remoteTool),
+        reason: `[ALERT] Write tool "${input.pinned.name}" on "${input.serverName}" changed safety level (${writeCheck.reason}). Nothing was run.`,
+      };
+    }
   }
 
   const actualHash = computeMcpToolPinHash(input.remoteTool);

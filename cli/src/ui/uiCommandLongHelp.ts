@@ -534,15 +534,15 @@ export const UI_COMMAND_LONG_HELP: Readonly<Record<string, UiCommandLongHelp>> =
     boundaries: ["All dollar amounts are local estimates based on model catalog rates, not official provider bills; local Ollama models are always free ($0.00)."],
   },
   "/mcp": {
-    whenToUse: ["When you want to connect an approved read-only HTTPS external tool server (MCP) for deterministic checklists, or check locked tool fingerprints."],
+    whenToUse: ["When you want to connect an allowlisted HTTPS external tool server (MCP) for deterministic checklists, lock read-only or approval-gated write tools, or check locked fingerprints."],
     workflow: [
-      'Add an allowlisted HTTPS server with /mcp add "<name>" --url https://example.com/mcp.',
-      'Fetch and lock its read-only tools with /mcp pin "<name>" so remote schema or description changes fail closed.',
-      'Inspect locked fingerprints with /mcp inspect "<name>" or remove a server with /mcp remove "<name>".',
+      'Add an allowlisted HTTPS server with /mcp add "<name>" --url https://example.com/mcp [--secret "<secret-name>"].',
+      'Fetch and lock read-only tools with /mcp pin "<name>", or unlock one specific write tool with /mcp pin "<name>" --tool "<tool>" --allow-write [--allow-destructive].',
+      'Inspect locked fingerprints and read-only/write labels with /mcp inspect "<name>" or remove a server with /mcp remove "<name>".',
     ],
-    verification: ["Run /governance and confirm the MCP tools line shows connected servers and locked read-only tools."],
-    failures: ["Refuses plain HTTP, non-allowlisted hosts, non-read-only tools, non-owner edits when sign-in is on, and any tool whose definition drifted since locking."],
-    boundaries: ["Arturo v0.8.0 supports read-only HTTPS MCP tools only; external responses are labelled untrusted external evidence and never auto-signed-off."],
+    verification: ["Run /governance and confirm the MCP tools line shows connected servers and exact read-only/write tool counts."],
+    failures: ["Refuses plain HTTP, non-allowlisted hosts, bulk --allow-write without --tool, non-owner edits when sign-in is on, unapproved writes, duplicate idempotency keys, and any tool whose definition drifted since locking."],
+    boundaries: ["Read-only MCP tools run via mcp.call; write tools run exclusively via approval-gated mcp.write steps bound to H1 jobContentHash, H2 Ed25519 co-signing, and atomic SQLite idempotency keys."],
   },
   "/whoami": {
     whenToUse: ["To check which person is signed in at this terminal, what rights their session holds, and how many open Human Tasks are assigned to them."],

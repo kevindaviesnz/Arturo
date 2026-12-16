@@ -22,7 +22,7 @@ import {
 } from "../integrations/httpCapabilityAdapter";
 import { executeHttpCapabilityRuntime } from "../integrations/httpCapabilityRuntime";
 import { listEnterprises } from "../enterprise/enterpriseStore";
-import { callPinnedMcpTool } from "../mcp/mcpHttpClient";
+import { callPinnedMcpTool, callPinnedMcpWriteTool } from "../mcp/mcpHttpClient";
 import { appendRuntimeEventToStore } from "../runtime/runtimeEventStore";
 import { getLocalApprovalSigningSecret } from "../runtime/runtimeSecrets";
 import type { ProcedureStep } from "./procedure";
@@ -43,6 +43,9 @@ export type DeterministicStepExecutionContext = {
   readonly previousOutputs: readonly unknown[];
   readonly fetchFn: HttpFetchFunction;
   readonly resolver?: HttpHostnameResolver;
+  readonly approvedJobId?: string;
+  readonly workerCapabilities?: readonly string[];
+  readonly procedureRequiredCapabilities?: readonly string[];
 };
 
 export type DeterministicStepOutcome =
@@ -217,6 +220,128 @@ async function executeDeterministicMcpCall(
   };
 }
 
+/**
+ * Built-in deterministic MCP WRITE handler (`action: "mcp.write"`).
+ *
+ * Security invariants:
+ * - Requires `step.capability === "execution"` AND both `"web"` and `"execution"`
+ *   on the HMAC-signed Procedure (`requiredCapabilities`) and executing Worker.
+ * - Requires a live `approvedJobId` whose H1 `jobContentHash` + H2 Ed25519
+ *   co-signed approval chain verifies via `resolveApprovalGate`.
+ * - Uses ONLY HMAC-signed `step.params` (`server`, `tool`, `arguments`,
+ *   optional `idempotencyKey`, optional `requirePersonalKey`) — never mutable
+ *   caller `inputs`.
+ *
+ * SIDE EFFECT: Verifies approval & live tool pin, reserves idempotency in
+ * SQLite, performs allowlisted HTTPS POST, and records an audit event.
+ */
+async function executeDeterministicMcpWrite(
+  ctx: DeterministicStepExecutionContext
+): Promise<DeterministicStepOutcome> {
+  if (ctx.step.capability !== "execution") {
+    return {
+      ok: false,
+      error: `Deterministic mcp.write step requires capability "execution" (got "${ctx.step.capability}").`,
+    };
+  }
+  const procCaps = new Set(ctx.procedureRequiredCapabilities ?? []);
+  const workerCaps = new Set(ctx.workerCapabilities ?? []);
+  if (!procCaps.has("web") || !procCaps.has("execution")) {
+    return {
+      ok: false,
+      error:
+        'Deterministic mcp.write step requires Procedure requiredCapabilities to include both "web" and "execution".',
+    };
+  }
+  if (!workerCaps.has("web") || !workerCaps.has("execution")) {
+    return {
+      ok: false,
+      error:
+        'Deterministic mcp.write step requires Worker to hold both "web" and "execution" capabilities.',
+    };
+  }
+  const approvedJobId = ctx.approvedJobId?.trim();
+  if (!approvedJobId) {
+    return {
+      ok: false,
+      error:
+        "[BLOCKED] Deterministic mcp.write step requires a live approved Task (approvedJobId). Nothing was sent.",
+    };
+  }
+
+  const serverName =
+    typeof ctx.step.params?.server === "string"
+      ? ctx.step.params.server.trim()
+      : "";
+  const toolName =
+    typeof ctx.step.params?.tool === "string"
+      ? ctx.step.params.tool.trim()
+      : "";
+  if (!serverName || !toolName) {
+    return {
+      ok: false,
+      error:
+        "Deterministic mcp.write step requires HMAC-signed params.server and params.tool strings.",
+    };
+  }
+  const explicitEnterpriseId =
+    typeof ctx.step.params?.enterpriseId === "string"
+      ? ctx.step.params.enterpriseId.trim()
+      : "";
+  const enterpriseId =
+    explicitEnterpriseId ||
+    (() => {
+      const all = listEnterprises();
+      return all.length === 1 ? all[0]!.id : "";
+    })();
+  if (!enterpriseId) {
+    return {
+      ok: false,
+      error:
+        "Deterministic mcp.write step requires a business (params.enterpriseId) when more than one or no business exists.",
+    };
+  }
+  const args =
+    ctx.step.params?.arguments &&
+    typeof ctx.step.params.arguments === "object" &&
+    !Array.isArray(ctx.step.params.arguments)
+      ? (ctx.step.params.arguments as Readonly<Record<string, unknown>>)
+      : {};
+  const idempotencyKey =
+    typeof ctx.step.params?.idempotencyKey === "string"
+      ? ctx.step.params.idempotencyKey.trim()
+      : undefined;
+  const requirePersonalKey = ctx.step.params?.requirePersonalKey === true;
+
+  const outcome = await callPinnedMcpWriteTool({
+    enterpriseId,
+    jobId: approvedJobId,
+    procedureRef: ctx.procedureRef,
+    stepIndex: ctx.stepIndex,
+    serverName,
+    toolName,
+    arguments: args,
+    idempotencyKey,
+    requirePersonalKey,
+    fetchFn: ctx.fetchFn,
+    resolver: ctx.resolver,
+  });
+  if (!outcome.ok) {
+    return { ok: false, error: outcome.error };
+  }
+  if (outcome.evidence.isError) {
+    return {
+      ok: false,
+      error: `MCP write "${toolName}" on "${serverName}" reported a remote error response.`,
+    };
+  }
+  return {
+    ok: true,
+    output: outcome.evidence,
+    summary: `MCP WRITE ${serverName}/${toolName} for ${approvedJobId} (approved by ${outcome.evidence.approvedBy})`,
+  };
+}
+
 function defaultFetchAdapter(): HttpFetchFunction {
   return async (url, options) => {
     const response = await fetch(url, options);
@@ -254,6 +379,7 @@ export async function executeDeterministicProcedure(input: {
   readonly secret?: string;
   readonly fetchFn?: HttpFetchFunction;
   readonly resolver?: HttpHostnameResolver;
+  readonly approvedJobId?: string;
   readonly now?: number;
 }): Promise<DeterministicProcedureReceipt> {
   const now = input.now ?? Date.now();
@@ -316,6 +442,7 @@ export async function executeDeterministicProcedure(input: {
   const allHandlers: Readonly<Record<string, DeterministicStepHandler>> = {
     "http.get": executeDeterministicHttpGet,
     "mcp.call": executeDeterministicMcpCall,
+    "mcp.write": executeDeterministicMcpWrite,
     ...(input.handlers ?? {}),
   };
   const fetchFn = input.fetchFn ?? defaultFetchAdapter();
@@ -369,6 +496,9 @@ export async function executeDeterministicProcedure(input: {
         previousOutputs,
         fetchFn,
         resolver: input.resolver,
+        approvedJobId: input.approvedJobId,
+        workerCapabilities: input.workerCapabilities,
+        procedureRequiredCapabilities: document.requiredCapabilities,
       });
     } catch (err: unknown) {
       outcome = {

@@ -16,6 +16,8 @@ import { evaluateTaskSpendThreshold } from "../llm/budgetPolicy";
 import { resolveConfiguredModel, resolveConfiguredProvider } from "../llm/llmClient";
 import { parseArtefactReference } from "../artefacts/artefact";
 import { readSuppliedArtefactTexts } from "../artefacts/artefactStore";
+import { parseProcedureReference } from "../procedures/procedure";
+import { getProcedureStatus } from "../procedures/procedureStore";
 
 export type JobGovernanceDecision = PolicyDecision & {
   capabilityId: string;
@@ -185,6 +187,36 @@ export function evaluateJobGovernanceWithDomain(
           requiredApprovals: 1,
         });
       }
+    }
+  }
+
+  if (job.procedureRef) {
+    try {
+      const parsedRef = parseProcedureReference(job.procedureRef);
+      const procStatus = getProcedureStatus(parsedRef);
+      if (procStatus && (!procStatus.verified || procStatus.corrupted)) {
+        decisions.push({
+          effect: "deny",
+          matchedRuleId: "procedure-integrity-failed",
+          capabilityId: "execution",
+        });
+      } else if (
+        procStatus?.signed?.document.mode === "deterministic" &&
+        procStatus.signed.document.workflow?.some((step) => step.action === "mcp.write")
+      ) {
+        decisions.push({
+          effect: "require-approval",
+          matchedRuleId: "mcp-write-approval",
+          capabilityId: "execution",
+          requiredApprovals: 1,
+        });
+      }
+    } catch {
+      decisions.push({
+        effect: "deny",
+        matchedRuleId: "procedure-ref-invalid",
+        capabilityId: "execution",
+      });
     }
   }
 

@@ -81,8 +81,9 @@ import {
 import { handleBudgetCommand } from "../ui/uiBudgetCommand";
 import { handleMcpCommand } from "../ui/uiMcpCommand";
 import { clearMcpServers, enrollMcpServer, pinMcpServerTools } from "../mcp/mcpRegistry";
-import { callPinnedMcpTool } from "../mcp/mcpHttpClient";
+import { callPinnedMcpTool, callPinnedMcpWriteTool } from "../mcp/mcpHttpClient";
 import { handleMcpServerRequest } from "../mcp/mcpStdioServer";
+import { clearPersistedMcpWriteExecutions } from "../storage/mcpWriteExecutionRepository";
 import { runtimeDb } from "../storage/runtimeDatabase";
 
 describe("deterministic end-to-end trust & backup smoke test", () => {
@@ -101,6 +102,7 @@ describe("deterministic end-to-end trust & backup smoke test", () => {
     clearPracticeSettings();
     clearBusinessBudgets();
     clearCostLedger();
+    clearPersistedMcpWriteExecutions();
     clearMcpServers();
   });
 
@@ -454,7 +456,76 @@ describe("deterministic end-to-end trust & backup smoke test", () => {
     });
     expect(forbiddenMcp && "error" in forbiddenMcp && forbiddenMcp.error.code).toBe(-32602);
 
-    // 8. Item 9: Online SQLite backup + SHA-256 manifest verification.
+    // 8. v0.9.0: Governed MCP Phase 2 write tool behind H1+H2 approval + atomic idempotency.
+    const writeTool = {
+      name: "post_note",
+      description: "Post one bounded audit note.",
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    };
+    expect(
+      pinMcpServerTools({
+        enterpriseId: enterprise.id,
+        serverName: "smoke-feed",
+        tools: [writeTool],
+        pinnedBy: "Principal Lawyer",
+        allowWrite: true,
+      }).ok
+    ).toBe(true);
+
+    const writeJob = enqueueJob("Post approved audit note.", "Contract Reviewer", {
+      enterpriseId: enterprise.id,
+      requiredCapabilities: ["web", "execution"],
+    });
+    createJobApprovalChain(writeJob.id, 1);
+    // Unapproved write fails closed.
+    const unapprovedWrite = await callPinnedMcpWriteTool({
+      enterpriseId: enterprise.id,
+      jobId: writeJob.id,
+      serverName: "smoke-feed",
+      toolName: "post_note",
+      arguments: { text: "Smoke note" },
+      verifyLivePin: false,
+      fetchFn: stubMcpFetch,
+      resolver: async () => ["93.184.216.34"],
+    });
+    expect(unapprovedWrite.ok).toBe(false);
+
+    // Re-unlock rotated key, approve writeJob, execute once, then verify duplicate is blocked.
+    expect(
+      unlockPersonSigningKey({
+        enterpriseId: enterprise.id,
+        personName: "Principal Lawyer",
+        password: "NewSmokeKeyPassword-2026!",
+      }).ok
+    ).toBe(true);
+    approveJobInChain(writeJob.id, "Principal Lawyer");
+    const approvedWrite = await callPinnedMcpWriteTool({
+      enterpriseId: enterprise.id,
+      jobId: writeJob.id,
+      serverName: "smoke-feed",
+      toolName: "post_note",
+      arguments: { text: "Smoke note" },
+      requirePersonalKey: true,
+      verifyLivePin: false,
+      fetchFn: stubMcpFetch,
+      resolver: async () => ["93.184.216.34"],
+    });
+    expect(approvedWrite.ok).toBe(true);
+    const duplicateWrite = await callPinnedMcpWriteTool({
+      enterpriseId: enterprise.id,
+      jobId: writeJob.id,
+      serverName: "smoke-feed",
+      toolName: "post_note",
+      arguments: { text: "Smoke note" },
+      requirePersonalKey: true,
+      verifyLivePin: false,
+      fetchFn: stubMcpFetch,
+      resolver: async () => ["93.184.216.34"],
+    });
+    expect(duplicateWrite.ok).toBe(false);
+    if (!duplicateWrite.ok) expect(duplicateWrite.error).toContain("already ran");
+
+    // 9. Item 9: Online SQLite backup + SHA-256 manifest verification.
     const backupDir = path.join(tempDir, "backup-1");
     const backup = await createVerifiedBackup({
       targetDir: backupDir,

@@ -1000,6 +1000,28 @@ export function migrateRuntimeDatabase(
       PRIMARY KEY (enterprise_id, server_name)
     );
 
+    CREATE TABLE IF NOT EXISTS mcp_write_executions (
+      idempotency_key TEXT PRIMARY KEY,
+      enterprise_id TEXT NOT NULL,
+      job_id TEXT NOT NULL,
+      procedure_ref TEXT,
+      step_index INTEGER NOT NULL,
+      server_name TEXT NOT NULL,
+      tool_name TEXT NOT NULL,
+      pinned_sha256 TEXT NOT NULL,
+      job_content_hash TEXT NOT NULL,
+      approved_by TEXT NOT NULL,
+      personal_key_id TEXT,
+      status TEXT NOT NULL,
+      executed_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_mcp_write_executions_job
+      ON mcp_write_executions(job_id);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_mcp_write_executions_job_step_tool
+      ON mcp_write_executions(job_id, step_index, server_name, tool_name);
+
   `);
 
   addColumnIfMissing(db, "workers", "workflow_definition", "TEXT");

@@ -413,7 +413,7 @@ export function handleMcpServerRequest(rawMessage: unknown): JsonRpcResponse | n
         capabilities: { tools: {} },
         serverInfo: {
           name: "arturo",
-          version: "0.8.1",
+          version: "0.9.0",
         },
         instructions:
           "Arturo governed MCP server (local stdio). Read-only inspection and bounded Task submission only; approvals and sign-offs remain human-gated inside Arturo.",

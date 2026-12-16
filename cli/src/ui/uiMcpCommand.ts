@@ -27,7 +27,7 @@ import {
   pinMcpServerTools,
   removeMcpServer,
 } from "../mcp/mcpRegistry";
-import { shortPinFingerprint } from "../mcp/mcpToolPinning";
+import { effectivePinnedAccessMode, shortPinFingerprint } from "../mcp/mcpToolPinning";
 import { RESET_CONFIRMATION_MINUTES } from "../runtime/chainLimits";
 import {
   findUnknownUiFlags,
@@ -151,9 +151,16 @@ function buildListBody(enterpriseId: string, enterpriseName: string): string {
       return;
     }
     const { server } = standing;
-    const count = server.pinnedTools.length;
+    const readOnlyCount = server.pinnedTools.filter(
+      (t) => effectivePinnedAccessMode(t) === "read-only"
+    ).length;
+    const writeCount = server.pinnedTools.length - readOnlyCount;
+    const toolSummary =
+      writeCount > 0
+        ? `${readOnlyCount} read-only · ${writeCount} write tool${writeCount === 1 ? "" : "s"} (requires /approve)`
+        : `${readOnlyCount} locked read-only tool${readOnlyCount === 1 ? "" : "s"}`;
     lines.push(
-      `${index + 1}. ${server.name}  Verified · ${count} locked read-only tool${count === 1 ? "" : "s"} · ${server.url}`
+      `${index + 1}. ${server.name}  Verified · ${toolSummary} · ${server.url}`
     );
   });
 
@@ -287,12 +294,24 @@ export async function handleMcpCommand(
       ];
     }
     const { server } = standing;
+    const readOnlyCount = server.pinnedTools.filter(
+      (t) => effectivePinnedAccessMode(t) === "read-only"
+    ).length;
+    const writeCount = server.pinnedTools.length - readOnlyCount;
     const lines = [
       `Server            ${server.name}`,
-      `Status            Verified (read-only HTTPS)`,
+      `Status            ${
+        writeCount > 0
+          ? "Verified (HTTPS · read-only + write tools behind /approve)"
+          : "Verified (read-only HTTPS)"
+      }`,
       `URL               ${server.url}`,
       `Auth secret       ${server.secretName ?? "(none)"}`,
-      `Locked tools      ${server.pinnedTools.length}`,
+      `Locked tools      ${
+        writeCount > 0
+          ? `${server.pinnedTools.length} (${readOnlyCount} read-only · ${writeCount} write)`
+          : `${server.pinnedTools.length}`
+      }`,
     ];
     if (server.pinnedTools.length === 0) {
       lines.push("");
@@ -304,8 +323,15 @@ export async function handleMcpCommand(
     } else {
       lines.push("");
       server.pinnedTools.forEach((tool, idx) => {
+        const mode = effectivePinnedAccessMode(tool);
+        const tag =
+          mode === "write"
+            ? tool.destructive
+              ? "[DESTRUCTIVE WRITE — requires /approve]"
+              : "[WRITE — requires /approve]"
+            : "[read-only]";
         lines.push(
-          `${idx + 1}. ${tool.name} (fingerprint: ${shortPinFingerprint(tool.sha256)})`
+          `${idx + 1}. ${tool.name} ${tag} (fingerprint: ${shortPinFingerprint(tool.sha256)})`
         );
         lines.push(`   ${tool.descriptionSummary}`);
       });
@@ -376,12 +402,17 @@ export async function handleMcpCommand(
   }
 
   if (sub === "pin") {
-    const unknown = findUnknownUiFlags(args, ["--tool", "--enterprise"]);
+    const unknown = findUnknownUiFlags(args, [
+      "--tool",
+      "--allow-write",
+      "--allow-destructive",
+      "--enterprise",
+    ]);
     if (unknown.length > 0) {
       return [
         entry(
           "Tools not locked",
-          `Unknown option: ${unknown.join(", ")}. Use /mcp pin "<name>" [--tool "<tool-name>"].`
+          `Unknown option: ${unknown.join(", ")}. Use /mcp pin "<name>" [--tool "<tool-name>" [--allow-write [--allow-destructive]]].`
         ),
       ];
     }
@@ -393,12 +424,41 @@ export async function handleMcpCommand(
         ),
       ];
     }
-    const name = positionalArgsAfterSubcommand(args, ["--tool", "--enterprise"])
+    const allowWrite = args.includes("--allow-write");
+    const allowDestructive = args.includes("--allow-destructive");
+    const strippedBoolFlags = args.filter(
+      (token) => token !== "--allow-write" && token !== "--allow-destructive"
+    );
+    const name = positionalArgsAfterSubcommand(strippedBoolFlags, ["--tool", "--enterprise"])
       .join(" ")
       .trim();
-    const onlyTool = getUiFlagValue(args, "--tool")?.trim();
+    const onlyTool = getUiFlagValue(strippedBoolFlags, "--tool")?.trim();
     if (!name) {
-      return [entry("Usage", 'Name a server to lock tools for: /mcp pin "<name>" [--tool "<tool-name>"]')];
+      return [
+        entry(
+          "Usage",
+          'Name a server to lock tools for: /mcp pin "<name>" [--tool "<tool-name>" [--allow-write]]'
+        ),
+      ];
+    }
+    if (allowDestructive && !allowWrite) {
+      return [
+        entry(
+          "[BLOCKED] Tools not locked",
+          `--allow-destructive requires --allow-write and a single named tool: /mcp pin "${name}" --tool "<tool-name>" --allow-write --allow-destructive`
+        ),
+      ];
+    }
+    if (allowWrite && !onlyTool) {
+      return [
+        entry(
+          "[BLOCKED] Tools not locked",
+          [
+            "Write tools must be locked one at a time.",
+            `Name one specific tool: /mcp pin "${name}" --tool "<tool-name>" --allow-write`,
+          ].join("\n")
+        ),
+      ];
     }
     const standing = getMcpServerStanding(enterprise.id, name);
     if (standing.state === "none") {
@@ -443,23 +503,43 @@ export async function handleMcpCommand(
       ];
     }
 
+    const priorWriteCount = !onlyTool
+      ? standing.server.pinnedTools.filter(
+          (t) => effectivePinnedAccessMode(t) === "write"
+        ).length
+      : 0;
+
     const pinned = pinMcpServerTools({
       enterpriseId: enterprise.id,
       serverName: standing.server.name,
       tools: selectedTools,
       pinnedBy: actorName || "Owner",
       replaceExisting: !onlyTool,
+      allowWrite,
+      allowDestructive,
     });
     if (!pinned.ok) {
       return [entry("[BLOCKED] Tools not locked", pinned.reason)];
     }
 
-    const lines = [
-      `Verified — locked ${pinned.pinnedCount} read-only tool${pinned.pinnedCount === 1 ? "" : "s"} on "${pinned.server.name}".`,
-    ];
+    const lines: string[] = [];
+    if (pinned.pinnedWriteCount > 0 && onlyTool) {
+      lines.push(
+        `Verified — locked 1 WRITE tool on "${pinned.server.name}": ${onlyTool} (requires human /approve before every run).`
+      );
+    } else {
+      lines.push(
+        `Verified — locked ${pinned.pinnedCount} read-only tool${pinned.pinnedCount === 1 ? "" : "s"} on "${pinned.server.name}".`
+      );
+      if (priorWriteCount > 0) {
+        lines.push(
+          `Note: cleared ${priorWriteCount} previously locked write tool${priorWriteCount === 1 ? "" : "s"} during this read-only refresh. Re-lock any write tool explicitly with --tool "<name>" --allow-write.`
+        );
+      }
+    }
     if (pinned.skippedWriteTools.length > 0) {
       lines.push(
-        `Skipped ${pinned.skippedWriteTools.length} non-read-only tool${pinned.skippedWriteTools.length === 1 ? "" : "s"}: ${pinned.skippedWriteTools.map((t) => t.name).join(", ")} (v0.8.0 allows read-only tools only).`
+        `Skipped ${pinned.skippedWriteTools.length} non-read-only tool${pinned.skippedWriteTools.length === 1 ? "" : "s"}: ${pinned.skippedWriteTools.map((t) => t.name).join(", ")} (use --tool "<name>" --allow-write to unlock one write tool explicitly).`
       );
     }
     lines.push("");
