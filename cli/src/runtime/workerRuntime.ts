@@ -3037,9 +3037,9 @@ export async function runAfterCompletion(
             });
             if (exportedSource.exported) {
               broadcaster(
-                "job.output.exported",
+                "job.draft.saved",
                 "info",
-                `Saved output for ${sourceJob.id} to ${exportedSource.filePath}`
+                `Saved unsigned draft for ${sourceJob.id} to ${exportedSource.filePath} (not signed off)`
               );
             }
           }
@@ -3067,9 +3067,9 @@ export async function runAfterCompletion(
   const exported = exportCompletedTaskOutput(finished);
   if (exported.exported) {
     broadcaster(
-      "job.output.exported",
+      "job.draft.saved",
       "info",
-      `Saved output for ${finished.id} to ${exported.filePath}`
+      `Saved unsigned draft for ${finished.id} to ${exported.filePath} (not signed off)`
     );
   }
 

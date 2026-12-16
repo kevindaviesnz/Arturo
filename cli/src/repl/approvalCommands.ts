@@ -594,7 +594,7 @@ export function decideApproval(
 
   if (!id) {
     say(
-      "Usage: /approve <task-id>"
+      'Usage: /approve <task-id> --as "<your name>"'
     );
 
     return finish();
@@ -863,7 +863,7 @@ export function decideRejection(
 
   if (!id || !reason) {
     say(
-      'Usage: /reject <task-id> "<reason>"'
+      'Usage: /reject <task-id> "<reason>" --as "<your name>"'
     );
 
     return finish();

@@ -121,7 +121,11 @@ export function createApprovalWorkStreamEntry(
                 ? ` --as "${designatedApprovers[0]}"`
                 : ""
             }`,
-            `To turn down: /reject ${chain.jobId} "<reason>"`,
+            `To turn down: /reject ${chain.jobId} "<reason>"${
+              designatedApprovers.length > 0
+                ? ` --as "${designatedApprovers[0]}"`
+                : ""
+            }`,
           ]
         : []),
     ].join("\n"),

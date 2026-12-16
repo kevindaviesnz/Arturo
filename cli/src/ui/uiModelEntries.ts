@@ -380,6 +380,11 @@ function beginCloudConfirmation(
       body: [
         `${model} runs online on ${providerLabel(provider)}. Using it sends your work to that service and costs money for each use.`,
         "",
+        "Safety limits before anything goes online:",
+        "- Per-business fence: tasks for a business stay local until externalModelsAllowed is enabled for that business.",
+        "- Session cap: every online call counts against a hard session limit (default 20 calls; set ARTURO_CLOUD_MODEL_MAX_CALLS_PER_SESSION to change).",
+        "- Spend caps: run /budget to set HMAC-signed daily or monthly USD limits and per-task approval thresholds.",
+        "",
         'Reply "yes" to use it, or anything else to stay with a free local model.',
       ].join("\n"),
     },
@@ -407,6 +412,8 @@ function proceedWithCloud(
       body: [
         `${providerLabel(provider)} needs an API key to use ${model}.`,
         ...(url ? [`Get one (free to create) at: ${url}`] : []),
+        "",
+        "Reminder: business tasks remain fenced to local models until externalModelsAllowed is enabled, calls are capped per session, and you can set daily/monthly USD caps with /budget.",
         "",
         "Paste the key here and press enter. Arturo saves it privately on this",
         "computer (in your .env file) and never shows it again.",

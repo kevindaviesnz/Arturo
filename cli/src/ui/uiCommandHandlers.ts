@@ -1,5 +1,6 @@
 import { checkPassOn, describePassOn, getPassOnRule, setPassOn, type PassOnSetting } from "../runtime/passOnRules";
-import { maySignOff } from "../identity/companySignIn";
+import { maySignOff, signInOn } from "../identity/companySignIn";
+import { isBotSessionActive } from "../bot/botSession";
 import {
   grantEmailReadPermission,
   revokeEmailReadPermission,
@@ -4794,6 +4795,29 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
   const effectiveAs = explicitAs || loggedInUser;
 
   if (taskId) {
+    const job = getJob(taskId);
+    if (job) {
+      const signed = readResultSignOffStanding(job);
+      if (signed.state === "signed") {
+        return [
+          {
+            actor: "Arturo",
+            label: "Already signed off",
+            body: `${taskId} was already signed off by ${signed.signOff.worker}. Run /task inspect ${taskId} to review the signed record.`,
+          },
+        ];
+      }
+      const setAside = readResultSetAsideStanding(job);
+      if (setAside.state === "set_aside") {
+        return [
+          {
+            actor: "Arturo",
+            label: "Result set aside",
+            body: `${taskId} was set aside by ${setAside.setAside.worker} and is not waiting for sign-off.`,
+          },
+        ];
+      }
+    }
     const names = signerNamesForTask(taskId);
     if (names.length === 0) {
       return [
@@ -4828,12 +4852,13 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
           body: [
             ...previewLines,
             "",
-            `Sign off "${taskTitle}" as ${matched}? Reply yes to sign off, or ESC to cancel.`,
+            `Sign off "${taskTitle}" as ${matched}? Reply yes to sign off, set aside to reject this draft, or ESC to cancel.`,
           ].join("\n"),
         },
       ];
     }
     commandMenu = { kind: "task", stage: "signoff-who", id: taskId, names };
+    const businessSignInEnabled = Boolean(job?.enterpriseId && signInOn(job.enterpriseId));
     return [
       {
         actor: "Arturo",
@@ -4841,7 +4866,9 @@ export function startTaskSignOffMenu(taskId?: string, as?: string): readonly Wor
         body: [
           ...previewLines,
           "",
-          "Sign-in is off, so pick who is signing off (run /owner-password to lock this to the logged-in person):",
+          businessSignInEnabled
+            ? "Sign-in is on, but nobody is signed in at this terminal yet. Pick who is signing off (or run /sign-in once):"
+            : "Sign-in is off, so pick who is signing off (run /owner-password to lock this to the logged-in person):",
           "",
           ...names.map((name, index) => `${index + 1}. ${name}`),
           "",
@@ -7274,6 +7301,10 @@ export async function handleCommandMenuReply(
     if (state.stage === "signoff-confirm") {
       const answer = trimmed.toLowerCase();
       const taskTitle = shortSignOffTaskTitle(state.id);
+      if (answer === "set aside" || answer === "setaside" || answer === "set-aside") {
+        clearCommandMenu();
+        return startTaskSetAsideMenu(state.id, state.signer);
+      }
       if (answer === "no" || answer === "n" || answer === "cancel") {
         clearCommandMenu();
         return [{ actor: "Arturo", label: "Cancelled", body: `"${taskTitle}" was not signed off.` }];
@@ -7283,7 +7314,7 @@ export async function handleCommandMenuReply(
           {
             actor: "Arturo",
             label: `Sign off "${taskTitle}" as ${state.signer}?`,
-            body: `Reply yes to sign off "${taskTitle}" as ${state.signer}, or no / ESC to cancel.`,
+            body: `Reply yes to sign off "${taskTitle}" as ${state.signer}, set aside to reject this draft, or no / ESC to cancel.`,
           },
         ];
       }
@@ -10614,7 +10645,20 @@ export async function handleUiCommand(
       if (isInteractiveSession() && (!taskId || !reason)) {
         return startTaskSetAsideMenu(taskId, as);
       }
-      if (isInteractiveSession() && taskId && reason && !as) {
+      const loggedIn = !isBotSessionActive() ? getActiveTerminalUserName()?.trim() : undefined;
+      if (loggedIn && as && loggedIn.toLowerCase() !== as.toLowerCase()) {
+        return [{
+          actor: "Arturo",
+          label: "Result not set aside",
+          body: `You are signed in as ${loggedIn} and cannot set aside work as ${as}.`,
+        }];
+      }
+      const effectiveAs = as || loggedIn;
+      const effectiveSetAsideArgs = effectiveAs && !as
+        ? [...subcommandArgs, "--as", effectiveAs]
+        : subcommandArgs;
+      const verifiedSetAsideHere = !isBotSessionActive() && isVerifiedActiveSessionFor(effectiveAs);
+      if (isInteractiveSession() && taskId && reason && !effectiveAs) {
         const names = signerNamesForTask(taskId);
         if (names.length > 0) {
           commandMenu = { kind: "task", stage: "setaside-who", id: taskId, reason, names };
@@ -10622,9 +10666,9 @@ export async function handleUiCommand(
         }
       }
       return promptIfPasswordRequired(
-        as,
-        setAsideTaskResult(subcommandArgs),
-        (password) => setAsideTaskResult(subcommandArgs, { password }),
+        effectiveAs,
+        setAsideTaskResult(effectiveSetAsideArgs, verifiedSetAsideHere ? { alreadyChecked: true } : {}),
+        (password) => setAsideTaskResult(effectiveSetAsideArgs, { password }),
         (outcome) => [{ actor: "Arturo", label: outcome.setAside ? "Result set aside" : "Result not set aside", body: outcome.message }],
       );
     }
@@ -10770,12 +10814,26 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("approve");
     }
-    const asName = getUiFlagValue(args, "--as")?.trim();
-    const canPromptPassword = Boolean(asName && isInteractiveSession());
+    const explicitAs = getUiFlagValue(args, "--as")?.trim();
+    const activeAccount = !isBotSessionActive() ? getActiveTerminalAccount() : undefined;
+    const loggedIn = activeAccount ? (activeAccount.displayName || activeAccount.workerName).trim() : undefined;
+    if (loggedIn && explicitAs && !isVerifiedActiveSessionFor(explicitAs)) {
+      return [{
+        actor: "Arturo",
+        label: REFUSED_LABEL,
+        body: `You are signed in as ${loggedIn} and cannot approve work as ${explicitAs}.`,
+      }];
+    }
+    const effectiveAs = explicitAs || loggedIn;
+    const effectiveArgs = effectiveAs && !explicitAs
+      ? [...args, "--as", effectiveAs]
+      : args;
+    const verifiedHere = !isBotSessionActive() && isVerifiedActiveSessionFor(effectiveAs);
+    const canPromptPassword = Boolean(effectiveAs && isInteractiveSession() && !verifiedHere);
     return promptIfPasswordRequired(
-      asName,
-      decideApproval(args, { deferPasswordPrompt: canPromptPassword }),
-      (password) => decideApproval(args, { password }),
+      effectiveAs,
+      decideApproval(effectiveArgs, verifiedHere ? { alreadyChecked: true } : { deferPasswordPrompt: canPromptPassword }),
+      (password) => decideApproval(effectiveArgs, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Approval" : REFUSED_LABEL, body: outcome.message }],
     );
   }
@@ -10784,12 +10842,26 @@ export async function handleUiCommand(
     if (args.length === 0 && isInteractiveSession()) {
       return startDecisionMenu("reject");
     }
-    const asName = getUiFlagValue(args, "--as")?.trim();
-    const canPromptPassword = Boolean(asName && isInteractiveSession());
+    const explicitAs = getUiFlagValue(args, "--as")?.trim();
+    const activeAccount = !isBotSessionActive() ? getActiveTerminalAccount() : undefined;
+    const loggedIn = activeAccount ? (activeAccount.displayName || activeAccount.workerName).trim() : undefined;
+    if (loggedIn && explicitAs && !isVerifiedActiveSessionFor(explicitAs)) {
+      return [{
+        actor: "Arturo",
+        label: REFUSED_LABEL,
+        body: `You are signed in as ${loggedIn} and cannot reject work as ${explicitAs}.`,
+      }];
+    }
+    const effectiveAs = explicitAs || loggedIn;
+    const effectiveArgs = effectiveAs && !explicitAs
+      ? [...args, "--as", effectiveAs]
+      : args;
+    const verifiedHere = !isBotSessionActive() && isVerifiedActiveSessionFor(effectiveAs);
+    const canPromptPassword = Boolean(effectiveAs && isInteractiveSession() && !verifiedHere);
     return promptIfPasswordRequired(
-      asName,
-      decideRejection(args, { deferPasswordPrompt: canPromptPassword }),
-      (password) => decideRejection(args, { password }),
+      effectiveAs,
+      decideRejection(effectiveArgs, verifiedHere ? { alreadyChecked: true } : { deferPasswordPrompt: canPromptPassword }),
+      (password) => decideRejection(effectiveArgs, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Rejection" : REFUSED_LABEL, body: outcome.message }],
     );
   }

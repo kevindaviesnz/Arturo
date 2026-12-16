@@ -89,6 +89,10 @@ export function describeRuntimeEventType(
     "scheduled-job.dispatched": "Scheduled Task dispatched",
     "scheduled-job.ignored": "Scheduled Task ignored",
     "task.node_entered": "Workflow reached a step",
+    "task.draft.saved": "Unsigned draft saved (not signed off)",
+    "job.draft.saved": "Unsigned draft saved (not signed off)",
+    "task.output.exported": "Unsigned draft saved (not signed off)",
+    "job.output.exported": "Unsigned draft saved (not signed off)",
     "memory.entry.added": "Lesson saved to memory",
   };
   if (named[type]) return named[type];

@@ -1,15 +1,16 @@
 /**
- * Saves completed AI Task outputs as readable Markdown files in a local folder
- * so operators (e.g., solo founders or writers) can open finished drafts in
- * Finder or any editor without losing Arturo's provenance labels.
+ * Saves completed AI Task drafts as readable Markdown files in a clearly
+ * quarantined unsigned-drafts folder (`~/Arturo drafts (unsigned)/`) so
+ * operators can read drafts locally without confusing them with human-signed-off
+ * exports (`~/Arturo signed-off/`).
  *
- * Default folder: `~/Arturo outputs/<business>/<function>/<YYYY-MM-DD> <task-id>.md`
+ * Default folder: `~/Arturo drafts (unsigned)/<business>/<function>/<YYYY-MM-DD> <task-id>.md`
  * Overridable with `ARTURO_OUTPUT_DIRECTORY`. Set `ARTURO_EXPORT_TASK_OUTPUTS=0`
- * to disable. During automated Vitest runs, export only writes when
+ * to disable. During automated Vitest runs, draft saving only writes when
  * `ARTURO_OUTPUT_DIRECTORY` is explicitly supplied so tests never write to `~`.
  *
- * SIDE EFFECT: Writes one private Markdown file atomically inside the resolved
- * output directory; never upgrades AI output to verified fact.
+ * SIDE EFFECT: Writes one private Markdown draft atomically inside the resolved
+ * drafts directory; never upgrades AI output to verified fact or signed export.
  */
 
 import os from "node:os";
@@ -24,12 +25,12 @@ import type { Job } from "./jobQueue";
 import { passOnChecking, passOnOf } from "./passOnRules";
 import { readResultSetAsideStanding } from "./resultSetAside";
 
-/** Resolves the root folder where completed Task outputs are saved. PURE apart from env/homedir. */
+/** Resolves the root folder where unsigned AI Task drafts are saved. PURE apart from env/homedir. */
 export function resolveTaskOutputDirectory(
   environment: Readonly<Record<string, string | undefined>> = process.env
 ): string {
   const configured = environment.ARTURO_OUTPUT_DIRECTORY?.trim();
-  return path.resolve(configured || path.join(os.homedir(), "Arturo outputs"));
+  return path.resolve(configured || path.join(os.homedir(), "Arturo drafts (unsigned)"));
 }
 
 /** Whether local file export is active for the current process environment. PURE. */
@@ -64,6 +65,8 @@ export function formatTaskOutputMarkdown(input: {
 
   return [
     `# ${title}`,
+    "",
+    "> **UNSIGNED AI DRAFT — NOT SIGNED OFF OR EXPORTED FOR EXTERNAL USE**",
     "",
     `- **Business:** ${input.businessName}`,
     `- **Function:** ${input.functionLabel}`,

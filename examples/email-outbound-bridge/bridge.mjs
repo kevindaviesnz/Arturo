@@ -166,6 +166,7 @@ async function runOnce(config) {
   const state = loadOutboundState(config.statePath);
   const files = config.singleFile ? [path.resolve(config.singleFile)] : listSignedOffMarkdownFiles(config.dir);
   let deliveredCount = 0;
+  let rejectedCount = 0;
 
   for (const filePath of files) {
     const result = await processSignedOffFile({
@@ -212,6 +213,7 @@ async function runOnce(config) {
     } else if (result.status === "filtered") {
       console.log(`Filtered ${path.basename(filePath)}: ${result.reason}`);
     } else if (result.status === "rejected") {
+      rejectedCount += 1;
       console.error(`Rejected ${path.basename(filePath)}: ${result.reason}`);
     }
   }
@@ -219,9 +221,10 @@ async function runOnce(config) {
   if (!config.dryRun && deliveredCount > 0) {
     saveOutboundState(config.statePath, state);
   }
-  if (deliveredCount === 0 && !config.dryRun) {
+  if (deliveredCount === 0 && rejectedCount === 0 && !config.dryRun) {
     console.log(`[${new Date().toISOString()}] No new signed-off email replies in ${config.dir}.`);
   }
+  return { deliveredCount, rejectedCount };
 }
 
 async function main() {
@@ -274,7 +277,7 @@ async function main() {
     dryRun: cli.dryRun,
   };
 
-  await runOnce(config);
+  const summary = await runOnce(config);
 
   if (cli.watchSeconds) {
     console.log(`Watching ${config.dir} every ${cli.watchSeconds}s (mode: ${config.mode})...`);
@@ -283,6 +286,8 @@ async function main() {
         console.error(`[${new Date().toISOString()}] Outbound poll error:`, err instanceof Error ? err.message : String(err));
       });
     }, cli.watchSeconds * 1000);
+  } else if (summary.rejectedCount > 0) {
+    process.exitCode = 1;
   }
 }
 
