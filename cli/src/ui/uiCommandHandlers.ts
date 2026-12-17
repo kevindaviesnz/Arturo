@@ -6155,6 +6155,17 @@ function finishDecisionMenu(
   id: string,
   as: string | undefined
 ): readonly WorkStreamEntry[] {
+  const activeAccount = !isBotSessionActive() ? getActiveTerminalAccount() : undefined;
+  const loggedIn = activeAccount ? (activeAccount.displayName || activeAccount.workerName).trim() : undefined;
+  if (loggedIn && as && !isVerifiedActiveSessionFor(as)) {
+    clearCommandMenu();
+    return [{
+      actor: "Arturo",
+      label: REFUSED_LABEL,
+      body: `You are signed in as ${loggedIn} and cannot ${action === "approve" ? "approve" : "reject"} work as ${as}.`,
+    }];
+  }
+
   if (action === "reject") {
     commandMenu = { kind: "decision", stage: "reason", action, id, as };
     return [
@@ -6172,9 +6183,11 @@ function finishDecisionMenu(
 
   clearCommandMenu();
   const args = [id, ...(as ? ["--as", as] : [])];
+  const verifiedHere = !isBotSessionActive() && isVerifiedActiveSessionFor(as);
+  const canPromptPassword = Boolean(as && isInteractiveSession() && !verifiedHere);
   return promptIfPasswordRequired(
     as,
-    decideApproval(args),
+    decideApproval(args, verifiedHere ? { alreadyChecked: true } : { deferPasswordPrompt: canPromptPassword }),
     (password) => decideApproval(args, { password }),
     (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Approval" : REFUSED_LABEL, body: outcome.message }],
   );
@@ -8937,10 +8950,21 @@ export async function handleCommandMenuReply(
     }
     const { id, as } = state;
     clearCommandMenu();
+    const activeAccount = !isBotSessionActive() ? getActiveTerminalAccount() : undefined;
+    const loggedIn = activeAccount ? (activeAccount.displayName || activeAccount.workerName).trim() : undefined;
+    if (loggedIn && as && !isVerifiedActiveSessionFor(as)) {
+      return [{
+        actor: "Arturo",
+        label: REFUSED_LABEL,
+        body: `You are signed in as ${loggedIn} and cannot reject work as ${as}.`,
+      }];
+    }
     const args = [id, trimmed, ...(as ? ["--as", as] : [])];
+    const verifiedHere = !isBotSessionActive() && isVerifiedActiveSessionFor(as);
+    const canPromptPassword = Boolean(as && isInteractiveSession() && !verifiedHere);
     return promptIfPasswordRequired(
       as,
-      decideRejection(args),
+      decideRejection(args, verifiedHere ? { alreadyChecked: true } : { deferPasswordPrompt: canPromptPassword }),
       (password) => decideRejection(args, { password }),
       (outcome) => [{ actor: "Arturo", label: outcome.recorded ? "Rejection" : REFUSED_LABEL, body: outcome.message }],
     );

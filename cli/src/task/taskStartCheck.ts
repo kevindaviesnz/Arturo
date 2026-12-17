@@ -76,6 +76,22 @@ export function describeTypeChoices(enterpriseId: string): string {
     .join(", ");
 }
 
+/** Refuses a person's request when its own words trigger a locked work type, even before Function routing. */
+export function refusePersonRequestByWordLock(request: string, enterpriseId?: string): WorkTypeChoice | undefined {
+  const wordLock = wordCheckLock(request);
+  if (!wordLock) return undefined;
+  const custom = enterpriseId ? getPracticeSetting(enterpriseId).customMatterTypes : [];
+  const lockedLabel = matterTypeLabel(wordLock.type, custom);
+  return {
+    ok: false,
+    code: "work_type_locked",
+    message: [
+      `Locked because this mentions "${wordLock.word}" (${lockedLabel}): a person handles that, so it does not go to an AI worker. ${NOTHING_STARTED}`,
+      `If this request mixes several items, handle the "${wordLock.word}" item yourself (or run /create-human-task) and re-run /task with just the routine items.`,
+    ].join("\n"),
+  };
+}
+
 /**
  * The work type check (1 above). Refuses before anything is written.
  *
@@ -109,17 +125,9 @@ export function checkTaskWorkType(input: {
     // does; text Arturo wrote for its own follow-on work is not re-read.
     const checkedRequest = input.origin === "person" ? input.request : "";
     if (isPickedTypeLocked(known.id, custom, checkedRequest)) {
-      const wordLock = checkedRequest ? wordCheckLock(checkedRequest) : undefined;
-      if (wordLock) {
-        const lockedLabel = matterTypeLabel(wordLock.type, custom);
-        return {
-          ok: false,
-          code: "work_type_locked",
-          message: [
-            `Locked because this mentions "${wordLock.word}" (${lockedLabel}): a person handles that, so it does not go to an AI worker. ${NOTHING_STARTED}`,
-            `If this request mixes several items, handle the "${wordLock.word}" item yourself (or run /create-human-task) and re-run /task with just the routine items.`,
-          ].join("\n"),
-        };
+      const wordLocked = checkedRequest ? refusePersonRequestByWordLock(checkedRequest, input.enterpriseId) : undefined;
+      if (wordLocked) {
+        return wordLocked;
       }
       const label = known.id === SOMETHING_ELSE_TYPE ? SOMETHING_ELSE_LABEL : matterTypeLabel(known.id, custom);
       const labelWithWork = label.toLowerCase().endsWith(" work") ? label : `${label} work`;

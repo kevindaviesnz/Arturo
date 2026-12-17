@@ -31,9 +31,9 @@ Higher-level services can still wait for models, HTTP, email, and storage.
 
 No. It means a particular decision follows fixed application rules.
 
-For example, a Governance policy can require Human approval for every Function with
+For example, a Governance policy can require Human approval for every Task with
 the `safety` capability. Arturo applies that match in code. An AI model can
-still perform the Function after approval.
+still perform the Task after approval.
 
 ## Does a completed Task mean the answer is correct?
 
@@ -56,7 +56,7 @@ direct inbox access:
    label (read-only TLS IMAP) to drop incoming emails into a folder watched by
    `/artefact watch`.
 2. Let your Functions and Workers process the incoming Artefact.
-3. When a person signs off the finished result (`/task signoff`), Arturo exports
+3. When a person signs off the finished result (`/signoff` or `/task` → `4`), Arturo exports
    a signed-off copy (with reply threading headers traced back to the original
    email) into `~/Arturo signed-off/<business>/<function>/`.
 4. Run `examples/email-outbound-bridge/bridge.mjs` against that final Function's
@@ -110,8 +110,8 @@ once and supplies the evidence reference to other running Runtimes that create
 downstream Jobs. The model does not control this decision.
 
 Use `/event rule list`, `/events`, and `/timeline` to inspect what happened. A
-stand-alone `/task-cap` Function does not belong to a Function Runtime, so it cannot
-trigger this Function rule.
+stand-alone Task created outside a Business Function does not belong to a
+Function Runtime, so it cannot trigger this Function rule.
 
 ## How do I make work start at a regular time?
 

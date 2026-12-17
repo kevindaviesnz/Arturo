@@ -1,6 +1,7 @@
 # Getting started
 
-How to install Arturo and try it in two minutes. Once it starts, go to
+How to install Arturo and try it in two minutes. Once it starts, follow the
+[First 15 Minutes guide](./first-15-minutes.md) or
 [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
 
 Arturo is open-source software that runs locally on your computer.
@@ -30,6 +31,8 @@ automatically. Try:
 
 ```text
 /overview
+/approve task-1
+/tasks
 /signoff
 /files
 /me
@@ -44,8 +47,11 @@ To stop Arturo, type `/exit`.
 npm run ui
 ```
 
-Run `/setup` to walk through naming your business, creating areas of work,
-staffing your team, and creating your first task.
+Run `/setup` to walk through the four guided steps: business name, mission, and
+owner password (with a one-time recovery code); ongoing Business Functions;
+staffing your team; and creating your first bounded task. Unless you sign in
+first with `/sign-in`, include `--as "<your name>"` when approving work
+(`/approve <task-id> --as "<your name>"`).
 
 You can switch AI models at any time inside Arturo with `/model`. Local Ollama
 models are free and stay on your computer. Cloud models are never used by
@@ -93,6 +99,7 @@ with native build tools installed (Xcode Command Line Tools on macOS, or
 
 ## Installed. What now?
 
+- Follow the [First 15 Minutes guide (Solo Professional · v1.0.1)](./first-15-minutes.md).
 - Explore the [command reference](./command-reference.md) or run `/help <command>` inside Arturo.
 - Walk through [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
 - Commands in the lessons are written without the `arturo ›` prompt — type only the command.

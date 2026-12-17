@@ -250,7 +250,9 @@ describe("owner recovery code (THREAT_MODEL item 36)", () => {
     expect(signIn({ name: "Amy Wise", password: PASSWORD, from: "test" })).toHaveProperty("token");
 
     const tampered = JSON.parse((runtimeDb.prepare("SELECT record_json AS r FROM owner_recovery_codes").get() as { r: string }).r);
-    saveOwnerRecoveryCodeRow(enterpriseId, JSON.stringify({ ...tampered, hash: "00" + String(tampered.hash || "ab").slice(2) }));
+    const originalHash = String(tampered.hash || "ab");
+    const flippedPrefix = originalHash.startsWith("00") ? "ff" : "00";
+    saveOwnerRecoveryCodeRow(enterpriseId, JSON.stringify({ ...tampered, hash: flippedPrefix + originalHash.slice(2) }));
     expect(await checkOwnerRecoveryCode({ enterpriseId, code, now })).toMatchObject({ refused: expect.stringContaining("could not be checked") });
 
     resetBotSessionForTests();

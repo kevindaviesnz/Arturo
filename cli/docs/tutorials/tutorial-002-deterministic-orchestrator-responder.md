@@ -15,8 +15,9 @@ Use `/ask` for a finite objective that may require multiple roles. The planner i
 /tasks
 ```
 
-`/ask` stops at a plan. Read it, then start it with the workflow run ID `/ask`
-printed:
+`/ask` stops at a plan (even if a local model replies in plain prose, Arturo
+falls back cleanly to a single-step plan). Read it, then start it with the
+workflow run ID `/ask` printed:
 
 ```text
 /start <workflow-run-id>
@@ -24,7 +25,8 @@ printed:
 /timeline
 ```
 
-Inspect every material Task:
+Wait until each Task finishes, then inspect every material Task via `/task` → `2`
+(**Look at one task in full**) or directly:
 
 ```text
 /task inspect <task-id>

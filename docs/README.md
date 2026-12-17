@@ -4,7 +4,7 @@ If Arturo is new to you, begin with
 [Arturo in plain English](./START_HERE.md). Keep the
 [plain-language glossary](./GLOSSARY.md) open while reading.
 
-For worked end-to-end demonstrations, begin with the [progressive scenario suite](./investor-scenarios/README.md), which uses a new Enterprise at each level, and [Arturo Builds Arturo](./ARTURO_BUILDS_ARTURO.md), a clearly disclosed counterfactual reconstruction based on real development experiences.
+For worked end-to-end demonstrations, begin with the [First 15 Minutes guide](../cli/docs/first-15-minutes.md), the [CLI scenario guide](../cli/docs/scenarios/README.md), and [Arturo Builds Arturo](./ARTURO_BUILDS_ARTURO.md), a clearly disclosed counterfactual reconstruction based on real development experiences.
 
 This folder has beginner lessons, advanced design chapters, and technical
 architecture documents. They are not all command manuals.

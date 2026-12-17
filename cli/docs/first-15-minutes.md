@@ -36,7 +36,7 @@ Start the pre-seeded one-lawyer sandbox (**Harbour Legal**):
 npm run try
 ```
 
-**What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`.
+**What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`. *(The startup banner also prints the temporary sandbox password in case you ever sign out and back in.)*
 
 ### 1. Check what needs you now
 
@@ -53,24 +53,38 @@ Look at the three sections:
 
 ```text
 /approvals
-/approve task-1
 ```
 
-Because you are signed in at the terminal (`[Principal Lawyer]`), `/approve task-1` runs directly as printed and binds a cryptographic hash of the exact task instruction, worker, and attached agreement.
+`/approvals` shows the full pending record for `task-1`:
+- the exact instruction and the full supplied **Draft services agreement** (`artefact-1@1`, SHA-256 `verified`),
+- **Why it needs you:** *"This is the first Task at this business, so it always needs a go-ahead from a person before it starts."*, and
+- **To approve:** `/approve task-1 --as "Principal Lawyer"`.
+
+Now give the go-ahead — any of these three work identically while you are signed in as `Principal Lawyer` (no extra password prompt needed):
+
+```text
+/approve task-1 --as "Principal Lawyer"
+```
+
+*(You can also type `/approve task-1`, or bare `/approve` and pick `1` for `Principal Lawyer`.)*
+
+Arturo records your approval and binds a cryptographic hash of the exact task instruction, worker, and attached agreement.
 
 > **Important boundary:** `/approve` only authorises the AI worker to **start**. It is **not** approval of what the AI goes on to write.
 
-Wait a few seconds for the local model to finish, then check progress:
+The clause-by-clause review runs all 11 clauses individually, so on a local model it can take **1–5 minutes** depending on your machine. Run `/tasks` until `Status` changes from `Running` to `Completed`:
 
 ```text
 /tasks
 ```
 
-Once `task-1` shows as finished, inspect the full record:
+Once `task-1` shows **`Completed`**, inspect the full record using `/task` → `2` (**Look at one task in full**), or run directly:
 
 ```text
 /task inspect task-1
 ```
+
+*(If `Status` still says `Running` with `No output yet.`, give the local model a little more time and check `/tasks` again.)*
 
 Notice the provenance lines at the top: Arturo explicitly labels the output as written by an AI model and not yet checked by a person. Any unsigned draft saved to disk is quarantined in `~/Arturo drafts (unsigned)/` — never mixed with signed-off work.
 
@@ -85,9 +99,9 @@ Now review the finished draft through the sign-off gate:
 ```
 
 1. Pick `1` to open `task-1`.
-2. Read the **`Check before signing:`** callout (figures, dates, placeholders, and assumptions detected in the draft) and the full draft text underneath.
+2. Read the **`Check before signing`** summary (figures, terms, and assumptions detected in the draft) and the draft preview underneath. *(Long drafts cut off at 120 lines in `/signoff` — run `/task inspect task-1` if you want to read the full text before deciding. Read the reasoning critically: local models can misread a clause such as an asymmetric liability cap, which is why Arturo keeps a person in charge of sign-off.)*
 3. Choose what to do:
-   - Reply **`yes`** to sign it off as Principal Lawyer. Arturo records a separate signed-off hash of the exact result and exports a private (`0600`), HMAC-verified copy to `~/Arturo signed-off/`.
+   - Reply **`yes`** to sign it off as Principal Lawyer. Arturo records a separate signed-off hash of the exact result and exports a private (`0600`), HMAC-verified copy to `~/Arturo signed-off/Harbour-Legal/...`.
    - Or reply **`set aside`** if the draft isn't good enough — Arturo asks for a short reason, marks the result as not accepted on the audit record, and exports **nothing**.
 
 ### Verify the audit trail
@@ -97,11 +111,11 @@ Now review the finished draft through the sign-off gate:
 ```
 
 You should see separate, plain-English entries for:
-- approval to start (`released to run, result not signed off`),
+- approval to start (`Task approved`: `released to run, result not signed off`),
 - unsigned draft saved (`Unsigned draft saved (not signed off)` — never called `"exported"`), and
-- your sign-off (or set-aside).
+- your sign-off (`Task result signed off` + `Task signed off exported`) or set-aside.
 
-Run `/overview` again — `task-1` now shows as `signed off` (or `set aside`), never falsely lumped into a vague `"done"` count.
+Run `/overview` again — `Work` now shows `1 signed off (1 total)` (or set aside), never falsely lumped into a vague `"done"` count.
 
 ---
 
@@ -125,7 +139,7 @@ Now try a mixed morning-intake batch where one item touches a locked area (a cou
 /task "Triage today's enquiries: 1) shop lease question, 2) urgent court hearing next week." --type general
 ```
 
-**Verify:** Arturo refuses **before** creating any task or calling any AI model. It names the exact trigger word (`"hearing"` / `Court work`) and tells you to handle that item yourself (or track it with `/create-human-task`) and re-run `/task` with just the routine items.
+**Verify:** Arturo refuses **before** creating any task or calling any AI model. It names the exact trigger word (`"court"` / `Court work`) and tells you to handle that item yourself (or track it with `/create-human-task`) and re-run `/task` with just the routine items.
 
 *(Tip: you can also try `/ask "sort my overnight enquiries and flag anything urgent"` to have Arturo propose a workflow plan — even if your local model replies in plain prose, Arturo falls back cleanly to a single-step plan.)*
 
@@ -141,8 +155,10 @@ Check the live governance dashboard:
 
 Verify that:
 - **Model boundary** is `Local only` (nothing leaves your computer),
-- **External access** is off (`Web search off · Paid escalation off · Outbound HTTP blocked`), and
-- **Audit log** shows **`Verified`** (every runtime, policy, and approval event is hash-chained and HMAC-signed).
+- **External access** is off (`Web search off · Paid escalation off · Outbound HTTP blocked`),
+- **Audit log** shows **`Verified (N chained events)`** (every runtime, policy, and approval event is hash-chained and HMAC-signed),
+- **Memory** is `Signed & client-isolated`, and
+- **Cloud budget** (`Local only (no cloud spend)`) and **MCP tools** (`None connected`) are off.
 
 *(Press `Esc` if you want to leave the interactive governance menu without adding a rule.)*
 
@@ -154,7 +170,7 @@ Verify that:
 | `/budget` | Set HMAC-signed daily/monthly USD spend caps and per-task approval thresholds if you ever turn on a cloud model. |
 | `/my-key` | Enrol a local, password-encrypted personal **Ed25519 signing key** to co-sign your approvals on top of Arturo's local HMAC secret. |
 | `/mcp` | Register read-only or owner-pinned external MCP tools (SHA-256 pinned, fail-closed, off by default). |
-| `/me` | View your active session, change your password (`/owner-password`), or invite a colleague (`/invite`). |
+| `/me` | View your active session, change your password (`/owner-password`), or invite a colleague (`/invite`). Run `/sign-in` at the start of a session so `/approve <task-id>` uses your signed-in identity automatically. |
 
 ---
 
@@ -174,10 +190,11 @@ From `cli/`, back up the Harbour Legal sandbox (Arturo auto-detects `.data/harbo
 ARTURO_DATA_DIRECTORY=.data/harbour npm run backup
 ```
 
-Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then verify the snapshot against its HMAC-signed SHA-256 manifest:
+Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then copy the **Backup saved** path from your receipt (inside quotes, so your shell does not misread special characters) to verify the snapshot against its HMAC-signed SHA-256 manifest:
 
 ```bash
-ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify <backup-folder-from-receipt>
+# Replace the quoted path with the "Backup saved" path printed above:
+ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify ".data/harbour/backups/arturo-backup-YYYY-MM-DDTHH-MM-SS-MMMZ"
 ```
 
 *(Notice that running plain `npm run backup` against an empty database refuses fail-closed so you never accidentally back up an empty folder and think you're protected. See [BACKUP_AND_RECOVERY.md](../../docs/BACKUP_AND_RECOVERY.md) for restore steps.)*
@@ -190,17 +207,21 @@ When you're ready to leave the sandbox and set up your own practice or business 
 npm run ui
 ```
 
+*(If you have already used Arturo in your default folder and want a brand-new database instead, start with a fresh folder such as `ARTURO_DATA_DIRECTORY=.data/my-practice npm run ui`.)*
+
 Inside Arturo, run:
 
 ```text
 /setup
 ```
 
-The four-step wizard walks you through:
-1. Naming your business, mission, owner password, and one-time recovery code (write the recovery code down).
-2. Creating your ongoing business areas (Functions) — e.g. *Client Intake*, *Routine Drafting*, *Practice Admin*.
-3. Staffing your team (AI workers + yourself as accountable human).
-4. Starting your first bounded task.
+The four-step wizard walks you through one screen at a time:
+1. **Step 1 of 4:** Business name, one-sentence mission, owner name, optional recovery email, hidden owner password, and one-time offline recovery code (write the recovery code down).
+2. **Step 2 of 4:** Keeping or skipping locally suggested ongoing Business Functions (choosing `1 AI allowed`, `2 People only`, or `3 Locked` for each — or naming your own).
+3. **Step 3 of 4:** Choosing `1 Just me` (or `2 Me and others`) and attaching an AI worker to each AI-allowed Function.
+4. **Step 4 of 4:** Writing your first bounded Task right away (`1`) or finishing setup for now (`3`).
+
+> **Tip for your first approval after `/setup`:** Arturo never guesses who is at the keyboard. Unless you run `/sign-in` first, include `--as "<your name>"` when approving — e.g. `/approve task-1 --as "<your name>"` — and confirm with your owner password when prompted.
 
 *(You can press `Esc` to pause `/setup` at any time and type `/setup` later to pick up where you left off. Once your business is set up, re-running `/setup` always asks before adding a second business.)*
 

@@ -25,7 +25,8 @@ run using the workflow run ID `/ask` printed:
 /timeline
 ```
 
-For each Task ID:
+Wait until each Task finishes, then inspect each Task ID via `/task` → `2`
+(**Look at one task in full**) or directly:
 
 ```text
 /task inspect <task-id>

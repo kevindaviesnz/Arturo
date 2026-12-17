@@ -14,10 +14,10 @@ The MVP is ready when a local user can define an Enterprise and Business Functio
 - [ ] Create, describe, and inspect a Business Function.
 - [ ] Start and inspect a Runtime.
 - [ ] Register AI and Human Workers with clear organisational role names.
-- [ ] Publish an Event or create a capability Job.
-- [ ] Inspect Functions with `/functions` and `/function <job-id>`.
+- [ ] Publish an Event or create a bounded Task.
+- [ ] Inspect Functions with `/functions` and `/function inspect "<name>"`.
 - [ ] Add a `require-approval` Governance policy and prove that matching work waits.
-- [ ] Approve or reject the governed Task with signed attribution.
+- [ ] Approve or reject the governed Task with signed attribution, then review via `/signoff`.
 - [ ] Create and complete a standalone Human Task.
 - [ ] Inspect `/events`, `/timeline`, `/memory`, and Function `/health`.
 - [ ] Confirm unverified model synthesis is not treated as authoritative evidence or autonomous learning.
@@ -28,6 +28,7 @@ The MVP is ready when a local user can define an Enterprise and Business Functio
 ```text
 /help
 /overview
+/setup
 /enterprise
 /function
 /add-ai-worker
@@ -38,11 +39,17 @@ The MVP is ready when a local user can define an Enterprise and Business Functio
 /event
 /task
 /tasks
+/signoff
+/sign-in
+/me
 /governance
 /approvals
 /approve
 /reject
 /model
+/budget
+/my-key
+/mcp
 /approval-status
 /create-human-task
 /human-tasks

@@ -29,10 +29,6 @@ const investorFacingPaths: readonly string[] = [
   "ARCHITECTURE.md",
   join("docs", "START_HERE.md"),
   join("docs", "ARTURO_BUILDS_ARTURO.md"),
-  ...readdirSync(join(repositoryRoot, "docs", "investor-scenarios"))
-    .filter((name) => name.endsWith(".md"))
-    .sort()
-    .map((name) => join("docs", "investor-scenarios", name)),
 ];
 
 function readInvestorFacingDocuments(): readonly DocumentationFile[] {

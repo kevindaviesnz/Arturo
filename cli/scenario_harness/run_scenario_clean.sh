@@ -39,7 +39,7 @@ usage: run_scenario_clean.sh <plan-file> <data-subdir> <transcript-out>
 example:
   bash scenario_harness/run_scenario_clean.sh \\
     scenario_harness/plans/016.plan governance016 \\
-    "docs/investor-scenarios/transcript governance"
+    "../scenario_testing/transcript governance.txt"
 USAGE
   exit 2
 fi

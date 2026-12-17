@@ -436,6 +436,33 @@ describe("handleTaskCreateCommand", () => {
     );
   });
 
+  it("refuses locked sensitive work by trigger word even when Function inference is ambiguous", () => {
+    const enterprise = createAndSaveEnterprise({ name: "Harbour Legal" });
+    createAndSaveBusinessFunctionDefinition({
+      id: `${enterprise.id}:intake`,
+      enterpriseId: enterprise.id,
+      label: "Client Intake",
+      objective: "Triage incoming client enquiries.",
+    });
+    createAndSaveBusinessFunctionDefinition({
+      id: `${enterprise.id}:advice`,
+      enterpriseId: enterprise.id,
+      label: "Client Advice",
+      objective: "Draft commercial advice.",
+    });
+
+    handleTaskCreateCommand([
+      "Triage today's enquiries: 1) shop lease question, 2) urgent court hearing next week.",
+      "--type",
+      "general",
+    ]);
+
+    expect(listJobs()).toHaveLength(0);
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining('Locked because this mentions "court" (Court work)')
+    );
+  });
+
   it("requires Enterprise scope before inference across Enterprises", () => {
     const first =
       createAndSaveEnterprise({
