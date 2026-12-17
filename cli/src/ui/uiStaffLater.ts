@@ -129,7 +129,8 @@ function actorOf(enterpriseId: string, as?: string): Account | undefined {
 export async function replyToLaterStaff(reply: string): Promise<readonly WorkStreamEntry[]> {
   if (!pending) return [];
   const trimmed = reply.trim();
-  if (trimmed.toLowerCase() === "q") {
+  const lower = trimmed.toLowerCase();
+  if (lower === "q" || lower === "quit" || lower === "exit") {
     pending = undefined;
     return [{ actor: "Arturo", label: "Staff.", body: wrapSetupText("The staff menu is closed. Nothing more was changed.") }];
   }
@@ -164,8 +165,10 @@ export async function replyToLaterStaff(reply: string): Promise<readonly WorkStr
       return [entry("Remove a worker.", formatWorkerPick())];
     }
     if (picked === 7) {
-      const enterpriseId = pending.enterpriseId;
-      pending = { stage: "menu", enterpriseId, as: pending.as };
+      // Hand control cleanly to the AI staffing-review flow; keeping `pending`
+      // open caused `isCommandMenuActive()` to swallow the subsequent "yes"/"no"
+      // replies before `handleStaffReviewReply` could see them.
+      pending = undefined;
       return await handleUiStaffCommand([]);
     }
     return startHandBackPick(pending.enterpriseId, pending.as);

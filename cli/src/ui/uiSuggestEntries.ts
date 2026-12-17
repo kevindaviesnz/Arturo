@@ -20,12 +20,19 @@ import { listBusinessFunctionDefinitions } from "../business/businessFunctionDef
 import { listStaffingAssignments } from "../staffing/staffingStore";
 import { getEnterpriseByIdOrName, listEnterprises } from "../enterprise/enterpriseStore";
 import { listWorkers } from "../control/workers";
+import { getPracticeSetting } from "../work/practiceSetting";
+import { formatWorkTypeMenu, type WorkTypeChoice } from "../work/workTypePick";
 import type { WorkStreamEntry } from "./uiState";
 
 export type PendingTaskSuggestions = {
+  readonly enterpriseId?: string;
+  readonly functionId?: string;
   readonly functionLabel: string;
   readonly enterpriseName: string;
   readonly suggestions: readonly TaskSuggestion[];
+  readonly selectedIndexes?: readonly number[];
+  readonly workTypeOptions?: readonly WorkTypeChoice[];
+  readonly morePage?: boolean;
 };
 
 let pendingTaskSuggestions:
@@ -316,6 +323,8 @@ export async function handleUiSuggestCommand(
         );
 
       pendingTaskSuggestions = {
+        enterpriseId: definition.enterpriseId,
+        functionId: definition.id,
         functionLabel: definition.label,
         enterpriseName: context.enterpriseName,
         suggestions,
@@ -382,15 +391,51 @@ function shouldQualifyEnterprise(): boolean {
   return listEnterprises().length > 1;
 }
 
+function buildSuggestWorkTypeMenu(
+  pending: PendingTaskSuggestions,
+  morePage = false
+) {
+  const practice = pending.enterpriseId
+    ? getPracticeSetting(pending.enterpriseId)
+    : undefined;
+  return formatWorkTypeMenu({
+    custom: practice?.customMatterTypes ?? [],
+    lawPractice: practice?.lawPractice ?? true,
+    functionId: pending.functionId,
+    morePage,
+  });
+}
+
+function pickSuggestWorkType(
+  reply: string,
+  options: readonly WorkTypeChoice[]
+): WorkTypeChoice | undefined {
+  const trimmed = reply.trim();
+  const numeric = Number(trimmed);
+  if (Number.isInteger(numeric) && numeric >= 1 && numeric <= options.length) {
+    return options[numeric - 1];
+  }
+  const lower = trimmed.toLowerCase();
+  return options.find(
+    (option) =>
+      option.id !== "__more__" &&
+      (option.id.toLowerCase() === lower || option.label.toLowerCase() === lower)
+  );
+}
+
 /**
  * Applies a confirmation reply to pending suggestions.
+ *
+ * After the operator chooses which suggested Tasks to create (e.g. `yes` or
+ * `1,3`), Arturo asks them to pick a work type from the fixed list before
+ * creating any Task so the person — never the model — chooses the work type.
  *
  * Returns undefined when nothing is pending, so ordinary input still falls
  * through to the other confirmation handlers.
  *
  * SIDE EFFECT:
- * - Clears pending suggestions.
- * - Creates Tasks through the supplied creator.
+ * - Updates or clears pending suggestions.
+ * - Creates Tasks through the supplied creator once a work type is chosen.
  */
 export function handleUiSuggestConfirmation(
   reply: string,
@@ -402,6 +447,81 @@ export function handleUiSuggestConfirmation(
     return undefined;
   }
 
+  // Stage 2: the operator already selected suggestions and is now picking the
+  // work type required by checkTaskStart.
+  if (pending.selectedIndexes && pending.workTypeOptions) {
+    const normalized = reply.trim().toLowerCase();
+    if (
+      normalized === "cancel" ||
+      normalized === "no" ||
+      normalized === "n" ||
+      normalized === "q" ||
+      normalized === "quit"
+    ) {
+      clearPendingTaskSuggestions();
+      return [{
+        actor: "Arturo",
+        label: "No Tasks created",
+        body: "The suggestions were discarded. Nothing was created.",
+      }];
+    }
+    if (normalized === "back" || normalized === "b") {
+      pendingTaskSuggestions = {
+        enterpriseId: pending.enterpriseId,
+        functionId: pending.functionId,
+        functionLabel: pending.functionLabel,
+        enterpriseName: pending.enterpriseName,
+        suggestions: pending.suggestions,
+      };
+      return [{
+        actor: "Arturo",
+        label: "Suggested Tasks",
+        body: formatTaskSuggestions(pending.functionLabel, pending.suggestions),
+      }];
+    }
+
+    const picked = pickSuggestWorkType(reply, pending.workTypeOptions);
+    if (!picked) {
+      return [{
+        actor: "Arturo",
+        label: "Work type",
+        body: `Reply with a number from 1 to ${pending.workTypeOptions.length} (or type "back" or "cancel").`,
+      }];
+    }
+    if (picked.id === "__more__") {
+      const nextMenu = buildSuggestWorkTypeMenu(pending, true);
+      pendingTaskSuggestions = {
+        ...pending,
+        workTypeOptions: nextMenu.options,
+        morePage: true,
+      };
+      return [{
+        actor: "Arturo",
+        label: "Work type",
+        body: nextMenu.body,
+      }];
+    }
+
+    const selectedIndexes = pending.selectedIndexes;
+    clearPendingTaskSuggestions();
+
+    return selectedIndexes.map((index) => {
+      const suggestion = pending.suggestions[index];
+
+      return createTask([
+        suggestion.outcome,
+        "--function",
+        pending.functionLabel,
+        "--type",
+        picked.id,
+        ...(shouldQualifyEnterprise()
+          ? ["--enterprise", pending.enterpriseName]
+          : []),
+      ]);
+    });
+  }
+
+  // Stage 1: choosing which suggested Tasks to create.
   const selection =
     parseSuggestionSelection(
       reply,
@@ -426,21 +546,17 @@ export function handleUiSuggestConfirmation(
     }];
   }
 
-  clearPendingTaskSuggestions();
+  const menu = buildSuggestWorkTypeMenu(pending, false);
+  pendingTaskSuggestions = {
+    ...pending,
+    selectedIndexes: selection,
+    workTypeOptions: menu.options,
+    morePage: false,
+  };
 
-  return selection.map(
-    (index) => {
-      const suggestion =
-        pending.suggestions[index];
-
-      return createTask([
-        suggestion.outcome,
-        "--function",
-        pending.functionLabel,
-        ...(shouldQualifyEnterprise()
-          ? ["--enterprise", pending.enterpriseName]
-          : []),
-      ]);
-    }
-  );
+  return [{
+    actor: "Arturo",
+    label: "Work type",
+    body: menu.body,
+  }];
 }

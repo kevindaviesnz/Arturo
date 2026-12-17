@@ -1,10 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clearPendingTaskSuggestions,
   formatSuggestionFailureBody,
   formatTaskSuggestions,
+  handleUiSuggestCommand,
+  handleUiSuggestConfirmation,
   parseSuggestionSelection,
+  readPendingTaskSuggestions,
   SUGGESTION_ATTEMPTS,
 } from "./uiSuggestEntries";
+import { clearEnterprises, createAndSaveEnterprise } from "../enterprise/enterpriseStore";
+import { clearBusinessFunctionDefinitions, createAndSaveBusinessFunctionDefinition } from "../business/businessFunctionDefinitionStore";
+import { clearPracticeSettings } from "../work/practiceSetting";
+import * as llmClient from "../llm/llmClient";
 
 const suggestions = [
   { title: "Draft a letter", outcome: "Draft it.", reason: "Needed.", recurring: false, requiredInputs: [] },
@@ -100,5 +108,123 @@ describe("formatSuggestionFailureBody", () => {
 
     expect(body).toContain("could not reach the model provider");
     expect(body).not.toContain("/task create");
+  });
+});
+
+describe("handleUiSuggestConfirmation work-type pick", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearPendingTaskSuggestions();
+    clearBusinessFunctionDefinitions();
+    clearPracticeSettings();
+    clearEnterprises();
+  });
+
+  it("asks the person to pick a work type after selecting suggestions, then passes --type to createTask", async () => {
+    const enterprise = createAndSaveEnterprise({
+      name: "AI Venture Capital",
+      mission: "Provide funding for AI startups.",
+    });
+    createAndSaveBusinessFunctionDefinition({
+      id: `${enterprise.id}:startup-id`,
+      enterpriseId: enterprise.id,
+      label: "Startup Identification",
+      objective: "Identify and evaluate AI startups.",
+    });
+
+    vi.spyOn(llmClient, "generateWithConfiguredLlm").mockResolvedValue({
+      response: JSON.stringify({
+        suggestions: [
+          {
+            title: "Evaluate AI Startup Criteria",
+            outcome: "Develop evaluation criteria for AI startups.",
+            reason: "Needed for screening.",
+            recurring: false,
+            requiredInputs: [],
+          },
+          {
+            title: "List Potential Startups",
+            outcome: "Draft a screening checklist for new AI startups.",
+            reason: "Regular pipeline.",
+            recurring: true,
+            requiredInputs: [],
+          },
+        ],
+      }),
+      model: "test-model",
+    } as Awaited<ReturnType<typeof llmClient.generateWithConfiguredLlm>>);
+
+    const suggested = await handleUiSuggestCommand(undefined, undefined);
+    expect(suggested.label).toBe("Suggested Tasks");
+    expect(readPendingTaskSuggestions()?.suggestions).toHaveLength(2);
+
+    const createdCalls: Array<readonly string[]> = [];
+    const fakeCreate = (args: readonly string[]) => {
+      createdCalls.push(args);
+      return { actor: "Arturo" as const, label: "Task created", body: args[0] ?? "" };
+    };
+
+    // Step 1: accept all suggestions -> asks for work type instead of failing with missing --type
+    const typePrompt = handleUiSuggestConfirmation("yes", fakeCreate);
+    expect(typePrompt).toHaveLength(1);
+    expect(typePrompt?.[0].label).toBe("Work type");
+    expect(typePrompt?.[0].body).toContain("What kind of work is this?");
+    expect(createdCalls).toHaveLength(0);
+
+    // "back" returns to the suggestion list
+    const back = handleUiSuggestConfirmation("back", fakeCreate);
+    expect(back?.[0].label).toBe("Suggested Tasks");
+    expect(readPendingTaskSuggestions()?.selectedIndexes).toBeUndefined();
+
+    // Pick just #1, then choose "general" work type
+    const typePromptAgain = handleUiSuggestConfirmation("1", fakeCreate);
+    expect(typePromptAgain?.[0].label).toBe("Work type");
+
+    const created = handleUiSuggestConfirmation("general", fakeCreate);
+    expect(created).toHaveLength(1);
+    expect(created?.[0].label).toBe("Task created");
+    expect(createdCalls).toEqual([[
+      "Develop evaluation criteria for AI startups.",
+      "--function",
+      "Startup Identification",
+      "--type",
+      "general",
+    ]]);
+    expect(readPendingTaskSuggestions()).toBeUndefined();
+  });
+
+  it("discards pending suggestions cleanly when cancelled at the work-type step", async () => {
+    const enterprise = createAndSaveEnterprise({ name: "AI Venture Capital" });
+    createAndSaveBusinessFunctionDefinition({
+      id: `${enterprise.id}:startup-id`,
+      enterpriseId: enterprise.id,
+      label: "Startup Identification",
+      objective: "Identify AI startups.",
+    });
+
+    vi.spyOn(llmClient, "generateWithConfiguredLlm").mockResolvedValue({
+      response: JSON.stringify({
+        suggestions: [
+          {
+            title: "Evaluate Criteria",
+            outcome: "Develop evaluation criteria.",
+            reason: "Screening.",
+            recurring: false,
+            requiredInputs: [],
+          },
+        ],
+      }),
+      model: "test-model",
+    } as Awaited<ReturnType<typeof llmClient.generateWithConfiguredLlm>>);
+
+    await handleUiSuggestCommand(undefined, undefined);
+    const fakeCreate = vi.fn();
+    const askType = handleUiSuggestConfirmation("yes", fakeCreate);
+    expect(askType?.[0].label).toBe("Work type");
+
+    const cancelled = handleUiSuggestConfirmation("cancel", fakeCreate);
+    expect(cancelled?.[0].label).toBe("No Tasks created");
+    expect(fakeCreate).not.toHaveBeenCalled();
+    expect(readPendingTaskSuggestions()).toBeUndefined();
   });
 });

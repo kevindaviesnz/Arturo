@@ -11,6 +11,7 @@ import { runtimeDb } from "../storage/runtimeDatabase";
 import { addEnterprisePerson as addPersonFromPage, setUpEnterpriseArea as setUpAreaFromPage } from "../testing/cliTestSetup";
 import { clearLaterStaff, formatSignerPick, isLaterStaffActive, replyToLaterStaff, startLaterStaffMenu } from "./uiStaffLater";
 import { handleUiCommand } from "./uiCommandHandlers";
+import * as uiStaffingEntries from "./uiStaffingEntries";
 
 const flat = (entries: readonly { body?: string }[]) =>
   entries.map((entry) => entry.body ?? "").join("\n").replace(/\s+/g, " ");
@@ -105,5 +106,25 @@ describe("later staff menu", () => {
     expect(isLaterStaffActive()).toBe(true);
     expect(flat(entries)).toContain("Add an AI worker");
     expect(flat(entries)).toContain("Have AI workers suggested");
+  });
+
+  it("closes the staff menu when handing off to option 7 (Have AI workers suggested) and accepts exit", async () => {
+    const staffSpy = vi.spyOn(uiStaffingEntries, "handleUiStaffCommand").mockResolvedValue([
+      { actor: "Arturo", label: "Worker one of one", body: "Add Analyst? Reply yes to add, no to skip, or ESC to stop." },
+    ]);
+
+    startLaterStaffMenu({ enterpriseId, as: "Amy Wise" });
+    expect(isLaterStaffActive()).toBe(true);
+
+    const handedOff = await replyToLaterStaff("7");
+    expect(staffSpy).toHaveBeenCalledWith([]);
+    expect(isLaterStaffActive()).toBe(false);
+    expect(flat(handedOff)).toContain("Reply yes to add");
+
+    startLaterStaffMenu({ enterpriseId, as: "Amy Wise" });
+    expect(isLaterStaffActive()).toBe(true);
+    const exited = await replyToLaterStaff("exit");
+    expect(isLaterStaffActive()).toBe(false);
+    expect(flat(exited)).toContain("staff menu is closed");
   });
 });
