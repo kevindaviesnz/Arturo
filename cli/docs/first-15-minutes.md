@@ -139,7 +139,7 @@ Now try a mixed morning-intake batch where one item touches a locked area (a cou
 /task "Triage today's enquiries: 1) shop lease question, 2) urgent court hearing next week." --type general
 ```
 
-**Verify:** Arturo refuses **before** creating any task or calling any AI model. It names the exact trigger word (`"hearing"` / `Court work`) and tells you to handle that item yourself (or track it with `/create-human-task`) and re-run `/task` with just the routine items.
+**Verify:** Arturo refuses **before** creating any task or calling any AI model. It names the exact trigger word (`"court"` / `Court work`) and tells you to handle that item yourself (or track it with `/create-human-task`) and re-run `/task` with just the routine items.
 
 *(Tip: you can also try `/ask "sort my overnight enquiries and flag anything urgent"` to have Arturo propose a workflow plan — even if your local model replies in plain prose, Arturo falls back cleanly to a single-step plan.)*
 
@@ -155,8 +155,10 @@ Check the live governance dashboard:
 
 Verify that:
 - **Model boundary** is `Local only` (nothing leaves your computer),
-- **External access** is off (`Web search off · Paid escalation off · Outbound HTTP blocked`), and
-- **Audit log** shows **`Verified`** (every runtime, policy, and approval event is hash-chained and HMAC-signed).
+- **External access** is off (`Web search off · Paid escalation off · Outbound HTTP blocked`),
+- **Audit log** shows **`Verified (N chained events)`** (every runtime, policy, and approval event is hash-chained and HMAC-signed),
+- **Memory** is `Signed & client-isolated`, and
+- **Cloud budget** (`Local only (no cloud spend)`) and **MCP tools** (`None connected`) are off.
 
 *(Press `Esc` if you want to leave the interactive governance menu without adding a rule.)*
 
@@ -188,10 +190,11 @@ From `cli/`, back up the Harbour Legal sandbox (Arturo auto-detects `.data/harbo
 ARTURO_DATA_DIRECTORY=.data/harbour npm run backup
 ```
 
-Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then verify the snapshot against its HMAC-signed SHA-256 manifest:
+Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then copy the **Backup saved** path from your receipt (inside quotes, so your shell does not misread special characters) to verify the snapshot against its HMAC-signed SHA-256 manifest:
 
 ```bash
-ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify <backup-folder-from-receipt>
+# Replace the quoted path with the "Backup saved" path printed above:
+ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify ".data/harbour/backups/arturo-backup-YYYY-MM-DDTHH-MM-SS-MMMZ"
 ```
 
 *(Notice that running plain `npm run backup` against an empty database refuses fail-closed so you never accidentally back up an empty folder and think you're protected. See [BACKUP_AND_RECOVERY.md](../../docs/BACKUP_AND_RECOVERY.md) for restore steps.)*
@@ -203,6 +206,8 @@ When you're ready to leave the sandbox and set up your own practice or business 
 ```bash
 npm run ui
 ```
+
+*(If you have already used Arturo in your default folder and want a brand-new database instead, start with a fresh folder such as `ARTURO_DATA_DIRECTORY=.data/my-practice npm run ui`.)*
 
 Inside Arturo, run:
 

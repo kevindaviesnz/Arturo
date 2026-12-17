@@ -17,6 +17,7 @@ import { labelForWorkType } from "../work/workTypePick";
 import {
   checkTaskStart,
   formatFirstGoAheadLines,
+  refusePersonRequestByWordLock,
   type TaskStartOrigin,
   type TaskStartRefusalCode,
 } from "../task/taskStartCheck";
@@ -1077,6 +1078,16 @@ export function createTask(
       parsed.options
     );
   if (!jobResolution.ok) {
+    // Locked sensitive work (e.g. court hearing, will) is refused across every
+    // Function, so surface the exact lock message immediately instead of asking
+    // the operator to pick a Function first.
+    const earlyOrigin: TaskStartOrigin = internal.origin ?? (internal.passOnClaim ? "pass-on" : "person");
+    if (earlyOrigin === "person") {
+      const wordLocked = refusePersonRequestByWordLock(parsed.options.request);
+      if (wordLocked && !wordLocked.ok) {
+        return { created: false, code: wordLocked.code, message: wordLocked.message };
+      }
+    }
     return refuse(jobResolution.message);
   }
 
