@@ -121,3 +121,13 @@ it("does not assign new workflow steps to busy or offline Workers", () => {
  ])?.name).toBe("Ready Researcher");
  expect(findHumanOperatorWorker([{name:"Offline",kind:"human",archetype:"operator",availability:"offline",run}])).toBeUndefined();
 });
+
+it("resolves an operator step to an available human owner/guardian when no operator-archetype human exists", () => {
+  const run = function* () { return {}; };
+  expect(
+    findWorkerForStep(
+      { archetype: "operator", instruction: "Review the plan" },
+      [{ name: "Kevin Davies", kind: "human", archetype: "guardian", availability: "available", run }]
+    )?.name
+  ).toBe("Kevin Davies");
+});
