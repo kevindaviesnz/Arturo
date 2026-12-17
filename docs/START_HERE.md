@@ -179,11 +179,9 @@ Arturo does not:
 
 ## Try the smallest demonstration
 
-- Start with the [First 15 Minutes guide (Solo Professional · v1.0.1)](../cli/docs/first-15-minutes.md) using the pre-seeded Harbour Legal sandbox (`npm run try`).
-- Or walk through the five-minute
-  [BrightPath Studio demonstration](./investor-scenarios/01_BRIGHTPATH_BASIC.md)
-  to build one Enterprise, one ongoing Function, one AI Worker, and one Task
-  from scratch.
+Start with the
+[First 15 Minutes guide (Solo Professional · v1.0.1)](../cli/docs/first-15-minutes.md)
+using the pre-seeded Harbour Legal sandbox (`npm run try`).
 
 For installation, read
 [Getting started](../cli/docs/getting_started.md).

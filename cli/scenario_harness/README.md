@@ -8,10 +8,8 @@ produce the paired transcripts under `scenario_testing/`.
 Plans numbered `001`–`050` pair with `cli/docs/scenarios/`. The named plans
 cover the two things that need re-checking after any UX change:
 
-- `investor-0*.plan` — the demonstrations in `docs/investor-scenarios/`, driven
-  the way the scripts tell a presenter to drive them. Run these before any
-  investor meeting; both scenarios 1 and 3 were once broken in a way only a
-  live run exposed.
+- `investor-0*.plan` — progressive demonstration plans driven through the
+  terminal. Run these before any live presentation to verify end-to-end flows.
 - `switch-free-*.plan`, `model-is-not-a-switch.plan` — every guided menu, the
   edit flows, the file flows, and the rule that the model can only be chosen
   with `/model`. Run these after changing any command surface.
