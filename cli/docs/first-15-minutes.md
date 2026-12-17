@@ -72,19 +72,19 @@ Arturo records your approval and binds a cryptographic hash of the exact task in
 
 > **Important boundary:** `/approve` only authorises the AI worker to **start**. It is **not** approval of what the AI goes on to write.
 
-Wait a few seconds for the local model to finish, then check progress:
+The clause-by-clause review runs all 11 clauses individually, so on a local model it can take **1–5 minutes** depending on your machine. Run `/tasks` until `Status` changes from `Running` to `Completed`:
 
 ```text
 /tasks
 ```
 
-Once `task-1` shows as finished, inspect the full record using `/task` → `2` (**Look at one task in full**), or run directly:
+Once `task-1` shows **`Completed`**, inspect the full record using `/task` → `2` (**Look at one task in full**), or run directly:
 
 ```text
 /task inspect task-1
 ```
 
-*(If `Status` still says `Running` with `No output yet.`, wait a few seconds and check again.)*
+*(If `Status` still says `Running` with `No output yet.`, give the local model a little more time and check `/tasks` again.)*
 
 Notice the provenance lines at the top: Arturo explicitly labels the output as written by an AI model and not yet checked by a person. Any unsigned draft saved to disk is quarantined in `~/Arturo drafts (unsigned)/` — never mixed with signed-off work.
 
@@ -99,9 +99,9 @@ Now review the finished draft through the sign-off gate:
 ```
 
 1. Pick `1` to open `task-1`.
-2. Read the **`Check before signing:`** callout (figures, dates, placeholders, and assumptions detected in the draft) and the full draft text underneath.
+2. Read the **`Check before signing`** summary (figures, terms, and assumptions detected in the draft) and the draft preview underneath. *(Long drafts cut off at 120 lines in `/signoff` — run `/task inspect task-1` if you want to read the full text before deciding. Read the reasoning critically: local models can misread a clause such as an asymmetric liability cap, which is why Arturo keeps a person in charge of sign-off.)*
 3. Choose what to do:
-   - Reply **`yes`** to sign it off as Principal Lawyer. Arturo records a separate signed-off hash of the exact result and exports a private (`0600`), HMAC-verified copy to `~/Arturo signed-off/`.
+   - Reply **`yes`** to sign it off as Principal Lawyer. Arturo records a separate signed-off hash of the exact result and exports a private (`0600`), HMAC-verified copy to `~/Arturo signed-off/Harbour-Legal/...`.
    - Or reply **`set aside`** if the draft isn't good enough — Arturo asks for a short reason, marks the result as not accepted on the audit record, and exports **nothing**.
 
 ### Verify the audit trail
@@ -111,11 +111,11 @@ Now review the finished draft through the sign-off gate:
 ```
 
 You should see separate, plain-English entries for:
-- approval to start (`released to run, result not signed off`),
+- approval to start (`Task approved`: `released to run, result not signed off`),
 - unsigned draft saved (`Unsigned draft saved (not signed off)` — never called `"exported"`), and
-- your sign-off (or set-aside).
+- your sign-off (`Task result signed off` + `Task signed off exported`) or set-aside.
 
-Run `/overview` again — `task-1` now shows as `signed off` (or `set aside`), never falsely lumped into a vague `"done"` count.
+Run `/overview` again — `Work` now shows `1 signed off (1 total)` (or set aside), never falsely lumped into a vague `"done"` count.
 
 ---
 
