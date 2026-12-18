@@ -12,6 +12,8 @@ For explicit server or CI control, you may optionally set a unique
 untracked local environment, or configure `APPROVAL_SIGNING_SECRET_FILE`, then
 restart Arturo.
 
+Finish the [first 15 minutes](../first-15-minutes.md) guide first (Arturo installed, local model available). This exercise creates its own Enterprise in a throwaway data directory; it does not create an ongoing Function — use `/setup` for real work.
+
 ## Commands
 
 *(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory.)*

@@ -36,7 +36,7 @@ Cross-Enterprise Delegation is not supported by the current CLI.
 Replace the names with Functions in your own state:
 
 ```text
-/delegation request "Prepare a short evidence gap list" --from "Product Safety" --to "Evidence Review"
+/delegation request "Prepare a short evidence gap list" --from "Product Safety" --to "Evidence Gathering"
 ```
 
 Then inspect the record:
@@ -67,7 +67,7 @@ A good request is:
 - sent to a suitable Function; and
 - connected to a real owner.
 
-The Product Safety Function still owns its safety outcome. Evidence Review only
+The Product Safety Function still owns its safety outcome. Evidence Gathering only
 owns the delegated evidence check.
 
 ## Common mistakes

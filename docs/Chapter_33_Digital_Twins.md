@@ -1,9 +1,9 @@
 # Chapter 33 — Digital Twins
 
 > **Note:** Current Arturo can review a supplied snapshot. It
-> does not keep a live, synchronized copy of a company or physical machine.
+> does not keep a live, synchronised copy of a company or physical machine.
 
-*A dashboard is not a twin, a model summary is not synchronized state, and a hypothetical answer is not a prediction.*
+*A dashboard is not a twin, a model summary is not synchronised state, and a hypothetical answer is not a prediction.*
 
 ## Current versus target architecture
 
@@ -22,7 +22,7 @@ Use only fictional or non-sensitive information.
 
 ## Starting state
 
-Chapters 36–38 evolved `Harbour Studio Sandbox`, rehearsed a v2 migration, and ran tabletop scenarios. Chapter 33 asks whether Arturo now holds a continuously synchronized representation of that Enterprise.
+Chapters 30–32 evolved `Harbour Studio Sandbox`, rehearsed a v2 migration, and ran tabletop scenarios. Chapter 33 asks whether Arturo now holds a continuously synchronised representation of that Enterprise.
 
 It does not.
 
@@ -60,13 +60,13 @@ The referent is the real thing represented by the twin:
 - a customer-service operation; or
 - another bounded system.
 
-“The whole organization” is usually too vague. Define ownership and boundary precisely.
+“The whole organisation” is usually too vague. Define ownership and boundary precisely.
 
 ### 2. Which state is mirrored?
 
 Examples include:
 
-- organizational definitions and Runtime states;
+- organisational definitions and Runtime states;
 - queues and resource capacity;
 - physical measurements;
 - financial balances;
@@ -78,7 +78,7 @@ Current Arturo records only its own application concepts. It does not automatica
 
 ### 3. Which system is authoritative for each field?
 
-Arturo's Event log is not automatically the source of truth. A ledger may be authoritative for a payment, an MES for a work order, an identity provider for a user, an EHR for a clinical record, or a repository for an artifact version.
+Arturo's Event log is not automatically the source of truth. A ledger may be authoritative for a payment, an MES for a work order, an identity provider for a user, an EHR for a clinical record, or a repository for an artefact version.
 
 A twin needs field-level source ownership and conflict resolution. “Latest Event wins” is unsafe when sources have different authority.
 
@@ -95,13 +95,13 @@ A twin must expose:
 - completeness; and
 - last successful reconciliation.
 
-Without these, “synchronized” is an unsupported claim.
+Without these, “synchronised” is an unsupported claim.
 
 ### 5. What may the twin do?
 
 An analytical twin can be read-only. A control twin may influence the referent, which creates a much higher safety and authorization burden.
 
-Current Arturo snapshot analysis must remain advisory. Worker chat is read-only, and no chapter should imply that a twin can apply a change, operate equipment, move money, contact people, or authorize release.
+Current Arturo snapshot analysis must remain advisory. Worker chat is read-only, and no chapter should imply that a twin can apply a change, operate equipment, move money, contact people, or authorise release.
 
 ## Snapshot review: the supported exercise
 
@@ -134,13 +134,13 @@ Use a small schema in your design notes:
 }
 ```
 
-Do not invent counts. Copy what the commands display and preserve the capture time. The schema remains an external artifact; Arturo does not validate or store it as a Snapshot entity.
+Do not invent counts. Copy what the commands display and preserve the capture time. The schema remains an external artefact; Arturo does not validate or store it as a Snapshot entity.
 
 ## 2. Record authorization for snapshot analysis
 
 ```text
 /create-human-task "Review studio snapshot exercise" "Confirm that the proposed snapshot uses non-sensitive Arturo metadata, is explicitly non-atomic, cannot control live state, and will be used only to identify missing evidence and freshness risks."
-/complete-human-task <snapshot-proposal-task-id> "Approved as a read-only snapshot review. Do not call it a Digital Twin or use it to authorize configuration changes." --as "Studio Decision Owner"
+/complete-human-task <snapshot-proposal-task-id> "Approved as a read-only snapshot review. Do not call it a Digital Twin or use it to authorise configuration changes." --as "Studio Decision Owner"
 /human-task <snapshot-proposal-task-id>
 ```
 
@@ -149,7 +149,7 @@ Create the task first and substitute the returned ID.
 ## 3. Add a bounded observation capability
 
 ```text
-/function create "Operational Snapshot Review Function" --enterprise "Harbour Studio Sandbox" --objective "Review supplied, timestamped, non-sensitive organizational snapshots for incompleteness, staleness, contradictions, and unsupported conclusions."
+/function create "Operational Snapshot Review Function" --enterprise "Harbour Studio Sandbox" --objective "Review supplied, timestamped, non-sensitive organisational snapshots for incompleteness, staleness, contradictions, and unsupported conclusions."
 
 /add-ai-worker "Studio Snapshot Observer" --archetype observer
 /workers inspect "Studio Snapshot Observer"
@@ -172,7 +172,7 @@ Do not publish fake synchronization Events merely to make the Runtime appear liv
 Replace the angle-bracket values with the counts and timestamp you actually observed:
 
 ```text
-/task-cap --capability monitoring --bounded-task "Review this non-atomic snapshot only: snapshot_id=studio-snapshot-001; captured_at=<actual-time>; functions=<count>; workers=<count>; jobs=<count>; pending_approvals=<count>. Source commands were run sequentially. Identify missing state, possible contradictions, freshness limits, authoritative-source questions, and conclusions that cannot be drawn. Do not call it synchronized or predict outcomes."
+/task create "Review this non-atomic snapshot only: snapshot_id=studio-snapshot-001; captured_at=<actual-time>; functions=<count>; workers=<count>; jobs=<count>; pending_approvals=<count>. Source commands were run sequentially. Identify missing state, possible contradictions, freshness limits, authoritative-source questions, and conclusions that cannot be drawn. Do not call it synchronised or predict outcomes." --type general
 /task inspect <snapshot-task-id>
 ```
 
@@ -204,7 +204,7 @@ These calculations describe observed metadata changes. They do not identify ever
 Ask the Observer to critique the comparison, supplying actual sanitized values:
 
 ```text
-/task-cap --capability monitoring --bounded-task "Compare snapshot A and B using only these supplied values: A captured_at=<time-a>, jobs=<a-jobs>, approvals=<a-approvals>; B captured_at=<time-b>, jobs=<b-jobs>, approvals=<b-approvals>. Separate arithmetic differences from explanations, list missing transitions, and do not infer causality."
+/task create "Compare snapshot A and B using only these supplied values: A captured_at=<time-a>, jobs=<a-jobs>, approvals=<a-approvals>; B captured_at=<time-b>, jobs=<b-jobs>, approvals=<b-approvals>. Separate arithmetic differences from explanations, list missing transitions, and do not infer causality." --type general
 /task inspect <comparison-task-id>
 ```
 
@@ -285,7 +285,7 @@ An Event-driven architecture can feed a Twin, but only if the Event system suppl
 - reconciliation with authoritative state; and
 - access and purpose controls.
 
-Current Arturo Events are useful operational records, but free-text organizational Events and internal Runtime Events do not establish all those properties.
+Current Arturo Events are useful operational records, but free-text organisational Events and internal Runtime Events do not establish all those properties.
 
 Publishing an Event also changes the live Arturo record and may prompt running Runtimes to create Tasks. It is not a safe Twin synchronization test.
 
@@ -336,19 +336,19 @@ Drift occurs when the representation and referent diverge. Causes include:
 - identifier mismatch;
 - deletion or correction not propagated;
 - model parameter drift; and
-- changed real-world behavior.
+- changed real-world behaviour.
 
 A real Twin needs periodic reconciliation against authoritative snapshots, not confidence that the Event stream “probably worked.” Drift thresholds should be tied to permitted uses and should fail closed for consequential action.
 
 ## Enterprise twins versus physical twins
 
-An Enterprise twin models organizational state and behavior. A physical twin may model geometry, forces, wear, temperature, control state, and failure modes.
+An Enterprise twin models organisational state and behaviour. A physical twin may model geometry, forces, wear, temperature, control state, and failure modes.
 
 Arturo supports neither as a first-class Twin. In particular, it has no sensor, robot, equipment, or PLC Worker types and no real-time industrial integration. Never interpret Runtime Health or an Observer response as machine condition or permission to operate equipment.
 
-## Ecosystem twins and organizational boundaries
+## Ecosystem twins and organisational boundaries
 
-The current CLI does not support cross-Enterprise delegation or an ecosystem Twin. Enterprise records are not isolated tenants, and global Workers can match capabilities across organizational names.
+The current CLI does not support cross-Enterprise delegation or an ecosystem Twin. Enterprise records are not isolated tenants, and global Workers can match capabilities across organisational names.
 
 A future ecosystem Twin must not become a surveillance backdoor. Each participant needs:
 
@@ -380,7 +380,7 @@ Before a Twin can influence a real system, require:
 8. command acknowledgement and outcome verification;
 9. emergency stop and manual override;
 10. complete audit and incident response; and
-11. safe behavior when the Twin is stale, unavailable, or wrong.
+11. safe behaviour when the Twin is stale, unavailable, or wrong.
 
 Current Arturo's Worker chat and Simulator output perform no external action. Keep that boundary.
 
@@ -404,7 +404,7 @@ The following commands illustrate a possible future interface. **Do not enter th
 
 ```text
 # NOT IMPLEMENTED
-/twin create --enterprise "Harbour Studio Sandbox" --mode read-only --sources "arturo,artifact-repository"
+/twin create --enterprise "Harbour Studio Sandbox" --mode read-only --sources "arturo,artefact-repository"
 
 # NOT IMPLEMENTED
 /twin inspect <twin-id> --show-freshness --show-fidelity --show-drift
@@ -446,7 +446,7 @@ Arturo currently does **not** provide:
 
 **Calling `/overview` a Digital Twin.** It is an operational summary of selected Arturo records.
 
-**Calling an Observer summary synchronized state.** The Worker only interprets supplied context.
+**Calling an Observer summary synchronised state.** The Worker only interprets supplied context.
 
 **Treating Events as complete truth.** External authoritative sources and unrecorded activity may differ.
 
@@ -498,7 +498,7 @@ bounded referent + authoritative sources + typed state + synchronization
                   + governance + safe failure + measured permitted uses
 ```
 
-The right question is not “Do we have a Twin?” It is “For which decision, against which authoritative state, at what freshness and measured fidelity, under whose authority, with what failure behavior?”
+The right question is not “Do we have a Twin?” It is “For which decision, against which authoritative state, at what freshness and measured fidelity, under whose authority, with what failure behaviour?”
 
 ## Looking ahead
 

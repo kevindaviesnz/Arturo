@@ -4,7 +4,7 @@
 > contracts, and delivery rules before they can safely work together. Arturo
 > does not yet provide that federation system.
 
-*Federation coordinates independent organizations through explicit agreements; it does not turn several Enterprise records into a trusted network.*
+*Federation coordinates independent organisations through explicit agreements; it does not turn several Enterprise records into a trusted network.*
 
 ## Current versus target architecture
 
@@ -12,7 +12,7 @@ Arturo can persist more than one Enterprise record. The current implementation d
 
 - a Federation, Membership, Standard, Agreement, Ratification, Message, Credential, or Settlement entity;
 - Enterprise-isolated tenancy;
-- authenticated organization identity;
+- authenticated organisation identity;
 - cross-Enterprise delegation;
 - cross-Enterprise Event delivery;
 - shared contract schemas;
@@ -26,7 +26,7 @@ This chapter demonstrates the boundary using fictional Enterprises and an extern
 
 ## Starting state
 
-`Harbour Studio Sandbox` needs independent accessibility advice but should not grant an external organization control over its internal Runtimes, Workers, or release decisions.
+`Harbour Studio Sandbox` needs independent accessibility advice but should not grant an external organisation control over its internal Runtimes, Workers, or release decisions.
 
 The proposed network has two fictional participants:
 
@@ -84,13 +84,13 @@ These are records in the same Arturo installation. They are not isolated tenants
 /workers
 ```
 
-Worker records are global and are not owned by either Enterprise. Their names and capabilities do not verify identity, employment, authority, independence, conflicts, organizational mandate, or signing power.
+Worker records are global and are not owned by either Enterprise. Their names and capabilities do not verify identity, employment, authority, independence, conflicts, organisational mandate, or signing power.
 
 That means these records can support a tabletop exercise but cannot establish multi-party ratification.
 
 ## 3. Define the candidate shared contract externally
 
-Use a typed design artifact outside Arturo.
+Use a typed design artefact outside Arturo.
 
 ### v1 request
 
@@ -127,9 +127,9 @@ The design should also define:
 - required and optional fields;
 - semantic meaning;
 - timestamps and time zones;
-- organization and message identity;
+- organisation and message identity;
 - correlation and idempotency;
-- error and retry behavior;
+- error and retry behaviour;
 - authentication and signatures;
 - confidentiality and data classification;
 - retention, correction, and deletion;
@@ -141,7 +141,7 @@ Arturo does not validate or transmit these JSON documents.
 ## 4. Record authorization for standards analysis
 
 ```text
-/create-human-task "Authorize synthetic federation standards analysis" "Review the fictional v1 request and response contract. Authorize advisory compatibility analysis only. Do not authorize data sharing, cross-Enterprise execution, external communication, or ratification."
+/create-human-task "Authorize synthetic federation standards analysis" "Review the fictional v1 request and response contract. Authorize advisory compatibility analysis only. Do not authorise data sharing, cross-Enterprise execution, external communication, or ratification."
 /complete-human-task <standards-authorization-task-id> "Authorized for synthetic analysis only. Each participant must review independently, and no Arturo record constitutes legal agreement." --as "Studio Federation Reviewer"
 /human-task <standards-authorization-task-id>
 ```
@@ -150,12 +150,12 @@ Create the task first and substitute the returned ID.
 
 ## 5. Run bounded compatibility analysis
 
-Do not attach an organization-scoped Governance policy to this direct `/task-cap` example. With multiple active Enterprises, a direct capability Task may not have an unambiguous Enterprise context; organization-scoped policy evaluation can therefore deny ambiguous work rather than prove federation-aware Governance.
+Do not attach an organisation-scoped Governance policy to this direct `/task create` example. With multiple active Enterprises, a direct capability Task may not have an unambiguous Enterprise context; organisation-scoped policy evaluation can therefore deny ambiguous work rather than prove federation-aware Governance.
 
 Run an advisory Task using the unique global capability:
 
 ```text
-/task-cap --capability analysis --bounded-task "Analyze this fictional federation contract: request fields schema, version, request_id, artifact_id, artifact_version, evidence_status, question; response fields schema, version, request_id, response_id, evidence_status, questions, limitations, decision_authority=none. Identify ambiguous semantics, compatibility risks, identity and authorization gaps, privacy risks, failure handling, versioning needs, ratification questions, and evidence required from each participant. Do not claim agreement, transmit data, or invent legal requirements."
+/task create "Analyze this fictional federation contract: request fields schema, version, request_id, artifact_id, artifact_version, evidence_status, question; response fields schema, version, request_id, response_id, evidence_status, questions, limitations, decision_authority=none. Identify ambiguous semantics, compatibility risks, identity and authorization gaps, privacy risks, failure handling, versioning needs, ratification questions, and evidence required from each participant. Do not claim agreement, transmit data, or invent legal requirements." --type general
 /task inspect <standards-analysis-task-id>
 ```
 
@@ -181,13 +181,13 @@ Verify that no new delegation was created. Existing same-Enterprise delegations 
 /delegation list
 ```
 
-This rejection is safer than pretending a local Task is a trusted inter-organizational exchange.
+This rejection is safer than pretending a local Task is a trusted inter-organisational exchange.
 
 ## 7. Understand why Events are not federation messages
 
 `/event publish` targets running Runtimes in the named Enterprise. It does not deliver an authenticated Event to another Enterprise.
 
-Do not simulate federation by publishing sensitive data into one Enterprise and assuming another received it. Arturo's Event record lacks the full set of cross-organization transport, receipt, authorization, schema, and disclosure guarantees.
+Do not simulate federation by publishing sensitive data into one Enterprise and assuming another received it. Arturo's Event record lacks the full set of cross-organisation transport, receipt, authorization, schema, and disclosure guarantees.
 
 For this chapter, keep the conceptual request and response in the external design packet rather than publishing them as live Events.
 
@@ -197,7 +197,7 @@ Create one Human Task for each fictional participant:
 
 ```text
 /create-human-task "Studio review of candidate federation standard" "From Harbour Studio's perspective, review purpose, minimum data, release-authority boundaries, evidence status, security, versioning, cost, exit, and incident obligations. Record approve-for-revision, ratify, or reject."
-/complete-human-task <studio-review-task-id> "Approve for revision only. Require authenticated organization identity, signed receipts, data minimization, explicit decision-authority limits, and version migration rules." --as "Studio Federation Reviewer"
+/complete-human-task <studio-review-task-id> "Approve for revision only. Require authenticated organisation identity, signed receipts, data minimization, explicit decision-authority limits, and version migration rules." --as "Studio Federation Reviewer"
 /human-task <studio-review-task-id>
 ```
 
@@ -207,20 +207,20 @@ Create one Human Task for each fictional participant:
 /human-task <partner-review-task-id>
 ```
 
-These Tasks remain in one global Arturo store and are not cryptographic organizational signatures. They demonstrate two recorded human perspectives, not multi-party ratification.
+These Tasks remain in one global Arturo store and are not cryptographic organisational signatures. They demonstrate two recorded human perspectives, not multi-party ratification.
 
 ## 9. Maintain an external ratification ledger
 
 ```text
 Standard: accessibility-advice v1
-Draft hash: <content hash from external artifact system>
+Draft hash: <content hash from external artefact system>
 
 Participant                         Reviewer                    Status
 Harbour Studio Sandbox              verified externally         revision required
 Harbour Accessibility Partner       verified externally         revision required
 
 Unresolved:
-- organization identity
+- organisation identity
 - signing and non-repudiation
 - minimum data and purpose
 - service and workload limits
@@ -231,13 +231,13 @@ Unresolved:
 - suspension and exit
 ```
 
-Ratification must bind each verified organization to the exact same artifact version. A shared title is insufficient; participants can unknowingly approve different text.
+Ratification must bind each verified organisation to the exact same artefact version. A shared title is insufficient; participants can unknowingly approve different text.
 
 ## 10. Federation trust stack
 
 A production network needs controls at several layers.
 
-### Legal and organizational trust
+### Legal and organisational trust
 
 - verified legal identity;
 - authority to participate;
@@ -250,7 +250,7 @@ A production network needs controls at several layers.
 
 ### Technical identity and transport
 
-- organization and service credentials;
+- organisation and service credentials;
 - key issuance, rotation, and revocation;
 - mutual authentication;
 - encryption in transit;
@@ -306,7 +306,7 @@ Federation Governance should distinguish decision classes:
 | Add optional compatible field | defined quorum plus compatibility review |
 | Add required field | unanimous affected-party ratification and migration plan |
 | Change security requirement | security review and participant ratification |
-| Emergency suspension | narrowly authorized emergency process with later review |
+| Emergency suspension | narrowly authorised emergency process with later review |
 | Admit new participant | membership criteria and conflict review |
 | Expel participant | due process, evidence, appeal, and continuity plan |
 
@@ -353,7 +353,7 @@ An Enterprise should retain a safe degraded mode when the federation is unavaila
 Threats include:
 
 - a compromised participant sending validly signed malicious data;
-- Sybil participants or forged organizations;
+- Sybil participants or forged organisations;
 - schema abuse and oversized payloads;
 - prompt injection through federated text;
 - data poisoning;
@@ -372,7 +372,7 @@ Cryptographic authentication proves which credential sent a message, not that it
 Do not share one global AI Worker across legal Enterprises merely because Arturo's local registry makes that technically easy. Questions include:
 
 - whose instructions and policies govern it;
-- which organization's data it can see;
+- which organisation's data it can see;
 - who pays;
 - who is liable;
 - whether prompts leak between participants;
@@ -385,7 +385,7 @@ Current global Worker selection is a limitation, not a federation pattern.
 
 ## Model and cost considerations
 
-A federation can amplify token spending because several participants may analyze, verify, and retry the same message. Arturo does not currently provide:
+A federation can amplify token spending because several participants may analyse, verify, and retry the same message. Arturo does not currently provide:
 
 - per-participant budgets;
 - cost attribution;
@@ -404,7 +404,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 
 ```text
 # NOT IMPLEMENTED
-/federation create "Harbour Accessibility Network" --constitution <artifact-id>
+/federation create "Harbour Accessibility Network" --constitution <artefact-id>
 
 # NOT IMPLEMENTED
 /federation member invite <network-id> --enterprise <verified-enterprise-id>
@@ -419,7 +419,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 /federation standard ratification-status <proposal-id>
 
 # NOT IMPLEMENTED
-/federation message send <network-id> --contract <schema-version> --payload <artifact-id>
+/federation message send <network-id> --contract <schema-version> --payload <artefact-id>
 
 # NOT IMPLEMENTED
 /federation message receipt <message-id>
@@ -428,7 +428,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 /federation member suspend <member-id> --reason <incident-id>
 
 # NOT IMPLEMENTED
-/federation member leave <network-id> --transition-plan <artifact-id>
+/federation member leave <network-id> --transition-plan <artefact-id>
 ```
 
 A trustworthy implementation requires verified identities, contracts, keys, schemas, independent policy evaluation, ratification, secure transport, receipts, reliability, audit, privacy, economics, disputes, and exit—not merely these commands.
@@ -439,24 +439,24 @@ Arturo currently does **not** provide:
 
 - Federation, Member, Standard, Proposal, Ratification, Agreement, Message, Receipt, Meter, Invoice, Dispute, or Incident entities;
 - Enterprise-isolated Worker, Memory, policy, Task, Event, Human Task, approval, or audit stores;
-- verified legal or technical organization identity;
+- verified legal or technical organisation identity;
 - membership, invitation, admission, suspension, expulsion, exit, or succession workflows;
 - cross-Enterprise delegation or Event transport;
 - versioned schemas, contract negotiation, compatibility, migration, or consumer tracking;
 - multi-party approval, quorum, voting, veto, fork, or constitutional Governance;
-- cross-organization authentication, authorization, encryption, signing, key management, receipts, or non-repudiation;
+- cross-organisation authentication, authorization, encryption, signing, key management, receipts, or non-repudiation;
 - delivery guarantees, retries, idempotency, ordering, reconciliation, or network service levels;
 - privacy-preserving aggregation, consent, purpose, retention, correction, revocation, or disclosure controls;
 - network metering, budgets, pricing, invoicing, settlement, penalties, or economic incentives; or
-- proof that participants, standards, messages, approvals, or agreements are genuine, authorized, safe, or legally binding.
+- proof that participants, standards, messages, approvals, or agreements are genuine, authorised, safe, or legally binding.
 
 ## Common mistakes
 
 **Calling multiple Enterprise records a federation.** They share a local application and lack network trust boundaries.
 
-**Treating Worker names as organization identity.** Registration does not verify a person or participant.
+**Treating Worker names as organisation identity.** Registration does not verify a person or participant.
 
-**Using Human Tasks as legal ratification.** They are global workflow records, not organizational signatures.
+**Using Human Tasks as legal ratification.** They are global workflow records, not organisational signatures.
 
 **Working around rejected cross-Enterprise delegation.** Copying data through Memory or Events weakens boundaries rather than implementing federation.
 
@@ -485,7 +485,7 @@ Using fictional Enterprises and data only:
 5. Run the bounded standards-analysis Task and classify every claim by evidence.
 6. Confirm that cross-Enterprise delegation is rejected.
 7. Record two independent Human Task perspectives without calling them ratification.
-8. Build an external ratification ledger tied to an exact artifact hash.
+8. Build an external ratification ledger tied to an exact artefact hash.
 9. Design membership, standard-change, emergency, dispute, and exit Governance.
 10. Specify identity, transport, schema, reliability, privacy, security, and economic controls.
 11. Define a safe degraded mode when the network is unavailable.
@@ -502,7 +502,7 @@ separate Enterprise records → external shared-contract draft
                             → external ratification and trust design
 ```
 
-A federation requires independent organizations to coordinate without surrendering internal authority. That depends on verified identity, bounded agreements, shared semantics, multi-party Governance, secure reliable exchange, economic alignment, dispute handling, and exit rights. Arturo's current multi-Enterprise records provide none of those guarantees.
+A federation requires independent organisations to coordinate without surrendering internal authority. That depends on verified identity, bounded agreements, shared semantics, multi-party Governance, secure reliable exchange, economic alignment, dispute handling, and exit rights. Arturo's current multi-Enterprise records provide none of those guarantees.
 
 ## Looking ahead
 

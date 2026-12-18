@@ -46,7 +46,7 @@ Start only the Functions needed for the first demonstration:
 ## Keep the first task small
 
 ```text
-/task-cap --capability analysis --bounded-task "Using only the supplied note that some customers ask whether setup is included, list three questions BrightPath should answer before writing its service page. Mark assumptions. Do not claim customer research."
+/task create "Using only the supplied note that some customers ask whether setup is included, list three questions BrightPath should answer before writing its service page. Mark assumptions. Do not claim customer research." --type general
 ```
 
 This task is clear because it states:

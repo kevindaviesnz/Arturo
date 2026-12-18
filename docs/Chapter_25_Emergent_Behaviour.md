@@ -9,10 +9,10 @@ Do not confuse a surprising pattern with proof of intelligence or success.
 
 ## Observe the records
 
-Publish a harmless Event in an Enterprise with more than one active Runtime:
+Publish a harmless Event in an Enterprise with more than one active Runtime. (The source is Product Safety, a Function created earlier in this book; a “Product Strategy” Function is not created until Chapter 26, in a different example Enterprise.)
 
 ```text
-/event publish "New product idea submitted" --source "Product Strategy" --enterprise "Ethical Toys"
+/event publish "New product idea submitted" --source "Product Safety" --enterprise "Ethical Toys"
 ```
 
 Then inspect what happened:

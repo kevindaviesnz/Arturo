@@ -1,4 +1,8 @@
-# Scenario 052 — Governing 100 Agents at 99% Accuracy
+# Scenario 052 — Governing 100 Agents at a Supposed 99% Accuracy
+
+*The 99% figure is a supposition for the arithmetic below, not a measured accuracy claim about Arturo or any model.*
+
+> **Fleet proof — audience decision pending.** This scenario addresses a fleet operator, not Arturo's first solo-professional user. It is a script-seeded governance proof with synthetic data, not a customer deployment, benchmark of model quality, or evidence that any external system was touched. Evidence status: the commands and scripts named here are in the repository; this page was reconciled against them in December 2026, but no dated capture transcript is published for this scenario, so treat the outcomes below as what to verify when you run it, not as recorded results.
 
 ## Business problem
 
@@ -58,7 +62,7 @@ From `cli/`, start Arturo with `npm run ui`.
 ```text
 /governance
 /function inspect "Story Fleet" --enterprise "Centurion Press"
-/task create "Write a gentle bedtime story about a kiwi exploring a misty glen." --job "Story Fleet"
+/task create "Write a gentle bedtime story about a kiwi exploring a misty glen." --job "Story Fleet" --type general
 /tasks
 /human-tasks
 /timeline
@@ -75,3 +79,9 @@ If a rejection spike ever trips the circuit breaker, `Story Fleet` pauses automa
 - `/governance` and `/function inspect "Story Fleet"` show the armed circuit breaker (`3 consecutive or 4/20`) and `5% random human audit`.
 - AI `VERDICT: PASS` marks a draft as AI-checked, **never** human-signed-off — outbound release still requires a person's `/task signoff`.
 - Tampering with persisted oversight rules in SQLite fails closed, pausing the Function and escalating a Human Task immediately.
+
+## What this scenario does not claim
+
+- It does not claim any agent or model is 99% accurate; that number is the premise that makes the fleet arithmetic bite.
+- AI `VERDICT: PASS` is AI checking, not human sign-off, and the 5% audit sample does not make the other 95% verified.
+- The benchmark exercises governance machinery on synthetic Tasks; it does not measure story quality or production readiness.

@@ -22,7 +22,7 @@ Arturo does not currently provide:
 - automated configuration proposals; or
 - a closed loop that applies model recommendations.
 
-This chapter demonstrates **optimization analysis**, not autonomous optimization.
+This chapter demonstrates **optimisation analysis**, not autonomous optimisation.
 
 Use fictional, non-sensitive inputs.
 
@@ -30,7 +30,7 @@ Use fictional, non-sensitive inputs.
 
 The `Harbour Studio Sandbox` now has evidence, design, quality, accessibility, migration, scenario, and snapshot-review examples. That growth creates a plausible concern: several reviews may duplicate effort.
 
-The optimization question is deliberately bounded:
+The optimisation question is deliberately bounded:
 
 > Can the fictional studio reduce duplicate review work while preserving evidence quality, accessibility scrutiny, human release authority, and clear provenance?
 
@@ -49,7 +49,7 @@ Inspect current Arturo state first:
 /timeline
 ```
 
-These commands do not provide review duration, labor cost, defect escape rate, accessibility outcome, customer value, or duplicated-effort measurements. Those need authoritative external evidence.
+These commands do not provide review duration, labour cost, defect escape rate, accessibility outcome, customer value, or duplicated-effort measurements. Those need authoritative external evidence.
 
 ## Optimization vocabulary
 
@@ -92,7 +92,7 @@ Measures that should not degrade while the objective improves, such as:
 
 ### Feasible set
 
-Only alternatives satisfying every hard constraint should be compared. A faster but unauthorized or unsafe design is not an optimization candidate.
+Only alternatives satisfying every hard constraint should be compared. A faster but unauthorised or unsafe design is not an optimisation candidate.
 
 ### Pareto trade-off
 
@@ -123,10 +123,10 @@ This arithmetic is deterministic. The inputs are fictional, so the result is not
 
 ## 2. Precommit objective and constraints
 
-Record the proposed optimization exercise before adding capability:
+Record the proposed optimisation exercise before adding capability:
 
 ```text
-/create-human-task "Approve studio optimization analysis" "Review a fictional analysis of duplicate review work. Objective: reduce assumed AI review runs. Hard constraints: retain human release authority, evidence labels, accessibility scrutiny, privacy, and no external action. Approve analysis only, not configuration change."
+/create-human-task "Approve studio optimisation analysis" "Review a fictional analysis of duplicate review work. Objective: reduce assumed AI review runs. Hard constraints: retain human release authority, evidence labels, accessibility scrutiny, privacy, and no external action. Approve analysis only, not configuration change."
 /complete-human-task <optimization-proposal-task-id> "Approved for synthetic analysis only. Reject any option that removes accessibility scrutiny, hides evidence status, or bypasses the human release decision." --as "Studio Decision Owner"
 /human-task <optimization-proposal-task-id>
 ```
@@ -159,8 +159,8 @@ Start the Function if you want it represented as an active Runtime:
 Add Governance before asking for recommendations:
 
 ```text
-/governance policy add "Studio optimization analysis requires approval" --effect require-approval --capability "optimization"
-/governance policy inspect "Studio optimization analysis requires approval"
+/governance policy add "Studio optimisation analysis requires approval" --effect require-approval --capability "optimisation"
+/governance policy inspect "Studio optimisation analysis requires approval"
 ```
 
 The policy gates the analysis Task. It does not validate the objective, enforce constraints inside model output, or govern later administrative commands.
@@ -178,7 +178,7 @@ Candidate C violates the precommitted accessibility constraint and should be rej
 Run the advisory analysis:
 
 ```text
-/task-cap --capability optimization --bounded-task "SYNTHETIC OPTIMIZATION ANALYSIS. Baseline assumptions: 20 drafts/week; Candidate A uses 2 AI review runs per draft; Candidate B uses 1 combined review per draft plus specialist accessibility follow-up for 5 drafts/week; Candidate C removes specialist accessibility review. Hard constraints: retain accessibility scrutiny, visible evidence status, human release authority, privacy, and no external action. Reject infeasible candidates before comparison. Show deterministic arithmetic separately from assumptions; compare plausible benefits, failure modes, guardrail evidence, token-cost questions, sensitivity, and unknowns. Do not apply changes or claim measured improvement."
+/task create "SYNTHETIC OPTIMIZATION ANALYSIS. Baseline assumptions: 20 drafts/week; Candidate A uses 2 AI review runs per draft; Candidate B uses 1 combined review per draft plus specialist accessibility follow-up for 5 drafts/week; Candidate C removes specialist accessibility review. Hard constraints: retain accessibility scrutiny, visible evidence status, human release authority, privacy, and no external action. Reject infeasible candidates before comparison. Show deterministic arithmetic separately from assumptions; compare plausible benefits, failure modes, guardrail evidence, token-cost questions, sensitivity, and unknowns. Do not apply changes or claim measured improvement." --type general
 /approvals
 /approve <optimization-task-id> --as "<your name>"
 /approval-status <optimization-task-id>
@@ -220,7 +220,7 @@ The proposed benefit disappears if every draft needs specialist follow-up. That 
 Use read-only Worker chat:
 
 ```text
-/chat "Studio Optimization Analyst" "Challenge the optimization objective and constraints in your recorded Task. Identify Goodhart effects, hidden labor, tail risks, accessibility harms, fairness concerns, rebound effects, token costs, and evidence that could make Candidate B worse than Candidate A."
+/chat "Studio Optimization Analyst" "Challenge the optimisation objective and constraints in your recorded Task. Identify Goodhart effects, hidden labour, tail risks, accessibility harms, fairness concerns, rebound effects, token costs, and evidence that could make Candidate B worse than Candidate A."
 /chat history "Studio Optimization Analyst"
 ```
 
@@ -260,7 +260,7 @@ Do not test a consequential operating change on real people, money, machinery, p
 ## 9. Record human selection
 
 ```text
-/create-human-task "Decide studio optimization pilot" "Review the advisory optimization Task, verified arithmetic, sensitivity table, constraint check, and external pilot requirements. Decide whether to reject, revise, or authorize a synthetic pilot."
+/create-human-task "Decide studio optimisation pilot" "Review the advisory optimisation Task, verified arithmetic, sensitivity table, constraint check, and external pilot requirements. Decide whether to reject, revise, or authorise a synthetic pilot."
 /complete-human-task <optimization-decision-task-id> "Authorize only an external synthetic pilot of Candidate B. Preserve Candidate A as baseline, measure specialist misses and human rework, and stop if accessibility coverage declines." --as "Studio Decision Owner"
 /human-task <optimization-decision-task-id>
 /timeline
@@ -286,7 +286,7 @@ The Optimizer Worker cannot directly:
 
 That restriction is valuable. Any approved configuration change must follow Chapter 30's evolution discipline and Chapter 31's migration discipline using explicit commands and external evidence.
 
-Administrative commands are not automatically gated by the Task approval policy. A user can still manually change configuration, which is why organizational authorization and least-privilege access remain necessary.
+Administrative commands are not automatically gated by the Task approval policy. A user can still manually change configuration, which is why organisational authorization and least-privilege access remain necessary.
 
 ## 11. Measure outcomes without abusing Health
 
@@ -299,7 +299,7 @@ Current `/health` accepts one Business Function name or ID:
 
 It does not accept the previously documented `--trend 6months` or `--all-indicators` flags. Current Health does not measure review effort, issue-detection quality, accessibility outcomes, human rework, cost, customer value, or the pilot's causal effect.
 
-Keep an external optimization ledger:
+Keep an external optimisation ledger:
 
 | Cycle | Baseline version | Candidate version | Objective | Constraints | Outcome evidence | Guardrail evidence | Decision |
 |---|---|---|---|---|---|---|---|
@@ -309,7 +309,7 @@ Track cumulative change across cycles; a sequence of locally reasonable changes 
 
 ## Objective hierarchy
 
-Enterprise optimization should not collapse every concern into one weighted score. Prefer an explicit hierarchy:
+Enterprise optimisation should not collapse every concern into one weighted score. Prefer an explicit hierarchy:
 
 ```text
 1. Satisfy legal, ethical, safety, privacy, and authority constraints.
@@ -323,7 +323,7 @@ Weights can conceal unacceptable trade-offs. A solution should not compensate fo
 
 ## Goodhart's law and proxy failure
 
-When a measure becomes a target, behavior may optimize the measure rather than the real outcome.
+When a measure becomes a target, behaviour may optimise the measure rather than the real outcome.
 
 Examples:
 
@@ -336,7 +336,7 @@ Examples:
 
 Use multiple guardrails, qualitative review, random audit, and outcome evidence. Rotate or revise proxies when people or models learn to game them.
 
-## Local versus Enterprise optimization
+## Local versus Enterprise optimisation
 
 A Function can improve its own metric while harming another Function or the Enterprise:
 
@@ -371,7 +371,7 @@ An average improvement can hide unequal impact. Compare outcomes across relevant
 
 Fairness evaluation requires context, legitimate group definitions, adequate sample sizes, privacy protection, appropriate metrics, and affected-community participation. An Optimizer Worker's prose is not a fairness audit.
 
-## Model and cost optimization
+## Model and cost optimisation
 
 Arturo's current model choice belongs to each Worker. It does not automatically:
 
@@ -380,12 +380,12 @@ Arturo's current model choice belongs to each Worker. It does not automatically:
 - escalate on uncertainty;
 - compare output quality across models;
 - request spending approval;
-- enforce per-Task or organizational monetary budgets;
+- enforce per-Task or organisational monetary budgets;
 - prevent retry storms;
 - reconcile provider invoices; or
 - attribute total cost to a Function or Product.
 
-A future cost-aware router should treat quality, privacy, latency, reliability, and evidence needs as constraints—not optimize token price alone.
+A future cost-aware router should treat quality, privacy, latency, reliability, and evidence needs as constraints—not optimise token price alone.
 
 ## Target architecture — non-executable
 
@@ -393,7 +393,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 
 ```text
 # NOT IMPLEMENTED
-/optimization create --enterprise "Harbour Studio Sandbox" --objective "review_effort" --direction minimize
+/optimization create --enterprise "Harbour Studio Sandbox" --objective "review_effort" --direction minimise
 
 # NOT IMPLEMENTED
 /optimization constraint add <optimization-id> --metric "accessibility_issue_recall" --minimum 0.95
@@ -430,7 +430,7 @@ Arturo currently does **not** provide:
 - staged, canary, cohort, percentage, or environment rollout;
 - automatic Worker, policy, Objective, Function, or Runtime configuration changes;
 - automatic cheapest-model routing, uncertainty escalation, budgets, or billing reconciliation;
-- cumulative optimization history or drift detection; or
+- cumulative optimisation history or drift detection; or
 - proof that an Optimizer recommendation is feasible, safe, fair, beneficial, or optimal.
 
 ## Common mistakes
@@ -451,7 +451,7 @@ Arturo currently does **not** provide:
 
 **Using Arturo Health as the pilot outcome.** Current Health does not measure the relevant domain metrics.
 
-**Ignoring cumulative drift.** Repeated small optimizations can move the Enterprise far from its original intent.
+**Ignoring cumulative drift.** Repeated small optimisations can move the Enterprise far from its original intent.
 
 **Optimizing model cost alone.** Cheap inadequate output can increase downstream cost and risk.
 
@@ -476,7 +476,7 @@ Using fictional data only:
 Current Arturo supports a safe advisory pattern:
 
 ```text
-inspect → define objective and hard constraints → authorize analysis
+inspect → define objective and hard constraints → authorise analysis
         → governed Optimizer Task → verify arithmetic and assumptions
         → challenge trade-offs → design external pilot → human decision
         → explicit evolution only if separately approved

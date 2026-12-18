@@ -3,7 +3,7 @@
 > **Summary:** AI can suggest strategic options, but important
 > company direction must remain governed and accountable to Humans.
 
-*Arturo can help generate strategic options; it cannot legitimately choose the organization's purpose or commit the organization to a course of action.*
+*Arturo can help generate strategic options; it cannot legitimately choose the organisation's purpose or commit the organisation to a course of action.*
 
 ## Current versus target architecture
 
@@ -32,7 +32,7 @@ The `Harbour Studio Sandbox` has accumulated several pilot capabilities. The str
 
 > Should the Studio keep Quality Review and Accessibility Review as distinct capabilities, consolidate them, or retain parallel specialization with clearer boundaries?
 
-This is strategic because it affects organizational capability boundaries, Worker use, Governance, cost, evidence, and future evolution. It is not merely a single Task-routing decision.
+This is strategic because it affects organisational capability boundaries, Worker use, Governance, cost, evidence, and future evolution. It is not merely a single Task-routing decision.
 
 Inspect actual Arturo records before asking a model to reason:
 
@@ -51,21 +51,21 @@ Inspect actual Arturo records before asking a model to reason:
 /timeline
 ```
 
-These records do not reveal market demand, customer needs, staff capability, legal obligations, budget, accessibility outcomes, competitor behavior, or the quality of external alternatives. Record those evidence gaps explicitly.
+These records do not reveal market demand, customer needs, staff capability, legal obligations, budget, accessibility outcomes, competitor behaviour, or the quality of external alternatives. Record those evidence gaps explicitly.
 
 ## What strategy is
 
 Strategy makes linked choices about:
 
 - purpose and intended beneficiaries;
-- where the organization will and will not operate;
+- where the organisation will and will not operate;
 - capabilities to build, preserve, partner for, or stop;
 - scarce resource allocation;
 - acceptable risk and constraints;
 - time horizon and sequencing;
 - distinctive advantage;
 - measures of progress; and
-- how the organization will learn and adapt.
+- how the organisation will learn and adapt.
 
 A list of attractive ideas is not a strategy. A strategy includes exclusions and opportunity cost.
 
@@ -73,17 +73,17 @@ A list of attractive ideas is not a strategy. A strategy includes exclusions and
 
 Different activities require different authority:
 
-| Activity | AI advisory role | Human or organizational authority required |
+| Activity | AI advisory role | Human or organisational authority required |
 |---|---|---|
 | Summarize supplied evidence | permitted, provenance required | verify completeness and accuracy |
 | Generate options | permitted as unverified synthesis | define legitimate option space |
 | Identify assumptions and risks | permitted | validate with authoritative evidence |
 | Recommend an option | advisory only | accountable decision owner selects or rejects |
-| Change Enterprise or Function configuration | no automatic authority | authorized administrator applies explicit commands |
+| Change Enterprise or Function configuration | no automatic authority | authorised administrator applies explicit commands |
 | Allocate budget or hire | no authority | financial and employment authority |
-| Contact partners or customers | no authority in current chat | authorized communication workflow |
-| Enter an agreement | no authority | authorized signatory and legal process |
-| Change mission or legal purpose | no supported command or authority | constitutional or organizational governance |
+| Contact partners or customers | no authority in current chat | authorised communication workflow |
+| Enter an agreement | no authority | authorised signatory and legal process |
+| Change mission or legal purpose | no supported command or authority | constitutional or organisational governance |
 
 The boundary must be enforced by permissions and deterministic controls, not merely stated in a prompt.
 
@@ -124,7 +124,7 @@ Setting the option space and exclusions before model output reduces goal drift.
 ## 2. Record human authorization to generate options
 
 ```text
-/create-human-task "Authorize studio strategic-options analysis" "Review the bounded question, options, constraints, and evidence gaps. Authorize AI option generation only; do not authorize adoption, spending, communication, or configuration change."
+/create-human-task "Authorize studio strategic-options analysis" "Review the bounded question, options, constraints, and evidence gaps. Authorize AI option generation only; do not authorise adoption, spending, communication, or configuration change."
 /complete-human-task <strategy-authorization-task-id> "Authorized for advisory option generation using synthetic and Arturo-recorded information only. Final choice and all commitments remain human-owned." --as "Studio Decision Owner"
 /human-task <strategy-authorization-task-id>
 ```
@@ -166,7 +166,7 @@ The policy gates the analysis Task before it runs. It does not approve its recom
 ## 5. Generate options with evidence discipline
 
 ```text
-/task-cap --capability advice --bounded-task "STRATEGIC OPTIONS ANALYSIS. Question: should Harbour Studio keep Quality Review and Accessibility Review separate, consolidate them, or retain specialization with redesigned boundaries? Constraints: human release authority; accessibility scrutiny retained; model synthesis remains unverified; no personal data; no external commitment; no configuration action. Known gaps: no validated outcome data, no measured duplicate effort, no user research, no complete cost model, no dependency graph. For Options A, B, and C provide: strategic logic, required capabilities, explicit sacrifices, assumptions, evidence for and against, risks, affected stakeholders, reversible pilot, leading indicators, stopping conditions, and unknowns. Include a status-quo option. Do not choose, contact anyone, spend money, or claim evidence not supplied."
+/task create "STRATEGIC OPTIONS ANALYSIS. Question: should Harbour Studio keep Quality Review and Accessibility Review separate, consolidate them, or retain specialization with redesigned boundaries? Constraints: human release authority; accessibility scrutiny retained; model synthesis remains unverified; no personal data; no external commitment; no configuration action. Known gaps: no validated outcome data, no measured duplicate effort, no user research, no complete cost model, no dependency graph. For Options A, B, and C provide: strategic logic, required capabilities, explicit sacrifices, assumptions, evidence for and against, risks, affected stakeholders, reversible pilot, leading indicators, stopping conditions, and unknowns. Include a status-quo option. Do not choose, contact anyone, spend money, or claim evidence not supplied." --type general
 /approvals
 /approve <strategy-analysis-task-id> --as "<your name>"
 /approval-status <strategy-analysis-task-id>
@@ -237,7 +237,7 @@ The following are commitments and must not follow automatically from the AI Task
 - signing a contract; or
 - representing a decision as approved.
 
-Worker archetype guardrails prohibit claiming external action without confirmation, but organizational permissions must independently prevent it.
+Worker archetype guardrails prohibit claiming external action without confirmation, but organisational permissions must independently prevent it.
 
 ## 10. Record the accountable decision
 
@@ -297,14 +297,14 @@ Use a maturity scale rather than one ambiguous label:
 | 3 | System detects candidate strategic issues from validated evidence | not implemented |
 | 4 | System creates governed, evidence-linked proposals | not implemented |
 | 5 | System runs isolated simulations and recommends portfolio allocation | not implemented |
-| 6 | System executes reversible strategy within pre-authorized limits | not implemented |
+| 6 | System executes reversible strategy within pre-authorised limits | not implemented |
 | 7 | System changes mission or irreversible commitments autonomously | should remain prohibited or exceptionally governed |
 
 Moving up a level requires evidence and controls, not confidence in a larger model.
 
 ## Principal-agent and goal-drift risks
 
-An AI strategic agent may optimize a proxy that differs from organizational purpose. Risks include:
+An AI strategic agent may optimise a proxy that differs from organisational purpose. Risks include:
 
 - favoring measurable growth over hard-to-measure trust;
 - recommending more AI because AI activity is visible to it;
@@ -360,13 +360,13 @@ The following illustrates a possible future interface. **Do not enter these comm
 /strategy simulate <proposal-id> --simulation <validated-simulation-id>
 
 # NOT IMPLEMENTED
-/strategy decide <proposal-id> --as <authorized-human-id>
+/strategy decide <proposal-id> --as <authorised-human-id>
 
 # NOT IMPLEMENTED
 /strategy history --enterprise "Harbour Studio Sandbox"
 ```
 
-A genuine implementation needs authenticated authority, Proposal and Evidence models, immutable origin, independent review, conflict management, portfolio and budget constraints, stakeholder participation, simulation, adoption and rollback workflows, and links to formal organizational decisions.
+A genuine implementation needs authenticated authority, Proposal and Evidence models, immutable origin, independent review, conflict management, portfolio and budget constraints, stakeholder participation, simulation, adoption and rollback workflows, and links to formal organisational decisions.
 
 ## Current implementation boundaries
 
@@ -382,7 +382,7 @@ Arturo currently does **not** provide:
 - strategic simulation, Digital Twin evidence, causal forecasts, market data, competitor intelligence, or customer research;
 - automatic adoption, staged execution, rollback, or portfolio monitoring;
 - strategy-specific privacy, confidentiality, legal privilege, retention, or disclosure controls; or
-- proof that AI-generated options are lawful, ethical, feasible, differentiated, beneficial, or aligned with organizational purpose.
+- proof that AI-generated options are lawful, ethical, feasible, differentiated, beneficial, or aligned with organisational purpose.
 
 ## Common mistakes
 
@@ -404,7 +404,7 @@ Arturo currently does **not** provide:
 
 **Allowing option generation to contact or commit externally.** Advisory analysis has no signing or communication authority.
 
-**Assuming a paid model supplies accountability.** Model quality and organizational authority are separate.
+**Assuming a paid model supplies accountability.** Model quality and organisational authority are separate.
 
 ## Design challenge
 
@@ -440,6 +440,6 @@ The system may eventually detect and propose strategic issues, but it must never
 
 ## Looking ahead
 
-Chapter 36 extends the problem across Federated Enterprise Networks. Independent organizations need explicit protocols, trust, contracts, and shared governance; one Enterprise's strategic model cannot command the rest of the network.
+Chapter 36 extends the problem across Federated Enterprise Networks. Independent organisations need explicit protocols, trust, contracts, and shared governance; one Enterprise's strategic model cannot command the rest of the network.
 
 Next: [Chapter 36 — Federated Enterprise Networks](./Chapter_36_Federated_Enterprise_Networks.md).

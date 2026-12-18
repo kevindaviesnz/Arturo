@@ -7,7 +7,7 @@ Start with [**First 15 Minutes with Arturo (Solo Professional Guide)**](./first-
 - **Audience:** a terminal-comfortable user who has finished the first-15-minutes guide and wants to isolate one behaviour at a time.
 - **Time:** each tutorial is a short exercise — roughly 10–20 minutes once Arturo and a local model are running. Planner tutorials vary with model speed.
 - **Reset warning:** most tutorials begin by resetting Arturo's local state, which permanently removes the active data directory's Enterprises, Workers, Functions and records. Run them in a throwaway data directory if you have real data you want to keep, and skip the reset step only if you understand what state the exercise then inherits.
-- **Reconciliation warning:** tutorial wording is being reconciled with the current terminal. If a step here differs from the [command reference](./command-reference.md) or the first-15-minutes guide, follow those, and check the running terminal's help for the command before typing it.
+- **Syntax note:** tutorial commands have been reconciled with the current terminal (including `/start … --type …`); the exercises themselves are single-behaviour drills in a throwaway data directory, not a setup path for real work. If a step here ever differs from the [command reference](./command-reference.md) or the first-15-minutes guide, follow those, and check the running terminal's help for the command before typing it.
 
 ## Recommended order
 

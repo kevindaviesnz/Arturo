@@ -4,6 +4,10 @@
 
 Register an AI Worker, route a bounded Task by capability, and inspect its evidence-labelled result.
 
+## Prerequisite
+
+Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+
 ## Commands
 
 *(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory.)*

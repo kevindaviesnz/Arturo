@@ -39,7 +39,7 @@ Evolution is a controlled change to one or more parts of the operating system:
 - available Workers and their capabilities;
 - Governance policies;
 - eligible Operational Memory;
-- Event vocabulary and Task-routing behavior; or
+- Event vocabulary and Task-routing behaviour; or
 - the human decisions surrounding those changes.
 
 Not all of these have the same risk. Adding a dormant Function is different from changing an Objective used by a running Runtime. Pausing a Runtime is different from deleting its history. Updating prose is different from changing an Event contract consumed elsewhere.
@@ -53,7 +53,7 @@ Classify a proposed change before applying it:
 | Change class | Example | Current Arturo support | Principal risk |
 |---|---|---|---|
 | Observational | Inspect Health and Tasks | Supported | Misinterpreting incomplete evidence |
-| Descriptive | Update Enterprise or Function description | Supported | Prose diverges from the actual Objective or behavior |
+| Descriptive | Update Enterprise or Function description | Supported | Prose diverges from the actual Objective or behaviour |
 | Additive | Add a Function, Worker, policy, or Memory entry | Supported | Duplicate capability, global Worker collisions, unexpected routing |
 | Operational | Start, pause, resume, or stop a Runtime | Supported | Queued work, missed Events, unclear recovery semantics |
 | Subtractive | Remove a policy or Memory entry | Partly supported | Removing a control or useful constraint without dependency analysis |
@@ -111,7 +111,7 @@ Why add before replacing?
 - Existing Functions and Tasks remain inspectable.
 - The new capability can be piloted independently.
 - Its Objective can be compared with Quality Review for overlap.
-- A Runtime can be paused if behavior is unsuitable.
+- A Runtime can be paused if behaviour is unsuitable.
 - No unsupported delete or retirement command is required.
 
 Add a specifically routable AI Worker:
@@ -139,7 +139,7 @@ Start the new Runtime and inspect it before publishing an Event:
 Run a direct, synthetic pilot Task:
 
 ```text
-/task-cap --capability review --bounded-task "Review this fictional instruction—'Click the green button to continue'—for accessibility barriers. Identify missing context and user testing; do not claim conformance."
+/task create "Review this fictional instruction—'Click the green button to continue'—for accessibility barriers. Identify missing context and user testing; do not claim conformance." --type general
 /tasks
 /task inspect <pilot-task-id>
 ```
@@ -158,7 +158,7 @@ Add a capability-based approval gate:
 Run a second pilot to exercise the new policy:
 
 ```text
-/task-cap --capability review --bounded-task "Review the revised fictional instruction—'Choose Continue to move to the next step'—for remaining accessibility questions and missing evidence."
+/task create "Review the revised fictional instruction—'Choose Continue to move to the next step'—for remaining accessibility questions and missing evidence." --type general
 /approvals
 /approve <governed-task-id> --as "<your name>"
 /approval-status <governed-task-id>
@@ -231,11 +231,11 @@ The current update command changes a Function's description only:
 /function inspect "Quality Review Function"
 ```
 
-The Objective remains the Objective created earlier. If the new description contradicts it, Arturo will display inconsistent organizational intent. There is currently no supported `/function update --objective`, rename, split, merge, or version command.
+The Objective remains the Objective created earlier. If the new description contradicts it, Arturo will display inconsistent organisational intent. There is currently no supported `/function update --objective`, rename, split, merge, or version command.
 
 For a material Objective change, create a proposed successor Function and keep both definitions visible while dependencies are assessed. Chapter 31 explains the versioning and migration architecture that would be required; most of its commands are not yet implemented.
 
-## Principle 10: Test Event behavior after evolution
+## Principle 10: Test Event behaviour after evolution
 
 Publish a synthetic Event only after the new Runtime and Governance are visible:
 
@@ -248,7 +248,7 @@ Publish a synthetic Event only after the new Runtime and Governance are visible:
 
 Every running Runtime in the named Enterprise may evaluate the Event. The new Accessibility Runtime may create a Task, but model-driven evaluation is not a guaranteed subscription or deterministic routing rule. Inspect the `Runtime evaluations` section rather than assuming the new capability participated.
 
-If exact Event consumers, schemas, required fields, versions, delivery guarantees, and retry behavior matter, implement and test them outside the current free-text Event mechanism.
+If exact Event consumers, schemas, required fields, versions, delivery guarantees, and retry behaviour matter, implement and test them outside the current free-text Event mechanism.
 
 ## Measuring the change without fooling yourself
 
@@ -272,7 +272,7 @@ Useful questions include:
 3. Did the human decision occur after output as well as approval before execution?
 4. Did the new Runtime create duplicate or irrelevant Tasks from Events?
 5. Did model output distinguish evidence from inference?
-6. Did any existing Runtime or Worker behavior change unexpectedly?
+6. Did any existing Runtime or Worker behaviour change unexpectedly?
 7. What does the timeline omit about the configuration change?
 
 Arturo Health cannot answer whether the evolution improved accessibility, customer outcomes, cost, safety, or commercial performance. It reports only the operational evidence currently modeled.
@@ -329,7 +329,7 @@ Arturo currently does **not** provide:
 
 ## Common mistakes
 
-**Changing production behavior without a baseline.** Without before-state evidence, improvement and regression are indistinguishable from memory and optimism.
+**Changing production behaviour without a baseline.** Without before-state evidence, improvement and regression are indistinguishable from memory and optimism.
 
 **Assuming `/approve` governs configuration changes.** Current approval gates apply to Tasks, not administrative mutation commands.
 
@@ -343,7 +343,7 @@ Arturo currently does **not** provide:
 
 **Treating pause as rollback.** Pausing affects future Runtime evaluation; it does not undo Tasks, outputs, Memory, or Events.
 
-**Removing a policy as cleanup.** Policy removal changes future authorization and requires its own governed organizational decision.
+**Removing a policy as cleanup.** Policy removal changes future authorization and requires its own governed organisational decision.
 
 **Treating the timeline as a complete change ledger.** Operational Events do not preserve every configuration diff or external consequence.
 

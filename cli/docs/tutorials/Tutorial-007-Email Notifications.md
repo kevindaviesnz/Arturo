@@ -6,6 +6,10 @@ Configure Arturo's optional SMTP transport without confusing notification delive
 
 Email is an advanced integration, not a primary terminal command. `/chat` cannot send email, and registering a Human Worker does not automatically notify them. For connecting Gmail/IMAP safely via decoupled read-only intake and MAC-verified signed-off outbound drafts, see [Using email with Arturo](../email.md).
 
+## Prerequisite
+
+Arturo installed and the [first 15 minutes](../first-15-minutes.md) guide finished. Email notification is optional and advanced; nothing in the governed core loop needs it. Use a dedicated test mailbox, never a production account, for this exercise.
+
 ## Configure safely
 
 Use a dedicated test mailbox and an untracked `.env`:

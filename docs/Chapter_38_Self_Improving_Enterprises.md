@@ -28,7 +28,7 @@ Use fictional, non-sensitive inputs.
 
 ## Starting state
 
-Create a small isolated-by-design example—not a secure tenant—to observe current behavior without publishing into all the Runtimes accumulated in `Harbour Studio Sandbox`:
+Create a small isolated-by-design example—not a secure tenant—to observe current behaviour without publishing into all the Runtimes accumulated in `Harbour Studio Sandbox`:
 
 ```text
 /enterprise create "Harbour Improvement Sandbox" --mission "Explore governed improvement-review workflows using fictional evidence and no autonomous configuration changes."
@@ -72,7 +72,7 @@ Use explicit maturity levels:
 | 4 | System creates evidence-linked change proposals | not implemented |
 | 5 | Isolated experiments compare versioned candidates | not implemented |
 | 6 | Human-approved staged deployment and rollback | not implemented |
-| 7 | System executes pre-authorized reversible improvements | not implemented |
+| 7 | System executes pre-authorised reversible improvements | not implemented |
 | 8 | System rewrites mission, authority, or irreversible commitments | should remain prohibited or exceptionally governed |
 
 Do not describe Level 2 advisory output as Level 7 self-improvement.
@@ -115,13 +115,13 @@ Create the Human Task first and substitute its returned ID.
 Use a fictional observation with explicit limitations:
 
 ```text
-/task-cap --capability optimization --bounded-task "FICTIONAL IMPROVEMENT ANALYSIS. Supplied observation: five synthetic draft-review Tasks produced repeated requests for clearer evidence labels. No validated user outcome, timing, cost, or error data exists. Separate observation from inference. Propose at most three testable hypotheses, required authoritative evidence, baseline and guardrails, synthetic experiment design, stopping conditions, failure modes, and reasons not to change anything. Do not claim improvement, add Memory, or recommend autonomous configuration."
+/task create "FICTIONAL IMPROVEMENT ANALYSIS. Supplied observation: five synthetic draft-review Tasks produced repeated requests for clearer evidence labels. No validated user outcome, timing, cost, or error data exists. Separate observation from inference. Propose at most three testable hypotheses, required authoritative evidence, baseline and guardrails, synthetic experiment design, stopping conditions, failure modes, and reasons not to change anything. Do not claim improvement, add Memory, or recommend autonomous configuration." --type general
 /task inspect <candidate-task-id>
 ```
 
 The result is normally `Unverified model synthesis`. It is a source of candidate questions, not learning evidence.
 
-Direct `/task-cap` Tasks are not automatically attached to `Improvement Evidence Review Function`, so do not expect its Runtime Health or outcome counters to treat this Task as Function evidence.
+Direct `/task create` Tasks are not automatically attached to `Improvement Evidence Review Function`, so do not expect its Runtime Health or outcome counters to treat this Task as Function evidence.
 
 ## 3. Observe the Runtime's evidence boundary
 
@@ -223,7 +223,7 @@ For one candidate, define:
 - independent reviewer; and
 - required evidence strength.
 
-Arturo has no experiment engine, artifact registry, or statistical evaluation framework to execute this design.
+Arturo has no experiment engine, artefact registry, or statistical evaluation framework to execute this design.
 
 ## 8. Separate the improvement roles
 
@@ -236,7 +236,7 @@ Avoid one model or person controlling the whole loop:
 | Evaluator | compare baseline and candidate | hide adverse results |
 | Risk reviewer | assess safety and constraints | approve own exceptions |
 | Decision owner | approve, reject, or defer | fabricate evidence |
-| Deployer | apply an authorized version | change scope silently |
+| Deployer | apply an authorised version | change scope silently |
 | Monitor | detect outcome and regression | rewrite historical baseline |
 
 Current Arturo does not enforce this separation of duties. Worker archetypes are not access-control roles.
@@ -244,7 +244,7 @@ Current Arturo does not enforce this separation of duties. Worker archetypes are
 ## 9. Record the post-output decision
 
 ```text
-/create-human-task "Review fictional improvement candidate" "Review the candidate Task, red-team response, evidence ladder, proposed experiment, risks, and missing authoritative outcomes. Decide whether to reject, revise, or authorize an external synthetic experiment."
+/create-human-task "Review fictional improvement candidate" "Review the candidate Task, red-team response, evidence ladder, proposed experiment, risks, and missing authoritative outcomes. Decide whether to reject, revise, or authorise an external synthetic experiment."
 /complete-human-task <improvement-decision-task-id> "Authorize only an external synthetic experiment. Do not change Runtime configuration or treat model output as learning. Require independent outcome verification and guardrail review." --as "Improvement Decision Owner"
 /human-task <improvement-decision-task-id>
 /timeline
@@ -261,7 +261,7 @@ If valid external evidence later supports a change:
 1. capture the before-state;
 2. record the exact evidence and verifier;
 3. create a change proposal externally;
-4. obtain appropriate organizational authorization;
+4. obtain appropriate organisational authorization;
 5. add a successor or bounded change explicitly;
 6. apply Governance before consequential work;
 7. pilot with stopping conditions;
@@ -310,7 +310,7 @@ Future learning relies increasingly on synthetic outputs rather than independent
 
 ### Reward hacking
 
-Workers optimize the metric or approval process rather than the intended outcome.
+Workers optimise the metric or approval process rather than the intended outcome.
 
 ### Selection bias
 
@@ -318,7 +318,7 @@ Hard cases disappear from evaluation, making performance appear to improve.
 
 ### Prompt injection persistence
 
-Malicious text in Events, Tasks, artifacts, or external responses is summarized into durable Memory and influences future Workers.
+Malicious text in Events, Tasks, artefacts, or external responses is summarized into durable Memory and influences future Workers.
 
 ### Automation bias
 
@@ -389,7 +389,7 @@ High-stakes improvement may still be possible through controlled research, indep
 
 ## Economics of self-improvement
 
-Improvement cycles consume model tokens, human review, experimentation, infrastructure, and organizational attention. Arturo does not currently provide:
+Improvement cycles consume model tokens, human review, experimentation, infrastructure, and organisational attention. Arturo does not currently provide:
 
 - improvement-cycle budgets;
 - expected-value calculations;
@@ -445,7 +445,7 @@ Arturo currently does **not** provide:
 - verified external outcome ingestion or evidence promotion workflows;
 - experiment assignment, statistics, causal inference, replication, or independent verification;
 - versioned prompts, models, tools, Functions, policies, Memory, or configuration bundles;
-- staged deployment, canary rollout, rollback, artifact restoration, or side-effect compensation;
+- staged deployment, canary rollout, rollback, artefact restoration, or side-effect compensation;
 - separation-of-duty enforcement for proposer, evaluator, approver, deployer, and monitor;
 - global learning, proposal, deployment, or budget kill switches;
 - cumulative improvement drift, mission drift, reward hacking, or model-collapse detection;
@@ -510,6 +510,6 @@ A genuinely self-improving Enterprise requires more than feedback. It requires i
 
 ## Looking ahead
 
-Chapter 39 considers the future of AI-native organizations. The credible future is not one in which organizations remove humans from purpose and accountability; it is one in which automation becomes more capable while evidence, authority, participation, and control become more explicit.
+Chapter 39 considers the future of AI-native organisations. The credible future is not one in which organisations remove humans from purpose and accountability; it is one in which automation becomes more capable while evidence, authority, participation, and control become more explicit.
 
 Next: [Chapter 39 — The Future of AI-Native Organisations](./Chapter_39_The_Future_of_AI_Native_Organisations.md).

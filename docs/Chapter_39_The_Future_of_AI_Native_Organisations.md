@@ -3,11 +3,11 @@
 > **Note:** This chapter describes a possible future. It is a
 > roadmap, not a promise that every feature already exists.
 
-*The credible future is not “AI runs the company.” It is that organizational capability, evidence, authority, cost, and human accountability become programmable without becoming invisible.*
+*The credible future is not “AI runs the company.” It is that organisational capability, evidence, authority, cost, and human accountability become programmable without becoming invisible.*
 
 ## This chapter is a roadmap, not a prediction
 
-Chapters 1–35 established Arturo's operating vocabulary and current workflows. Chapters 36–44 examined advanced concepts while separating supported commands from target architecture.
+Chapters 3–28 established Arturo's operating vocabulary and current workflows, Chapter 29 combined them in a capstone, and Chapters 30–38 examined advanced concepts while separating supported commands from target architecture. (Chapters 1–2 are not in this repository; see the contents page.)
 
 This chapter asks three different questions:
 
@@ -36,7 +36,7 @@ mission
 
 A founder can move from an idea to a visible operating structure faster than by manually designing every department, role, handoff, and control. That is already compelling—even before autonomous strategy, federation, simulation, or Digital Twins exist.
 
-The value is not merely producing chunks of text. It is giving model work organizational context:
+The value is not merely producing chunks of text. It is giving model work organisational context:
 
 - what capability owns the work;
 - which Worker was selected and why;
@@ -122,7 +122,7 @@ The next stage should make the existing operating model dependable rather than r
 Current Workers are global, and several stores are not strong tenant boundaries. A production system needs:
 
 - authenticated users and services;
-- organizations and memberships;
+- organisations and memberships;
 - Enterprise ownership;
 - role and permission models;
 - Enterprise-scoped Workers, policies, Memory, Tasks, Events, tasks, and chat;
@@ -133,11 +133,11 @@ Current Workers are global, and several stores are not strong tenant boundaries.
 
 This is foundational. Federation built on non-isolated Enterprises would amplify data leakage and confused authority.
 
-### 2. Evidence and artifacts
+### 2. Evidence and artefacts
 
 Current results correctly expose `Unverified model synthesis`, but Arturo needs stronger positive evidence structures:
 
-- Artifact entity and version;
+- Artefact entity and version;
 - source and citation records;
 - checksums;
 - tool-call provenance;
@@ -147,7 +147,7 @@ Current results correctly expose `Unverified model synthesis`, but Arturo needs 
 - retention and correction; and
 - exportable evidence packets.
 
-Chapter 40 develops the Artifact direction.
+Chapter 40 develops the Artefact direction.
 
 ### 3. Configuration Governance
 
@@ -191,14 +191,14 @@ The implementation must include:
 
 Local does not mean free, and paid does not mean better.
 
-The current implementation is the first bounded slice of this direction. `/model-routing` exposes an opt-in Ollama-first policy, approved local and Gemini model aliases, and a hard per-process paid-call cap. Automatic escalation is currently limited to repeated structured-output schema failure. `/next` also supports explicit human-authorized retries and read-only comparisons across approved aliases. Currency budgets, persistent cost attribution, data classification, per-call approval, automated comparative adjudication, and provider reconciliation remain roadmap work.
+The current implementation is the first bounded slice of this direction. `/model-routing` exposes an opt-in Ollama-first policy, approved local and Gemini model aliases, and a hard per-process paid-call cap. Automatic escalation is currently limited to repeated structured-output schema failure. `/next` also supports explicit human-authorised retries and read-only comparisons across approved aliases. Currency budgets, persistent cost attribution, data classification, per-call approval, automated comparative adjudication, and provider reconciliation remain roadmap work.
 
 ### 5. Worker communication and action proposals
 
 Read-only Worker chat is a valuable safe starting point. A mature communication model could evolve in stages:
 
 1. richer durable conversation threads beyond the current process-local continuation mode;
-2. references to exact Tasks, artifacts, and evidence;
+2. references to exact Tasks, artefacts, and evidence;
 3. draft messages with named recipients and purpose;
 4. explicit action proposals;
 5. deterministic permission and policy evaluation;
@@ -253,7 +253,7 @@ Likely the most valuable next primary surface for customers and investors:
 - Enterprise and Function map;
 - Worker roster;
 - Task inbox and detail;
-- evidence and artifact panels;
+- evidence and artefact panels;
 - approvals and Human Tasks;
 - policy editor;
 - cost dashboard;
@@ -305,7 +305,7 @@ Every arrow requires a real data model, permission boundary, failure mode, and e
 
 ## Investor demonstration: what to show now
 
-A strong current demonstration can use the commands already exercised with Koru Kids:
+A strong current demonstration can use the commands already exercised with Ethical Toys and the Harbour Studio Sandbox:
 
 1. Show the Enterprise mission and Functions.
 2. Start one bounded Runtime.
@@ -342,11 +342,11 @@ Potential differentiation includes:
 - post-output human decision records;
 - local-first privacy and economics;
 - model/provider portability;
-- explainable organizational relationships;
+- explainable organisational relationships;
 - explicit cost and authority boundaries; and
 - a path from advisory chat to governed action.
 
-Other products already offer AI chat, agents, workflows, copilots, and multi-agent systems. Worker chat alone will not make Arturo unique. The defensible value is integrated organizational context and Governance.
+Other products already offer AI chat, agents, workflows, copilots, and multi-agent systems. Worker chat alone will not make Arturo unique. The defensible value is integrated organisational context and Governance.
 
 ## Architecture priorities
 
@@ -367,7 +367,7 @@ Prioritize foundations by dependency:
 
 ### Priority 1 — operational usefulness
 
-- artifacts and attachments;
+- artefacts and attachments;
 - Enterprise-scoped staffing;
 - threaded Worker chat;
 - Human Task assignment;
@@ -459,21 +459,21 @@ Evaluate the operating system, not just the model:
 - no Human Worker implicit execution;
 - appropriate fallback;
 - Enterprise isolation; and
-- unavailable Worker behavior.
+- unavailable Worker behaviour.
 
 ### Governance
 
 - policy-match accuracy;
 - no bypass through alternative commands;
 - correct approval identity and order;
-- secret failure behavior; and
+- secret failure behaviour; and
 - post-output release controls.
 
 ### Evidence
 
 - correct provenance labels;
 - citation and tool verification;
-- quarantine behavior;
+- quarantine behaviour;
 - prevention of provenance laundering; and
 - correction and revocation.
 
@@ -518,7 +518,7 @@ Useful product measures may include:
 
 Every metric needs a definition, authoritative source, guardrail, and anti-gaming review.
 
-## Social and organizational questions
+## Social and organisational questions
 
 Technical capability does not settle:
 
@@ -529,8 +529,8 @@ Technical capability does not settle:
 - whether affected people can contest decisions;
 - how surveillance is prevented;
 - how accessibility and inclusion are designed;
-- who owns organizational Memory;
-- whether small organizations gain power or become dependent on model providers; and
+- who owns organisational Memory;
+- whether small organisations gain power or become dependent on model providers; and
 - how democratic or member control survives automation.
 
 These questions require participation beyond engineers and investors.
@@ -549,11 +549,11 @@ Likely valuable as model capabilities commoditize. Governance must be substantiv
 
 Attractive for privacy, resilience, control, and predictable economics. It requires serious operations, evaluation, security, and hardware planning.
 
-### Federated organizational networks
+### Federated organisational networks
 
 Potentially powerful, but dependent on identity, contracts, shared semantics, secure exchange, economics, dispute resolution, and exit.
 
-### Verified organizational learning
+### Verified organisational learning
 
 Useful if grounded in authoritative outcomes and independent validation. Dangerous if synthetic outputs recursively become “knowledge.”
 
@@ -569,7 +569,7 @@ Regardless of future models:
 2. Authority should be explicit and least-privileged.
 3. Consequence should determine Governance strength.
 4. Evidence should remain distinguishable from synthesis and assertion.
-5. Humans should be able to understand, contest, stop, and correct consequential behavior.
+5. Humans should be able to understand, contest, stop, and correct consequential behaviour.
 6. Costs and externalities should be visible.
 7. Learning should require independent reality.
 8. External actions should require receipts and outcome verification.
@@ -581,8 +581,8 @@ Regardless of future models:
 Record a real roadmap discussion without implying Arturo implements it:
 
 ```text
-/create-human-task "Prioritize the next Arturo product milestone" "Review current demonstrated capabilities, trust foundations, customer value, security prerequisites, cost-routing opportunity, Worker communication, web UI, artifacts, and governed change. Select one milestone, explain dependencies, define evidence of success, and list claims that remain prohibited."
-/complete-human-task <roadmap-task-id> "Prioritize Enterprise isolation and evidence-linked artifacts before external action or federation. In parallel, prototype a web operations console and persistent model-cost accounting against the same authorization layer." --as "Improvement Decision Owner"
+/create-human-task "Prioritize the next Arturo product milestone" "Review current demonstrated capabilities, trust foundations, customer value, security prerequisites, cost-routing opportunity, Worker communication, web UI, artefacts, and governed change. Select one milestone, explain dependencies, define evidence of success, and list claims that remain prohibited."
+/complete-human-task <roadmap-task-id> "Prioritize Enterprise isolation and evidence-linked artefacts before external action or federation. In parallel, prototype a web operations console and persistent model-cost accounting against the same authorization layer." --as "Improvement Decision Owner"
 /human-task <roadmap-task-id>
 /timeline
 ```
@@ -620,13 +620,13 @@ For Arturo or your own Enterprise:
 1. Build a current-capability claim ledger backed by commands and outputs.
 2. Separate roadmap commitments from research hypotheses.
 3. Choose one customer segment and one painful operating problem.
-4. Define why Arturo's organizational context is better than ordinary chat or workflow tools.
+4. Define why Arturo's organisational context is better than ordinary chat or workflow tools.
 5. Prioritize trust foundations before advanced autonomy.
 6. Design terminal, web, mobile, and API roles without duplicating security logic.
 7. Specify a local-first paid-escalation policy with budgets and objective triggers.
 8. Design Worker communication from read-only chat to governed action proposals.
 9. Define product success using verified useful outcomes and total cost.
-10. List social, legal, accessibility, and labor impacts requiring participation.
+10. List social, legal, accessibility, and labour impacts requiring participation.
 11. Record one accountable roadmap decision and its prohibited claims.
 
 ## Chapter summary
@@ -634,7 +634,7 @@ For Arturo or your own Enterprise:
 Arturo's future should compound what is already distinctive:
 
 ```text
-organizational capability
+organisational capability
   + bounded AI and Human work
   + explicit authority
   + evidence provenance
@@ -643,10 +643,10 @@ organizational capability
   + verified learning
 ```
 
-The path is not to promise that AI will run every company. It is to make AI-enabled organizations legible and controllable enough that people can safely entrust them with progressively more bounded work.
+The path is not to promise that AI will run every company. It is to make AI-enabled organisations legible and controllable enough that people can safely entrust them with progressively more bounded work.
 
 ## Looking ahead
 
-Chapter 40 turns to Artifacts: the durable documents, datasets, designs, reports, code, approvals, and other work products that Tasks should create and decisions should reference. Artifacts are essential if Arturo is to move beyond text displayed in a terminal toward evidence-linked organizational work.
+Chapter 40 turns to Artefacts: the durable documents, datasets, designs, reports, code, approvals, and other work products that Tasks should create and decisions should reference. Artefacts are essential if Arturo is to move beyond text displayed in a terminal toward evidence-linked organisational work.
 
 Next: [Chapter 40 — Artefacts](./Chapter_40_Artefacts.md).

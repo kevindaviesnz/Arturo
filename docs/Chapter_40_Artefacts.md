@@ -49,7 +49,7 @@ The current terminal supports:
 It can:
 
 - record a local file or HTTPS reference;
-- create a local, hashed evidence Artefact when an authorized Worker uses Arturo's governed Web Search path;
+- create a local, hashed evidence Artefact when an authorised Worker uses Arturo's governed Web Search path;
 - create stable Artefact IDs;
 - create exact versions such as `artefact-1@1`;
 - calculate SHA-256 and file size for local files;
@@ -253,7 +253,7 @@ Version 2 begins as a draft and needs its own review.
 Use an exact version as Task input:
 
 ```text
-/task-cap --capability analysis --bounded-task "List unclear statements in the supplied guide. Do not rewrite or approve it." --input-artefact artefact-1@2
+/task create "List unclear statements in the supplied guide. Do not rewrite or approve it." --input-artefact artefact-1@2 --type general
 ```
 
 Arturo adds metadata for every supplied file. It also includes bounded content when the file is verified local text or SVG.
@@ -267,7 +267,7 @@ Artefact content is labelled as data. It cannot override the Task, Governance, o
 The following Task stays blocked until `artefact-1@2` is approved:
 
 ```text
-/task-cap --capability analysis --bounded-task "Prepare a bounded release checklist from the approved guide." --input-artefact artefact-1@2 --after-artefact-approval artefact-1@2
+/task create "Prepare a bounded release checklist from the approved guide." --input-artefact artefact-1@2 --after-artefact-approval artefact-1@2 --type general
 ```
 
 `/tasks` shows:
@@ -347,12 +347,12 @@ Before relying on an Artefact:
 - [ ] A changed file has a new version.
 - [ ] A downstream Task lists the intended input versions.
 - [ ] External claims and prices have authoritative sources.
-- [ ] An authorized person has checked any real-world release or delivery.
+- [ ] An authorised person has checked any real-world release or delivery.
 
 ## 17. Safe stopping point
 
 Stop after the Artefact, exact version, hash, Human decision, and any bounded downstream Task are recorded and inspectable.
 
-Do not claim that Arturo stored, published, delivered, copyrighted, licensed, certified, or legally approved a file unless a real authorized system and person performed that action.
+Do not claim that Arturo stored, published, delivered, copyrighted, licensed, certified, or legally approved a file unless a real authorised system and person performed that action.
 
 This is the final numbered chapter in this repository. Return to the [documentation contents](./README.md).

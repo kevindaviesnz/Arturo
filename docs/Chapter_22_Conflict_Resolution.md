@@ -9,7 +9,7 @@ visible and give an accountable Human a clear decision.
 
 Imagine this situation:
 
-- Product Design wants to start a prototype.
+- The people designing the next prototype want to start building it. (No “Product Design” Function was created in earlier chapters; this conflict is between a design proposal and the Product Safety Function, and the Human Task below is how Arturo records the decision.)
 - Product Safety says important evidence is missing.
 
 Neither Function should secretly overrule the other.
@@ -17,7 +17,7 @@ Neither Function should secretly overrule the other.
 ## Create a Human Task
 
 ```text
-/create-human-task "Resolve prototype decision" "Product Design wants to begin. Product Safety says material and age-range evidence is missing. Decide whether to proceed, return for revision, or request outside review. Record the reason and next action."
+/create-human-task "Resolve prototype decision" "The prototype team wants to begin. Product Safety says material and age-range evidence is missing. Decide whether to proceed, return for revision, or request outside review. Record the reason and next action."
 ```
 
 List the Tasks:

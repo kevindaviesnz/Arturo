@@ -29,7 +29,7 @@ Do not turn every screen or button into a Function.
 Create a bounded product question:
 
 ```text
-/task-cap --capability analysis --bounded-task "Compare two supplied product options. Use only the supplied facts. List assumptions, risks, and missing evidence."
+/task create "Compare two supplied product options. Use only the supplied facts. List assumptions, risks, and missing evidence." --type general
 ```
 
 Inspect the result and its evidence label:

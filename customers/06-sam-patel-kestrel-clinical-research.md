@@ -1,9 +1,13 @@
-# Scenario 06 — Dr. Sam Patel, Kestrel Clinical Research
+# Persona 06 — Dr. Sam Patel, Kestrel Clinical Research
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Dr. Sam Patel, Principal Investigator & Research Director  
@@ -33,7 +37,9 @@ A research associate uploads a synthetic study protocol draft (`artefact-1@1`) a
 3. **Set-Aside & Version 2:** *Dr. Elena Novak* spots an unsupported assumption, clicks **Set aside** with her scientific rationale, uploads a corrected `synthetic-protocol-v2.md` (`artefact-1@2`), and runs a fresh review Task bound to `@2`.
 4. **Sign-Off & Audit Trail:** Sam reads the `@2` critique, clicks **Sign off as Dr. Sam Patel**, and opens **Your business → Recent audit timeline** to inspect the complete sequence of creation, set-aside, v2 execution, and sign-off events.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Fabricated citations/links are rejected; v1 sign-off/set-aside never leaks onto v2; provenance ("model synthesis" vs. "supplied evidence") is unmistakable on screen; audit timeline shows every event in order.
 - **Fail:** AI prose looks indistinguishable from verified facts; version numbers or hashes are hidden; a set-aside result can still be handed off downstream.

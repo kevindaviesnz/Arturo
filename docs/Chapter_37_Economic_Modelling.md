@@ -158,10 +158,10 @@ These assumptions omit taxes, currency movements, idle capacity, depreciation me
 
 ## 5. Run bounded advisory analysis
 
-Do not add an organization-scoped Governance policy to this direct Task merely for presentation. The installation now contains several active Enterprise records, and a direct `/task-cap` Task may have ambiguous Enterprise context. Use the Human authorization above and the unique capability, then record a separate post-output decision.
+Do not add an organisation-scoped Governance policy to this direct Task merely for presentation. The installation now contains several active Enterprise records, and a direct `/task create` Task may have ambiguous Enterprise context. Use the Human authorization above and the unique capability, then record a separate post-output decision.
 
 ```text
-/task-cap --capability analysis --bounded-task "FICTIONAL ECONOMIC ANALYSIS IN NZD. Tasks=1000/month. Local fixed=300/month; local variable=0.005 per local attempt. Hosted fixed=0; hosted variable=0.080 per hosted Task. Human review=10 percent of Tasks at 4 per review for all options. Option L local only. Option H hosted only. Option E local first for all Tasks and 10 percent also escalate to hosted. Calculate monthly direct cost and cost per Task, show formulas, separate shared human-review cost, test escalation rates 0, 10, 25, and 50 percent, identify omitted costs, quality and privacy constraints, incentive risks, and evidence required. Do not recommend purchasing or claim these assumptions are real."
+/task create "FICTIONAL ECONOMIC ANALYSIS IN NZD. Tasks=1000/month. Local fixed=300/month; local variable=0.005 per local attempt. Hosted fixed=0; hosted variable=0.080 per hosted Task. Human review=10 percent of Tasks at 4 per review for all options. Option L local only. Option H hosted only. Option E local first for all Tasks and 10 percent also escalate to hosted. Calculate monthly direct cost and cost per Task, show formulas, separate shared human-review cost, test escalation rates 0, 10, 25, and 50 percent, identify omitted costs, quality and privacy constraints, incentive risks, and evidence required. Do not recommend purchasing or claim these assumptions are real." --type general
 /task inspect <economics-task-id>
 ```
 
@@ -246,7 +246,7 @@ Before comparing price, require evidence for:
 - harmful or prohibited output;
 - privacy and confidentiality;
 - latency and availability;
-- retry and timeout behavior;
+- retry and timeout behaviour;
 - human correction and rework;
 - language and accessibility performance;
 - domain-specific evaluation;
@@ -435,7 +435,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 
 ```text
 # NOT IMPLEMENTED
-/economics rate-card add --provider <provider-id> --model <model-id> --effective <date> --artifact <signed-rate-card>
+/economics rate-card add --provider <provider-id> --model <model-id> --effective <date> --artefact <signed-rate-card>
 
 # NOT IMPLEMENTED
 /economics budget set --enterprise "Harbour Studio Sandbox" --period monthly --amount "NZD 500"
@@ -522,16 +522,16 @@ Using fictional prices only:
 Current Arturo supports only an advisory pattern:
 
 ```text
-define fictional assumptions → authorize analysis → bounded Economic Analyst Task
+define fictional assumptions → authorise analysis → bounded Economic Analyst Task
                              → verify arithmetic → test sensitivity
                              → add quality, risk, incentives, and externalities
                              → human conclusion → no automatic spending action
 ```
 
-Economic discipline requires authoritative rates, measured usage, full cost, explicit value, hard constraints, fair attribution, aligned incentives, budgets, reconciliation, and accountable choice. The most important lesson is simple: optimize total verified value within constraints—not tokens, Tasks, or apparent price in isolation.
+Economic discipline requires authoritative rates, measured usage, full cost, explicit value, hard constraints, fair attribution, aligned incentives, budgets, reconciliation, and accountable choice. The most important lesson is simple: optimise total verified value within constraints—not tokens, Tasks, or apparent price in isolation.
 
 ## Looking ahead
 
-Chapter 38 combines evolution, migration, scenario analysis, snapshot fidelity, optimization, strategy, federation, and economics into the idea of a Self-Improving Enterprise. The central question will be which learning loops are verified and governed, and which are merely self-reinforcing model output.
+Chapter 38 combines evolution, migration, scenario analysis, snapshot fidelity, optimisation, strategy, federation, and economics into the idea of a Self-Improving Enterprise. The central question will be which learning loops are verified and governed, and which are merely self-reinforcing model output.
 
 Next: [Chapter 38 — Self-Improving Enterprises](./Chapter_38_Self_Improving_Enterprises.md).

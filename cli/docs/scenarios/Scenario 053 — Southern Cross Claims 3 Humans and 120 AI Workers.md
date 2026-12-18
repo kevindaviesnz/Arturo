@@ -1,5 +1,7 @@
 # Scenario 053 — Southern Cross Claims (3 Humans, 120 AI Workers)
 
+> **Fleet proof — audience decision pending.** This scenario addresses a fleet operator, not Arturo's first solo-professional user. It is a script-seeded governance proof with synthetic data, not a customer deployment, benchmark of model quality, or evidence that any external system was touched. Evidence status: the commands and scripts named here are in the repository; this page was reconciled against them in December 2026, but no dated capture transcript is published for this scenario, so treat the outcomes below as what to verify when you run it, not as recorded results.
+
 ## Business problem
 
 **Southern Cross Claims** processes commercial and warranty claims with **3 role-scoped human staff** overseeing **120 distinct AI Workers** (a **1:40 human-to-AI ratio**) across five Business Functions:
@@ -85,3 +87,9 @@ After investigating the open escalation Human Task for `Claims Assessment` via `
 - `/overview` displays the `3 humans · 120 AI · 1:40 ratio` oversight split and elevates any `TRIPPED` circuit breaker to the top of `Next move` with its exact recovery command.
 - `Claims Assessment` pauses automatically on its `3/4/20` circuit breaker while `Claims Intake Desk` and `Customer Correspondence` continue running uninterrupted.
 - `Sam Taylor` is refused on sign-off, `email-read` grants, and circuit-breaker resets; AI `VERDICT: PASS` results are never upgraded to human sign-off; and tampering with persisted oversight rules in SQLite fails closed immediately.
+
+## What this scenario does not claim
+
+- Southern Cross Claims is a fictional seeded company; the 120 AI Workers are synthetic records, not a deployed workforce or customer evidence.
+- Role refusals and circuit breakers govern work inside Arturo; they do not prove claim decisions are correct or compliant.
+- AI `VERDICT: PASS` and audit sampling do not convert unchecked outputs into human-signed-off results.

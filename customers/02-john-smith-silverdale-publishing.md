@@ -1,9 +1,13 @@
-# Scenario 02 — John Smith, Silverdale Publishing
+# Persona 02 — John Smith, Silverdale Publishing
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** John Smith, owner & publisher  
@@ -38,7 +42,9 @@ John sets up Silverdale Publishing in Arturo from scratch, accepts suggested Bus
 6. **Team Permissions:** John invites *Dana Editor* via an invite code. Dana signs in, can view work and draft requests, but cannot sign off results or create new workers until John grants sign-off rights. Until Dana can sign in, John can attach an owner-only note that she accepted a draft by email; it is never recorded as Dana signing off.
 7. **Staff later:** John can add, change or remove people and AI workers at any time from a staff menu. If someone loses the sign-off right, their waiting drafts come back to John to name a new signer.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Non-technical onboarding completes in under 3 minutes; word limit & missing-doc refusals happen deterministically before AI execution; Dana cannot bypass sign-off restrictions; no "Sign off all" shortcut exists.
 - **Fail:** Technical jargon ("Runtime", "Artefact hash", "Job") leaks into primary buttons; AI check renders as a green "Passed" badge; mobile viewport hides essential actions or scrolls sideways.

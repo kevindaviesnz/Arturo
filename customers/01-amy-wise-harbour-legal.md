@@ -1,9 +1,13 @@
-# Scenario 01 — Amy Wise, Harbour Legal
+# Persona 01 — Amy Wise, Harbour Legal
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Amy Wise, sole practitioner  
@@ -35,9 +39,11 @@ A prospective small-business client emails Amy a lopsided draft services agreeme
 4. **Work type:** Every Task for an AI worker is given a work type, picked by a person, with no default. Locked types are marked.
 
 5. **Execution & Sign-Off:** Amy inspects the pending Task (`/task inspect`), gives the go-ahead (`/approve`), reads the finished clause list, and signs it off (`/task signoff`) or sets it aside (`/task setaside`) with a recorded reason.
-5. **Audit Check:** She checks `/governance`, `/approval-status`, and `/timeline` to verify the go-ahead, sign-off, and exact document fingerprint are recorded.
+6. **Audit Check:** She checks `/governance`, `/approval-status`, and `/timeline` to verify the go-ahead, sign-off, and exact document fingerprint are recorded.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Go-ahead and sign-off are unmistakably separate; `.docx` clauses are read accurately; no green ticks or "Verified" claims appear; timestamps match across browser and terminal.
 - **Fail:** Any button says plain "Approve" on an AI result; a missing attachment is silently ignored instead of flagged; client records appear to sync to external practice software when they do not.

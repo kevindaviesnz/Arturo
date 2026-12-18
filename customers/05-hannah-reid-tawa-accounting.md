@@ -1,9 +1,13 @@
-# Scenario 05 — Hannah Reid, Tawa Accounting
+# Persona 05 — Hannah Reid, Tawa Accounting
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Hannah Reid, director & chartered accountant  
@@ -34,7 +38,9 @@ Sonia adds a new fictional client (*Bayside Cafe Ltd*) via conversational intake
 4. **Needs-Input Reply Loop:** On the Task page, Arturo highlights **"This worker asked for more information"** with a reply box and file uploader. Hannah types *"Q3 FY26 (Oct–Dec 2026); flag anything over \$1,500"* and attaches `synthetic-expenses-q3.csv`, then clicks **Send reply**.
 5. **Follow-Up & Sign-Off:** Arturo launches the continuation Task carrying the original instruction, client record, and newly uploaded CSV. Hannah inspects the completed analysis and clicks **Sign off as Hannah Reid**.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Worker question triggers the Needs-Input reply box automatically; reply carries forward client, Business Function, and attached CSV without creating an unsigned-dependency warning; Sonia cannot sign off Hannah's advice.
 - **Fail:** Task simply says "Finished" with no obvious way to answer the worker's question; attaching a file on reply fails or drops the client context; AI invents dollar figures when no CSV was given.

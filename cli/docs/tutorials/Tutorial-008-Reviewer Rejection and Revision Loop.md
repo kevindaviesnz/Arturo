@@ -6,7 +6,13 @@ Create a planned workflow with a Human Task linked to an upstream AI Task, reque
 
 `/revise-task` cannot revise a standalone task created with `/create-human-task`; it requires a source Task and previous workflow step.
 
+## Prerequisite
+
+Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+
 ## Commands
+
+*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory, including sign-offs and history, and cannot be undone.)*
 
 ```text
 /reset
@@ -21,7 +27,7 @@ Create a planned workflow with a Human Task linked to an upstream AI Task, reque
 the run with the workflow run ID `/ask` printed:
 
 ```text
-/start <workflow-run-id>
+/start <workflow-run-id> --type general
 /tasks
 /human-tasks
 /human-task <human-task-id>

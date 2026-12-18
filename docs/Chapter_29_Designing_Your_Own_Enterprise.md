@@ -18,13 +18,13 @@ Enterprise → Business Functions → Runtimes → Workers → Tasks
                                       └─ Memory, delegation, Human Tasks, chat, timeline
 ```
 
-It does not prove that the resulting organization is production-ready, autonomous, secure, compliant, profitable, or correct. Arturo coordinates model and human work; the quality of the organization still depends on sound objectives, authoritative evidence, appropriate humans, deterministic controls, security, integrations, and operational discipline.
+It does not prove that the resulting organisation is production-ready, autonomous, secure, compliant, profitable, or correct. Arturo coordinates model and human work; the quality of the organisation still depends on sound objectives, authoritative evidence, appropriate humans, deterministic controls, security, integrations, and operational discipline.
 
 Use fictional or non-sensitive information for this capstone.
 
 ## Before you begin
 
-Arturo persists state. The examples below add to whatever already exists; they do not reset Koru Kids, Koru Labs, Workers, Tasks, policies, Memory, Events, or Human Tasks created in earlier chapters.
+Arturo persists state. The examples below add to whatever already exists; they do not reset the Ethical Toys Enterprise, Workers, Tasks, policies, Memory, Events, or Human Tasks created in earlier chapters. This capstone builds a new example Enterprise, Harbour Studio Sandbox, alongside whatever already exists.
 
 Inspect the starting state:
 
@@ -43,7 +43,7 @@ The generated IDs are currently machine-oriented identifiers such as `enterprise
 
 ## 1. Create the Enterprise
 
-This walkthrough uses a harmless fictional content-design organization:
+This walkthrough uses a harmless fictional content-design organisation:
 
 ```text
 /enterprise create "Harbour Studio Sandbox" --mission "Turn supplied, non-sensitive source material into clear draft resources with visible evidence and human review boundaries."
@@ -63,7 +63,7 @@ Use explicit Objectives rather than repeating a generic description:
 
 /function create "Quality Review Function" --enterprise "Harbour Studio Sandbox" --objective "Review drafts for accuracy, clarity, accessibility, provenance, risk, and completeness."
 
-/function create "Human Decision Function" --enterprise "Harbour Studio Sandbox" --objective "Route consequential release questions to an authorized human and preserve the recorded response."
+/function create "Human Decision Function" --enterprise "Harbour Studio Sandbox" --objective "Route consequential release questions to an authorised human and preserve the recorded response."
 ```
 
 Verify each definition:
@@ -100,7 +100,7 @@ Inspect capability routing:
 
 AI archetypes deterministically provide capabilities and prompt guardrails. They do not prove expertise or output quality. Human Worker records do not verify identity, employment, authority, availability, or competence. Arturo currently supports AI and Human Workers, not physical equipment or service accounts as executable Worker types.
 
-Workers are currently held in a global registry rather than being owned or isolated by an Enterprise. `/task-cap` selects the first available AI Worker matching the requested capability. In the accumulated tutorial state, an earlier Worker may therefore be selected instead of the newly registered Studio Worker. Always read `selected worker`, `Worker`, and `Routing` in the command output; do not infer Enterprise isolation from a Worker's name.
+Workers are currently held in a global registry rather than being owned or isolated by an Enterprise. `/task create` routes by the selected Function’s staffed Worker and its capabilities. In the accumulated tutorial state, an earlier Worker may therefore be selected instead of the newly registered Studio Worker. Always read `selected worker`, `Worker`, and `Routing` in the command output; do not infer Enterprise isolation from a Worker's name.
 
 ## 4. Start only the Runtimes you need
 
@@ -137,14 +137,14 @@ If the constraint becomes wrong or obsolete, remove it using the displayed ID:
 /tasks
 ```
 
-Every running Runtime in the named Enterprise may evaluate a published Event. Zero, one, or several Tasks may result depending on its Objective, model response, routing, and available Workers. Event evaluation is not guaranteed to produce the same conclusion on every run. Enterprise-based Event targeting is routing behavior, not a complete tenant-security boundary; use only synthetic input and inspect every Runtime evaluation shown after publication.
+Every running Runtime in the named Enterprise may evaluate a published Event. Zero, one, or several Tasks may result depending on its Objective, model response, routing, and available Workers. Event evaluation is not guaranteed to produce the same conclusion on every run. Enterprise-based Event targeting is routing behaviour, not a complete tenant-security boundary; use only synthetic input and inspect every Runtime evaluation shown after publication.
 
 For a predictable demonstration of capability routing, create Tasks directly:
 
 ```text
-/task-cap --capability research --bounded-task "Using only this supplied fictional statement—'shorter instructions improved completion in one informal trial'—separate the observation from conclusions and list missing evidence."
+/task create "Using only this supplied fictional statement—'shorter instructions improved completion in one informal trial'—separate the observation from conclusions and list missing evidence." --type general
 
-/task-cap --capability writing --bounded-task "Draft a one-page internal guide explaining how to label supplied facts, assumptions, and recommendations. Do not invent sources or claim publication."
+/task create "Draft a one-page internal guide explaining how to label supplied facts, assumptions, and recommendations. Do not invent sources or claim publication." --type general
 /tasks
 ```
 
@@ -157,7 +157,7 @@ Inspect the returned IDs:
 
 Model results commonly show `Unverified model synthesis` and `External tools used: none`. Completion means the Worker returned output—not that the claims are true, the work was externally performed, or the resource is ready to release.
 
-The selected Workers may be earlier globally registered Workers with the same capabilities. This is expected current behavior, not staffing proof for `Harbour Studio Sandbox`.
+The selected Workers may be earlier globally registered Workers with the same capabilities. This is expected current behaviour, not staffing proof for `Harbour Studio Sandbox`.
 
 ## 7. Apply Governance and approval
 
@@ -166,7 +166,7 @@ Add a supported capability-based gate:
 ```text
 /governance policy add "Studio quality review requires approval" --effect require-approval --capability "review"
 /governance policy inspect "Studio quality review requires approval"
-/task-cap --capability review --bounded-task "Review the draft internal guide for unsupported claims, missing provenance, accessibility barriers, and ambiguous release language."
+/task create "Review the draft internal guide for unsupported claims, missing provenance, accessibility barriers, and ambiguous release language." --type general
 /approvals
 ```
 
@@ -192,7 +192,7 @@ The current policy CLI matches attributes such as capability and applies effects
 /human-task <human-task-id>
 ```
 
-Terminal Human Tasks work without browser-link signing. `HUMAN_TASK_TOKEN_SECRET` is needed only for signed browser links. A standalone Human Task is not automatically linked to the earlier Tasks, a resource version, release artifact, or policy decision.
+Terminal Human Tasks work without browser-link signing. `HUMAN_TASK_TOKEN_SECRET` is needed only for signed browser links. A standalone Human Task is not automatically linked to the earlier Tasks, a resource version, release artefact, or policy decision.
 
 ## 9. Delegate bounded work between Functions
 
@@ -246,7 +246,7 @@ Health is computed from Arturo's available operational evidence. It is not produ
 /delegation list
 ```
 
-This reconstructs actions recorded inside Arturo: Event publication, Task lifecycle, routing, policy evaluation, approval, Human Task decisions, and delegation. It does not prove completeness, immutability, actor identity, external action, artifact lineage, legal retention, or compliance. Auditability must be designed and tested explicitly; it does not automatically emerge from having several logs.
+This reconstructs actions recorded inside Arturo: Event publication, Task lifecycle, routing, policy evaluation, approval, Human Task decisions, and delegation. It does not prove completeness, immutability, actor identity, external action, artefact lineage, legal retention, or compliance. Auditability must be designed and tested explicitly; it does not automatically emerge from having several logs.
 
 ## Supported today versus design work
 
@@ -255,9 +255,9 @@ This reconstructs actions recorded inside Arturo: Event publication, Task lifecy
 | Enterprise identity | Persisted name, mission, status, generated ID | Tenant isolation, ownership, authorization, lifecycle controls |
 | Business Functions | Definitions, Objectives, optional Runtimes | Valid operating model, deterministic integrations and controls |
 | Workers | Global AI and Human records, archetype capabilities | Enterprise ownership and isolation, identity, authority, credentials, availability, tool permissions |
-| Tasks | Queue, routing, lifecycle, output, provenance labels | SLAs, retries, idempotency, artifact handling, stronger execution isolation |
+| Tasks | Queue, routing, lifecycle, output, provenance labels | SLAs, retries, idempotency, artefact handling, stronger execution isolation |
 | Governance | Capability matching and approval effects | Rich policy conditions, roles, separation of duties, simulation, versioning |
-| Approval | Signed pre-execution Task decision | Authenticated organizational authority and post-output release control |
+| Approval | Signed pre-execution Task decision | Authenticated organisational authority and post-output release control |
 | Human Tasks | Persisted terminal workflow and optional signed links | Structured linkage, assignment, notifications, access control, deadlines |
 | Memory | Scoped manual and model-derived entries with eligibility labels | Confidentiality, structured evidence, retention, correction, review workflows |
 | Events and timeline | Arturo-recorded operational history | Tamper evidence, completeness, external correlation, retention, audit assurance |
@@ -281,7 +281,7 @@ Before describing the Enterprise to a colleague, customer, or investor, answer t
 8. What happens when a model, Worker Runtime, secret, database, or external dependency fails?
 9. What does Health genuinely measure, and what must it not be used to claim?
 10. Can an independent reviewer trace the decision and identify everything the Arturo trail does not contain?
-11. What is the cost ceiling, and who may authorize use of a paid model or external tool?
+11. What is the cost ceiling, and who may authorise use of a paid model or external tool?
 12. Which cleanup, retention, correction, and incident-response processes exist outside the demo?
 
 If an answer relies on “the AI will work it out,” it is not yet an operating control.
@@ -290,6 +290,6 @@ If an answer relies on “the AI will work it out,” it is not yet an operating
 
 You now have a small but real Arturo Enterprise: four Business Functions, three running Runtimes, bounded AI and Human Workers, Tasks, a capability-based approval gate, a recorded human decision, scoped non-personal Memory, an Event, a persisted delegation, read-only Worker chat, operational Health, and an inspectable internal timeline.
 
-Just as importantly, you have a precise list of what remains unimplemented. That honesty is not a weakness in an investor demonstration. It shows that Arturo's valuable foundations—organizational capability, governed execution, human participation, evidence labels, and operational traceability—are being built without confusing fluent model output with authority, proof, or completed external work.
+Just as importantly, you have a precise list of what remains unimplemented. That honesty is not a weakness in an investor demonstration. It shows that Arturo's valuable foundations—organisational capability, governed execution, human participation, evidence labels, and operational traceability—are being built without confusing fluent model output with authority, proof, or completed external work.
 
 Next: [Chapter 30 — Enterprise Evolution](./Chapter_30_Enterprise_Evolution.md).

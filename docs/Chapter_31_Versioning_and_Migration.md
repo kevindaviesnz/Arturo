@@ -4,7 +4,7 @@
 > and new versions carefully and keep a clear change record. Native migration
 > commands are target architecture.
 
-*Safe migration keeps old and new behavior distinguishable until every dependency has been verified.*
+*Safe migration keeps old and new behaviour distinguishable until every dependency has been verified.*
 
 ## Current versus target architecture
 
@@ -68,7 +68,7 @@ A producer can change faster than its consumers. If an Event, delegation request
 - create the wrong Task;
 - duplicate work;
 - continue appearing healthy while producing the wrong outcome; or
-- fail only after the old behavior is no longer recoverable.
+- fail only after the old behaviour is no longer recoverable.
 
 Free-text interfaces make silent semantic change particularly hard to detect. Reusing the same Event label with new meaning provides no machine-checkable compatibility boundary.
 
@@ -85,7 +85,7 @@ Before changing anything, define conditions that must remain true:
 7. A human decides whether the migration advances or stops.
 8. The external ledger records evidence that Arturo's timeline does not.
 
-These invariants are organizational controls. Arturo does not currently enforce them as one migration object.
+These invariants are organisational controls. Arturo does not currently enforce them as one migration object.
 
 ## 1. Propose the migration
 
@@ -149,9 +149,9 @@ Both Runtimes are now visible. Parallel operation does not automatically mean th
 Run bounded synthetic work through each explicit capability:
 
 ```text
-/task-cap --capability review --bounded-task "V1 rehearsal: review the fictional instruction 'Click the green button' and identify accessibility questions. Do not claim conformance."
+/task create "V1 rehearsal: review the fictional instruction 'Click the green button' and identify accessibility questions. Do not claim conformance." --type general
 
-/task-cap --capability analysis --bounded-task "V2 rehearsal: artifact_version=guide-2.0-draft; evidence_status=synthetic-unverified. Analyze the fictional instruction 'Choose Continue' and preserve those fields in the response. Do not claim conformance."
+/task create "V2 rehearsal: artifact_version=guide-2.0-draft; evidence_status=synthetic-unverified. Analyze the fictional instruction 'Choose Continue' and preserve those fields in the response. Do not claim conformance." --type general
 /approvals
 ```
 
@@ -174,7 +174,7 @@ Compare:
 - provenance and external-tool status;
 - unsupported claims;
 - token usage;
-- failure or retry behavior; and
+- failure or retry behaviour; and
 - whether either result could be confused with the other.
 
 The model may omit or alter version labels because Arturo does not enforce a response schema.
@@ -186,7 +186,7 @@ Publish two distinct synthetic labels rather than silently changing one label's 
 ```text
 /event publish "Accessibility Review Requested v1 — synthetic guide" --source "Resource Design Function" --enterprise "Harbour Studio Sandbox"
 
-/event publish "Accessibility Review Requested v2 — artifact guide-2.0-draft — evidence synthetic-unverified" --source "Resource Design Function" --enterprise "Harbour Studio Sandbox"
+/event publish "Accessibility Review Requested v2 — artefact guide-2.0-draft — evidence synthetic-unverified" --source "Resource Design Function" --enterprise "Harbour Studio Sandbox"
 /events
 /tasks
 /timeline
@@ -204,7 +204,7 @@ The current stores do not produce a dependency graph. Maintain a migration table
 |---|---:|---|---|---|
 | Resource Design Function | v1 | v2 synthetic Event published and inspected | Studio Decision Owner | testing |
 | Accessibility Review Function | v1 | must not consume v2 after cutover | Studio Decision Owner | active |
-| Accessibility Review v2 Function | v2 | direct Task and Event behavior inspected | Studio Decision Owner | pilot |
+| Accessibility Review v2 Function | v2 | direct Task and Event behaviour inspected | Studio Decision Owner | pilot |
 | Quality Review Function | unknown | dependency assessment required | Studio Decision Owner | not assessed |
 | Human release decision | manual | post-output review required | Studio Decision Owner | retained |
 
@@ -287,7 +287,7 @@ Arturo's timeline alone does not supply this complete migration record.
 
 ## Data migration is a different problem
 
-The rehearsal above migrates behavior conceptually. Migrating persisted data is more dangerous.
+The rehearsal above migrates behaviour conceptually. Migrating persisted data is more dangerous.
 
 Do not manually rewrite Arturo's SQLite data to simulate a migration. Tasks, Events, approvals, Memory, delegations, Human Tasks, Function definitions, Runtime state, and cross-references may have assumptions enforced in application code. A partial rewrite can produce internally inconsistent state that still appears readable.
 
@@ -402,7 +402,7 @@ Using synthetic input only:
 3. Record migration invariants and a Human Task proposal.
 4. Add a distinctly named successor Function and capability without modifying v1.
 5. Add Governance before v2 work.
-6. Run direct v1 and v2 Tasks and compare routing, output, provenance, and failure behavior.
+6. Run direct v1 and v2 Tasks and compare routing, output, provenance, and failure behaviour.
 7. Publish explicitly labelled v1 and v2 Events and inspect every Runtime evaluation.
 8. Build an external producer and consumer inventory.
 9. Record a post-output human migration decision.

@@ -11,14 +11,14 @@ Inspect two running Runtimes:
 
 ```text
 /function inspect "Product Safety"
-/function inspect "Evidence Review"
+/function inspect "Evidence Gathering"
 ```
 
 Then compute Health:
 
 ```text
 /health "Product Safety"
-/health "Evidence Review"
+/health "Evidence Gathering"
 ```
 
 Look at:
@@ -53,7 +53,7 @@ For example:
 
 ```text
 Product Safety is healthy
-Evidence Review is unknown
+Evidence Gathering is unknown
 Release work is waiting for verified evidence
 ```
 

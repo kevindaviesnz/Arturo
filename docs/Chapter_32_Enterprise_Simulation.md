@@ -47,9 +47,9 @@ These terms must remain distinct:
 | Deterministic calculation | Produces reproducible outputs from explicit formulas and inputs | Not a first-class Arturo engine |
 | Discrete-event simulation | Models queues, resources, timing, and state transitions | Not implemented |
 | Monte Carlo simulation | Repeats a quantitative model over probability distributions | Not implemented |
-| Agent-based simulation | Models interacting actors with defined behavior rules | Not implemented |
+| Agent-based simulation | Models interacting actors with defined behaviour rules | Not implemented |
 | Historical replay | Re-evaluates recorded inputs against an isolated proposed configuration | Not implemented |
-| Digital twin | Maintains a validated, synchronized representation of a live system | Not implemented; Chapter 33 |
+| Digital twin | Maintains a validated, synchronised representation of a live system | Not implemented; Chapter 33 |
 | Prediction | Estimates an unknown future outcome with measured performance | Not established by an LLM scenario response |
 
 Calling all of these “simulation” conceals material differences in evidence and reliability.
@@ -63,7 +63,7 @@ The decision in this walkthrough is:
 Define decision criteria before seeing model output:
 
 - no autonomous release decision;
-- explicit artifact and evidence-status labels retained;
+- explicit artefact and evidence-status labels retained;
 - no cross-version routing ambiguity accepted as safe;
 - no claim of accessibility conformance;
 - no sensitive data;
@@ -76,7 +76,7 @@ Precommitting criteria reduces the temptation to reinterpret success after recei
 ## 2. Record the scenario proposal
 
 ```text
-/create-human-task "Approve synthetic v2 scenario exercise" "Review the proposed tabletop exercise comparing continued v1 operation, parallel v1/v2 operation, and paused v2. Confirm that it uses fictional inputs, performs no configuration mutation, and cannot authorize cutover."
+/create-human-task "Approve synthetic v2 scenario exercise" "Review the proposed tabletop exercise comparing continued v1 operation, parallel v1/v2 operation, and paused v2. Confirm that it uses fictional inputs, performs no configuration mutation, and cannot authorise cutover."
 /complete-human-task <scenario-proposal-task-id> "Approved as a tabletop exercise only. Use explicit assumptions, label all outputs unverified, and return the final migration decision to a human." --as "Studio Decision Owner"
 /human-task <scenario-proposal-task-id>
 ```
@@ -123,21 +123,21 @@ Do not present invented volumes or percentages as historical facts.
 ### Scenario A: keep v1 only
 
 ```text
-/task-cap --capability simulation --bounded-task "TABLETOP SCENARIO A. Declared facts: v1 and v2 Functions exist; Events are free text; a human owns release. Assumptions: 20 synthetic requests per week, 25 percent ambiguously labelled, human capacity 10 exceptions per week. Analyze keeping v1 active and pausing v2. Output assumptions, plausible benefits, plausible failures, evidence needed, leading indicators, containment options, and unknowns. Do not calculate invented precision or recommend cutover."
+/task create "TABLETOP SCENARIO A. Declared facts: v1 and v2 Functions exist; Events are free text; a human owns release. Assumptions: 20 synthetic requests per week, 25 percent ambiguously labelled, human capacity 10 exceptions per week. Analyze keeping v1 active and pausing v2. Output assumptions, plausible benefits, plausible failures, evidence needed, leading indicators, containment options, and unknowns. Do not calculate invented precision or recommend cutover." --type general
 /task inspect <scenario-a-task-id>
 ```
 
 ### Scenario B: parallel operation
 
 ```text
-/task-cap --capability simulation --bounded-task "TABLETOP SCENARIO B. Use the same declared facts and assumptions as Scenario A. Analyze keeping v1 and v2 Runtimes active in parallel when both may evaluate free-text Events. Output assumptions, plausible duplication and routing risks, evidence needed, leading indicators, containment options, and unknowns. Do not present this as prediction."
+/task create "TABLETOP SCENARIO B. Use the same declared facts and assumptions as Scenario A. Analyze keeping v1 and v2 Runtimes active in parallel when both may evaluate free-text Events. Output assumptions, plausible duplication and routing risks, evidence needed, leading indicators, containment options, and unknowns. Do not present this as prediction." --type general
 /task inspect <scenario-b-task-id>
 ```
 
 ### Scenario C: v2 only
 
 ```text
-/task-cap --capability simulation --bounded-task "TABLETOP SCENARIO C. Use the same declared facts and assumptions as Scenario A. Analyze pausing v1 and continuing v2 before Event schemas or dependency discovery exist. Output assumptions, plausible benefits, broken-consumer risks, evidence needed, leading indicators, containment options, and unknowns. Do not recommend cutover."
+/task create "TABLETOP SCENARIO C. Use the same declared facts and assumptions as Scenario A. Analyze pausing v1 and continuing v2 before Event schemas or dependency discovery exist. Output assumptions, plausible benefits, broken-consumer risks, evidence needed, leading indicators, containment options, and unknowns. Do not recommend cutover." --type general
 /task inspect <scenario-c-task-id>
 ```
 
@@ -187,7 +187,7 @@ For a genuine quantitative model, define outside Arturo:
 - formulas or transition rules;
 - initial state;
 - distributions and correlations;
-- queue and resource behavior;
+- queue and resource behaviour;
 - time step and duration;
 - random seed;
 - number of replications;
@@ -203,7 +203,7 @@ An LLM should not silently invent these choices.
 
 Avoid using `/event publish` to “replay” historical or synthetic scenarios in the current Enterprise. Published Events are real Arturo records and running Runtimes may evaluate them and create real persistent Tasks.
 
-The current CLI provides no dry-run flag, isolated Event bus, simulation namespace, transactional rollback, or automatic cleanup. Direct Simulator Tasks are safer for this chapter because they do not pretend to replay Runtime behavior.
+The current CLI provides no dry-run flag, isolated Event bus, simulation namespace, transactional rollback, or automatic cleanup. Direct Simulator Tasks are safer for this chapter because they do not pretend to replay Runtime behaviour.
 
 Even direct Tasks are not ephemeral: they remain in `/tasks` and `/timeline`.
 
@@ -261,7 +261,7 @@ Arturo's timeline does not assemble or validate this packet.
 ### Isolation
 
 - cloned, immutable baseline state;
-- separate Task, Event, Memory, approval, and artifact namespaces;
+- separate Task, Event, Memory, approval, and artefact namespaces;
 - no live Workers with external-action tools;
 - denied network and side effects by default;
 - explicit import and export boundaries; and
@@ -278,7 +278,7 @@ Arturo's timeline does not assemble or validate this packet.
 
 ### Evidence
 
-- authorized, minimized historical data;
+- authorised, minimized historical data;
 - synthetic-data provenance;
 - calibration and holdout validation;
 - ground-truth definitions;
@@ -311,7 +311,7 @@ Past Events may contain personal information, secrets, model output, historical 
 
 - expose information to new Workers or models;
 - reproduce discriminatory patterns;
-- mistake policy violations for normal behavior;
+- mistake policy violations for normal behaviour;
 - omit unrecorded real-world outcomes;
 - overweight frequent events and miss rare severe ones; or
 - leak live identifiers into a test environment.
@@ -337,7 +337,7 @@ The following illustrates a possible future interface. **Do not enter these comm
 
 ```text
 # NOT IMPLEMENTED
-/simulation create --based-on "Harbour Studio Sandbox" --proposal "Accessibility Review v2" --data-source "authorized-synthetic-fixture"
+/simulation create --based-on "Harbour Studio Sandbox" --proposal "Accessibility Review v2" --data-source "authorised-synthetic-fixture"
 
 # NOT IMPLEMENTED
 /simulation inspect <simulation-id>
@@ -368,7 +368,7 @@ Arturo currently does **not** provide:
 - deterministic policy comparison or proposed-configuration execution;
 - calibration, validation, sensitivity analysis, confidence intervals, or accuracy measurement;
 - scenario coverage, rare-event generation, failure injection, or counterfactual identification;
-- simulation-specific privacy controls, budgets, access control, artifact storage, or cleanup;
+- simulation-specific privacy controls, budgets, access control, artefact storage, or cleanup;
 - links from simulation evidence to change proposals or migration objects; or
 - authority for model output to approve or apply live changes.
 
@@ -386,11 +386,11 @@ Arturo currently does **not** provide:
 
 **Comparing scenarios with criteria chosen afterward.** Post-hoc scoring invites confirmation bias.
 
-**Ignoring feedback loops.** A policy changes behavior, which changes future data; static replay may miss that response.
+**Ignoring feedback loops.** A policy changes behaviour, which changes future data; static replay may miss that response.
 
 **Treating a clean simulation as safety proof.** Unmodeled conditions remain untested.
 
-**Allowing simulation output to mutate production.** Evidence should inform an authorized human decision, not bypass it.
+**Allowing simulation output to mutate production.** Evidence should inform an authorised human decision, not bypass it.
 
 **Forgetting cost.** Large scenario sets can consume substantial local compute or paid-model tokens.
 
@@ -415,7 +415,7 @@ Using fictional inputs only:
 Current Arturo supports a governed tabletop pattern:
 
 ```text
-inspect baseline → define decision and criteria → authorize scenario exercise
+inspect baseline → define decision and criteria → authorise scenario exercise
                  → run bounded Simulator Tasks → challenge assumptions
                  → compare external evidence → human decision
                  → explicit containment if required

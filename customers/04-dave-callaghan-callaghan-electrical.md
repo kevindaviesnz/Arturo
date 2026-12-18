@@ -1,9 +1,13 @@
-# Scenario 04 — Dave Callaghan, Callaghan Electrical
+# Persona 04 — Dave Callaghan, Callaghan Electrical
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Dave Callaghan, owner & master electrician  
@@ -17,7 +21,7 @@ You are Dave Callaghan, owner of Callaghan Electrical. You spend your days on si
 
 ## Scenario Summary (Blueprint 2 — The Dispatcher)
 
-Dave pastes rough site notes from a fictional house rewire into Arturo to draft a structured scope-of-work and parts checklist. When he accidentally types *"Email this quote to Mrs. Example right now"*, Arturo deterministically refuses (*"No worker can send email yet"*) and offers **Have a worker write it out instead**. Dave signs off the drafted scope, dispatches the physical site job to his electrician on `/work`, and reviews the completed field note and photo.
+Dave pastes rough site notes from a fictional house rewire into Arturo to draft a structured scope-of-work and parts checklist. When he accidentally types *"Email this quote to Mrs. Example right now"*, Arturo deterministically refuses (*"No worker can send email yet"*) and offers **Have a worker write it out instead**. Dave signs off the drafted scope, dispatches the physical site job to his electrician through the historical browser hand-off, and reviews the completed field note and photo.
 
 ## What Dave Cares About
 
@@ -32,11 +36,13 @@ Dave pastes rough site notes from a fictional house rewire into Arturo to draft 
 2. **Draft-Only Escape Hatch:** Dave clicks **Have a worker write it out instead**. The AI Worker drafts a clear customer-ready scope email with explicit `[INSERT PRICE]` placeholders instead of inventing dollar figures.
 3. **Owner Sign-Off:** Dave reads the draft in **Waiting for you → Needs your sign-off**, checks the placeholders, and clicks **Sign off as Dave Callaghan**.
 4. **Field Dispatch (Blueprint 2):** Dave clicks **+ New task from this result**, picks his electrician (*Toby*) under **Worker**, and sends the site checklist.
-5. **Crew Completion on Mobile:** Toby opens his `/work` link on his phone, completes the job, writes completion notes (*"Board upgraded, RCD tested, left certificate on kitchen bench"*), attaches a site photo, and taps **Mark done**.
+5. **Crew Completion on Mobile:** Toby opens his browser human-task link on his phone (historical surface), completes the job, writes completion notes (*"Board upgraded, RCD tested, left certificate on kitchen bench"*), attaches a site photo, and taps **Mark done**.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
 
-- **Pass:** Outbound email request is blocked deterministically before execution; AI never invents prices; mobile `/work` screen works cleanly with zero horizontal scrolling and easy photo upload; Dave sees completion status immediately on Home.
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
+
+- **Pass:** Outbound email request is blocked deterministically before execution; AI never invents prices; mobile browser hand-off screen works cleanly with zero horizontal scrolling and easy photo upload; Dave sees completion status immediately on Home.
 - **Fail:** AI outputs *"I have sent the email to Mrs. Example"*; mobile view hides key controls or requires desktop-only actions; Dave has to switch to a separate terminal to see what Toby did.
 
 ## How to Answer (When Reviewing Arturo Features)

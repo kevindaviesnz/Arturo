@@ -1,9 +1,13 @@
-# Scenario 03 — Priya Nair, Koru Learning Toys
+# Persona 03 — Priya Nair, Koru Learning Toys
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Priya Nair, Head of Product & Safety  
@@ -17,7 +21,7 @@ You are Priya Nair, Head of Product & Safety at Koru Learning Toys. Every new to
 
 ## Scenario Summary (Blueprint 5 — The Prototyper)
 
-Priya adds a deterministic Governance rule requiring human go-ahead on all `safety` and `analysis` work. An AI Worker drafts a prototype specification and test checklist for a fictional wooden stacking puzzle. Priya reviews and signs off the checklist, hands it off as a Human Task to workshop technician *Sam O'Neil* (via `/work`), Sam records a failed physical drop test with a photo/report upload, and Arturo triggers an AI revision addressing the failure.
+Priya adds a deterministic Governance rule requiring human go-ahead on all `safety` and `analysis` work. An AI Worker drafts a prototype specification and test checklist for a fictional wooden stacking puzzle. Priya reviews and signs off the checklist, hands it off as a Human Task to workshop technician *Sam O'Neil* (via the historical browser hand-off), Sam records a failed physical drop test with a photo/report upload, and Arturo triggers an AI revision addressing the failure.
 
 ## What Priya Cares About
 
@@ -31,10 +35,12 @@ Priya adds a deterministic Governance rule requiring human go-ahead on all `safe
 1. **Governance Rule in Browser:** In **Your business → Governance rules**, Priya adds *"Product safety analysis requires human go-ahead"* (`require-approval` on `analysis` / `safety`).
 2. **Governed Task Creation:** A designer submits a Task to assess materials and draft a prototype drop-test plan for a fictional stacking puzzle. The Task halts automatically in **Waiting for you → Needs your go-ahead**.
 3. **Go-Ahead & Sign-Off:** Priya grants the go-ahead, inspects the AI-drafted test plan, and signs it off (explicitly noting it is a draft checklist, not certification).
-4. **Physical Hand-Off (`/work`):** Using **+ New task from this result**, Priya assigns the physical drop test to *Sam O'Neil*. Sam opens his personal `/work` link, runs the physical test, uploads his test notes/photo, and records *"Corner chipped at 1.2m drop on concrete — needs rounded 4mm radius."*
+4. **Physical Hand-Off (historical browser surface):** Using **+ New task from this result**, Priya assigns the physical drop test to *Sam O'Neil*. Sam opens his personal browser human-task link, runs the physical test, uploads his test notes/photo, and records *"Corner chipped at 1.2m drop on concrete — needs rounded 4mm radius."*
 5. **Revision Loop:** Priya creates a follow-up AI Task referencing Sam's completed physical test notes (`--follows` / reply) to revise the design brief, and checks **Recent audit timeline** to confirm every step is traceable.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Governance rule added in the browser immediately blocks matching work until Priya gives the go-ahead; Sam's physical report flows cleanly into the next AI Task without manual copy-paste; audit timeline clearly separates AI synthesis from Sam's physical observation.
 - **Fail:** Safety work executes without stopping at the gate; Sam can accidentally approve his own safety gate; completed AI output implies physical compliance was verified.

@@ -1,9 +1,13 @@
-# Scenario 09 — Aroha Te Whare, Rangatahi Trust
+# Persona 09 — Aroha Te Whare, Rangatahi Trust
 
 > **Fictional evaluation persona.** This person and business are invented
 > synthetic evaluation material — not a real customer, testimonial or
 > traction evidence. The walkthrough may reflect an earlier browser/MVP
-> surface rather than the shipped terminal-first Arturo. See the
+> surface rather than the shipped terminal-first Arturo. Walkthrough
+> date-stamped December 2026 as a browser/MVP-era evaluation script:
+> browser, mobile and `/work` hand-off steps describe that earlier
+> surface (current `/work` opens named work — a matter, book or deal —
+> and is not a mobile hand-off page). See the
 > [persona index](./README.md).
 
 **Persona:** Aroha Te Whare, Programme Director  
@@ -34,7 +38,9 @@ Aroha inspects **Your business → AI model & routing** to verify that Arturo is
 4. **Governed Intake Flow:** *Kiri* submits a synthetic intake summary request. It pauses automatically under **Needs your go-ahead** for Aroha. Aroha reviews what the worker can reach ("Works only inside Arturo"), gives the go-ahead, inspects the draft, and signs it off (or sets it aside if anything looks unsafe).
 5. **Board Audit Check:** Before a monthly trustee meeting, Aroha opens **Recent audit timeline** to show trustees every rule, go-ahead, and sign-off recorded locally.
 
-## MVP Pass / Fail Criteria
+## Historical MVP-era pass / fail criteria
+
+*Evaluation-script criteria from the browser/MVP era, kept to show what the persona was testing; “MVP” here is not Arturo’s current product stage.*
 
 - **Pass:** Local-only model status and web-search-off status are immediately visible in the browser without using CLI; volunteers are strictly blocked from signing off or changing policies; contrast and readability meet WCAG AA on desktop and phone.
 - **Fail:** Any cloud API call happens silently or without clear visibility; a volunteer can click a governance/web-search toggle; UI requires terminal commands to prove data stayed local.

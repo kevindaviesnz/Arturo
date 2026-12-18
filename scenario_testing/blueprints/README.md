@@ -99,9 +99,9 @@ the same session:
   people after `/staff`, because a renamed Worker is avoidable noise in a
   recording.
 
-Blueprint 2's transcript contains a `localhost:8788` human-task review link with
-a token in it, scoped to a throwaway data directory. Behind the NDA there is no
-reason to crop it, and leaving it in answers a question a technical viewer will
-have anyway: how a person who does not use the terminal takes part. The
-credential is HMAC-signed, names its reviewer and expires after 24 hours — which
-is worth a sentence if anyone asks.
+Blueprints 2–5 contain `127.0.0.1:8788` human-task review links in the
+captures, with the token value redacted (`token=<redacted>`), so no usable
+credential is published in these transcripts. The links still answer a
+question a technical viewer will have anyway: how a person who does not use
+the terminal takes part. In a live session that review link carries a signed
+credential for its reviewer; the redacted capture value cannot be replayed.
