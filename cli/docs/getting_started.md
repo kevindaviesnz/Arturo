@@ -2,7 +2,7 @@
 
 How to install Arturo and try it in two minutes. Once it starts, follow the
 [First 15 Minutes guide](./first-15-minutes.md) or
-[Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
+[Your first Enterprise](../../docs/book/03-your-first-enterprise.md).
 
 Arturo is open-source software that runs locally on your computer.
 
@@ -101,5 +101,5 @@ with native build tools installed (Xcode Command Line Tools on macOS, or
 
 - Follow the [First 15 Minutes guide (Solo Professional · v1.0.1)](./first-15-minutes.md).
 - Explore the [command reference](./command-reference.md) or run `/help <command>` inside Arturo.
-- Walk through [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
+- Walk through [Your first Enterprise](../../docs/book/03-your-first-enterprise.md).
 - Commands in the lessons are written without the `arturo ›` prompt — type only the command.

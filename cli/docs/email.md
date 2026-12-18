@@ -22,7 +22,7 @@ Gmail label (read-only IMAP)
 
 - **No mailbox credentials inside Arturo.** Your email address and Google App
   Password live only in the external bridge terminal's environment variables,
-  never in Arturo's database or `.env`.
+  never in Arturo's database or `.env` for the bridges. The optional SMTP review-notification transport merged from former Tutorial 007 at the end of this guide is the exception: it uses its own dedicated account credentials in Arturo's untracked `.env`, never a production mailbox password.
 - **Inbound mail is untrusted data, readable only by authorised Workers.** The
   intake bridge strips HTML/scripts, attaches an untrusted-input provenance
   header, and writes Markdown files into your watched folder. Arturo registers
@@ -242,3 +242,58 @@ refuses to send and stays in Drafts-only mode.
 - Both bridges live in [`examples/email-intake-bridge/`](../../examples/email-intake-bridge/README.md)
   and [`examples/email-outbound-bridge/`](../../examples/email-outbound-bridge/README.md)
   as standalone reference integrations you own and control.
+
+## Email notification boundary (former Tutorial 007)
+
+This section preserves the unique material from former Tutorial 007, merged into this email guide in the Phase 3 documentation reconciliation. It configures an optional transport; it is not needed to learn the governed core loop.
+
+### Purpose
+
+Configure Arturo's optional SMTP transport without confusing notification delivery with task completion, identity verification, or Worker authority.
+
+Email is an advanced integration, not a primary terminal command. `/chat` cannot send email, and registering a Human Worker does not automatically notify them. For connecting Gmail/IMAP safely via decoupled read-only intake and MAC-verified signed-off outbound drafts, see [Using email with Arturo](./email.md).
+
+### Prerequisite
+
+Arturo installed and the [first 15 minutes](./first-15-minutes.md) guide finished. Email notification is optional and advanced; nothing in the governed core loop needs it. Use a dedicated test mailbox, never a production account, for this exercise.
+
+### Configure safely
+
+Use a dedicated test mailbox and an untracked `.env`:
+
+```dotenv
+EMAIL_NOTIFICATIONS=true
+SMTP_HOST=<test SMTP host>
+SMTP_PORT=587
+SMTP_USER=<test account>
+SMTP_PASSWORD=<secret or application password>
+SMTP_FROM=<verified sender>
+PUBLIC_BASE_URL=<trusted HTTPS review URL>
+HUMAN_TASK_TOKEN_SECRET=<unique random value of at least 32 characters>
+```
+
+Never commit SMTP credentials. For production, require TLS validation, secret rotation, recipient allowlisting, delivery monitoring, redaction, and an approved retention policy.
+
+### Test only the transport
+
+From `cli/`:
+
+```bash
+npm run test-email
+```
+
+Then run the automated integration tests without sending real mail:
+
+```bash
+npm run test:run
+```
+
+### Operational verification
+
+When a workflow creates an email-eligible review notification, verify three separate facts:
+
+1. Arturo recorded the Human Task or notification.
+2. The SMTP provider accepted or rejected delivery.
+3. The intended participant completed the task through an authorised channel.
+
+An accepted SMTP request is not proof of inbox delivery, readership, identity, approval, or completion. Keep `EMAIL_NOTIFICATIONS=false` when email is not explicitly required.

@@ -9,7 +9,7 @@ If the product ideas are new to you, read
 
 1. [Getting started](./getting_started.md) — install Arturo and confirm it runs.
 2. [First 15 minutes (Solo Professional Guide)](./first-15-minutes.md) — current `v1.0.1` hands-on walkthrough from sandbox to your own business.
-3. [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md) — set up a business, then carry on through the lessons.
+3. [Your first Enterprise](../../docs/book/03-your-first-enterprise.md) — set up a business, then carry on through the lessons.
 4. [Command reference](./command-reference.md) — every primary command, grouped, one line each.
 5. [MVP happy path](./mvp-happy-path.md) — create an Enterprise, Function, Runtime, Workers, governed Task, and Human Task.
 6. [Tutorial index](./tutorial.md) — focused exercises using supported commands.

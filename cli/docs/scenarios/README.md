@@ -130,11 +130,11 @@ Web Search provider and human-created design files, so it is run manually.
 | 002 | [Retail feature assessment](<./Scenario 002 — Retail Feature Assessment.md>) | Capability tour | Capability routing and Human Tasks |
 | 003 | [Legal contract review](<./Scenario 003 — Legal Contract Review for a Software Vendor.md>) | Capability tour | Running Function plus deterministic approval |
 | 004 | [Insurance claim triage](<./Scenario 004 — Insurance Claim Assessment.md>) | Capability tour | Governed analysis and rejection |
-| 005 | [Discovery research](<./Scenario 005 — Pharmaceutical Drug Discovery.md>) | Capability tour | Evidence limits and expert decision tasks |
+| 005 | [Discovery research](<./Scenario 005 — Discovery research framing.md>) | Capability tour | Evidence limits and expert decision tasks |
 | 006 | [Investment assessment](<./Scenario 006 — Financial Investment Analysis.md>) | Capability tour | Local-first routing and approval |
 | 007 | [Climate evidence synthesis](<./Scenario 007 — Scientific Research Literature Review.md>) | Capability tour | Scoped Memory and Event-driven work |
 | 008 | [Security incident response](<./Scenario 008 — Cybersecurity Incident Response.md>) | Capability tour | Deny and require-approval policies |
-| 009 | [Therapeutic target assessment](<./Scenario 009 — Pharmaceutical Drug Discovery.md>) | Capability tour | Cross-function Delegation |
+| 009 | [Therapeutic target assessment](<./Scenario 009 — Therapeutic target assessment.md>) | Capability tour | Cross-function Delegation |
 | 010 | [Security incident investigation](<./Scenario 010 — Cybersecurity Incident Investigation.md>) | Capability tour | Timeline, Health, and escalation |
 | 011 | [Synthesis strategy research](<./Scenario 011 — Synthesis Strategy Review Loop.md>) | Capability tour | Revision loop with accountable Human Tasks |
 | 012 | [Fashion research, design, and costing](<./Scenario 012 — Fashion Research, Design, Human Handoffs, and Costing.md>) | Advanced / manual | Ordered AI/Human Workflow, versioned Artefacts, exact review, and gated costing |

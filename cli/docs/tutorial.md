@@ -13,17 +13,17 @@ Start with [**First 15 Minutes with Arturo (Solo Professional Guide)**](./first-
 
 | Order | Tutorial | Topic |
 |---|---|---|
-| 1 | [001 — Your first capability Task](./tutorials/tutorial-001-basic-worker-task.md) | Direct capability Task |
-| 2 | [004 — Deterministic approval gate](./tutorials/Tutorial-004-Human%20Approval%20Workflow.md) | Signed human decision before execution |
-| 3 | [005 — Human Tasks and attribution](./tutorials/tutorial-005-human%20in%20the%20loop.md) | Human Tasks and attribution |
-| 4 | [002 — One-off planner workflow](./tutorials/tutorial-002-deterministic-orchestrator-responder.md) | Planner-proposed bounded work |
-| 5 | [003 — Multi-role planned work](./tutorials/tutorial-003-Planner-Driven%20Autonomous%20Workflows.md) | Multi-role planned work |
-| 6 | [008 — Rejection and upstream revision](./tutorials/Tutorial-008-Reviewer%20Rejection%20and%20Revision%20Loop.md) | Rejection and upstream revision |
-| 7 | [010 — AI review and revision planning](./tutorials/Tutorial-010-Adding%20a%20Feedback%20Loop.md) | AI review and revision planning |
-| Optional | [007 — Email notification boundary](./tutorials/Tutorial-007-Email%20Notifications.md) | Optional email notification configuration |
+| 1 | [01 — Your first capability Task](./tutorials/01-first-capability-task.md) | Direct capability Task |
+| 2 | [03 — Deterministic approval gate](./tutorials/03-approval-gate.md) | Signed human decision before execution |
+| 3 | [04 — Human Tasks and attribution](./tutorials/04-human-tasks.md) | Human Tasks and attribution |
+| 4 | [02 — Planner workflow](./tutorials/02-planner-workflow.md) | One-off, multi-role and AI-review planned work (former Tutorials 002, 003 and 010) |
+| 5 | [05 — Rejection and upstream revision](./tutorials/05-rejection-and-revision.md) | Rejection and upstream revision |
 
-Tutorials 007 and 008 cover optional email notification and revision-loop workflows in addition to primary terminal commands. Tutorial 007 configures an optional transport; it is not needed to learn the governed core loop.
+Email notification configuration (former Tutorial 007) now lives in the
+[email guide](./email.md#email-notification-boundary-former-tutorial-007); it
+configures an optional transport and is not needed to learn the governed core
+loop.
 
 ## About the numbering
 
-There are no tutorials 006 or 009 in this repository. The surviving numbers are kept for now so existing references do not break; renumbering into a clean sequence is a later phase of the documentation reconciliation, not something to infer missing material from.
+Tutorials were renumbered 01–05 in the Phase 3 documentation reconciliation. Former Tutorials 003 and 010 were merged into 02, and former Tutorial 007 was merged into the email guide; old numbers in external references map through that sentence.
