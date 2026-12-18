@@ -17,10 +17,11 @@ Each scenario also carries a tier; choose by the job you are doing:
   [Scenario 013 — A week in a sole legal practice](<./Scenario 013 — A Week in a Sole Legal Practice.md>),
   the closest match to a solo professional delegating the donkey work:
   morning intake, approvals during the day, and a Friday round-up. Follow it
-  with [Scenario 001](<./Scenario 001 — Content Creation for a Solar Company.md>)
+  with [Scenario 055 — Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>),
+  which completes the donkey-work three as a named exercise, then
+  [Scenario 001](<./Scenario 001 — Content Creation for a Solar Company.md>)
   and [Scenario 014](<./Scenario 014 — SaaS Support Triage on a Schedule.md>).
-  Honest gap: no scenario yet completes routine reply drafts as a named
-  exercise, so that part of the donkey-work three is not covered here.
+  Current-evidence capture for Scenario 055 is pending Phase 5.
 - **Capability tour.** Scenarios 001–011 and 014–016, 023, 028, 029, 035,
   039, 040 and 051 each isolate one operating pattern — routing, approval,
   rejection, Delegation, Artefacts, event chains — in a small setting.
@@ -180,6 +181,7 @@ Web Search provider and human-created design files, so it is run manually.
 | 052 | [Governing 100 agents at a supposed 99% accuracy](<./Scenario 052 — Governing 100 Agents at 99 Percent Accuracy.md>) | Fleet proof (audience pending) | Fleet oversight: `guardian` gate, HMAC circuit breaker, and 5% cryptographic human audit sampling (`npm run scenario:100-agents`) |
 | 053 | [Southern Cross Claims (3 humans, 120 AI workers)](<./Scenario 053 — Southern Cross Claims 3 Humans and 120 AI Workers.md>) | Fleet proof (audience pending) | High-scale fleet governance: 3 role-scoped humans, 120 single-archetype AI workers, `email-read` isolation, per-Function circuit breakers, and live sandbox (`npm run scenario:claims-fleet`) |
 | 054 | [Aotearoa Managed Infrastructure governed Patch Tuesday](<./Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesday.md>) | Fleet proof (audience pending) | Persisted HMAC deterministic Procedures, CISA KEV + Microsoft MSRC feed intake, CMDB customization gating, and Ring 0 canary circuit breakers (`npm run scenario:patch-tuesday`) |
+| 055 | [Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>) | Start here | Donkey-work routine replies: reject/revise, routine "will" wording, named sign-off, testamentary boundary refusal (capture pending Phase 5) |
 
 ## What is checked automatically
 

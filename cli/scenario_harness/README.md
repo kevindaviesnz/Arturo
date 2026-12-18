@@ -28,7 +28,7 @@ personal paths redacted) and stamped by `txt_to_md.sh` with date, Arturo
 version, model, plan, guide and limits — override via `ARTURO_EVIDENCE_*`
 environment variables. Provenance rules: `evidence/README.md`.
 
-Plans numbered `001`–`051` pair with `cli/docs/scenarios/` (no 012). The named plans
+Plans numbered `001`–`051` and `055` pair with `cli/docs/scenarios/` (no 012; 055 capture pending Phase 5). The named plans
 cover the two things that need re-checking after any UX change:
 
 - `investor-0*.plan` — progressive demonstration plans driven through the
