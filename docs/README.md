@@ -52,7 +52,9 @@ in the running terminal is the authority when the two disagree.
   [tutorials](../cli/docs/tutorial.md) and the
   [scenario guide](../cli/docs/scenarios/README.md).
 - **Evaluate:** the [fictional evaluation personas](./evaluation/personas/README.md)
-  are synthetic role-play material, not customers or traction evidence.
+  are synthetic role-play material, not customers or traction evidence;
+  captured sessions are in [`../evidence/`](../evidence/README.md), labelled
+  current vs historical.
 
 Read the chapters in order for the full teaching journey, or enter through the
 book contents at the topic you need. Every chapter should identify whether a

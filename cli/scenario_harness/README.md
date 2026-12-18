@@ -3,7 +3,7 @@
 Drives the real product (`npm run ui`) through a scenario's commands against the
 local model (Ollama/llama3.2) with isolated state, and captures a transcript.
 Used to keep `cli/docs/scenarios/*.md` honest against current behaviour and to
-produce the paired transcripts under `scenario_testing/`.
+produce the paired transcripts archived under `evidence/archive/` (producer repointing: Phase 4B).
 
 Plans numbered `001`–`050` pair with `cli/docs/scenarios/`. The named plans
 cover the two things that need re-checking after any UX change:
@@ -24,10 +24,10 @@ harmless.
 ```bash
 cd cli
 scenario_harness/run_scenario.sh scenario_harness/plans/002.plan s002 \
-  "../scenario_testing/Scenario 002 — Retail feature assessment.txt"
+  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.txt"
 scenario_harness/txt_to_md.sh \
-  "../scenario_testing/Scenario 002 — Retail feature assessment.txt" \
-  "../scenario_testing/Scenario 002 — Retail feature assessment.md" \
+  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.txt" \
+  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.md" \
   "Scenario 002 — Retail feature assessment"
 ```
 

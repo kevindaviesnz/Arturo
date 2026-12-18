@@ -66,7 +66,7 @@ at least 32 non-placeholder characters:
 
 These are deliberately fail-closed: a missing secret disables the signed feature
 rather than silently producing an unsigned one. The transcripts under
-`scenario_testing/` were captured with test values set, so they show a real
+archived transcripts under `evidence/archive/` were captured with test values set, so they show a real
 `Open` URL and signed approvals.
 
 > **Reconciliation note (pending):** the front-door guides say local signing
@@ -97,12 +97,12 @@ approver.
 
 ### Transcripts are historical captures, not instructions
 
-Two generations of captured transcripts sit near these guides: extensionless
-raw captures beside the scenario files in this directory, and wrapped
-captures under the repository's `scenario_testing/` directory (see its
-[warning index](../../../scenario_testing/README.md)). Both are historical,
-pre-v1 captures — most are stamped `worker-cli@0.5.0` — and neither is the
-canonical instruction or evidence form. The scenario guide you are reading,
+Captured transcripts live under the repository's
+[`evidence/`](../../../evidence/README.md) directory: historical wrapped
+captures in `evidence/archive/`, public blueprint evidence in
+`evidence/blueprints/`, and no raw captures beside these guides. The archived
+captures are historical, pre-v1 — most are stamped `worker-cli@0.5.0` — and
+none is the canonical instruction form. The scenario guide you are reading,
 plus the harness plan for a scenario, is canonical; a transcript only shows
 what one past run looked like.
 

@@ -4,7 +4,7 @@
 > on things a scripted run cannot supply: a configured Web Search provider (or a
 > dated offline evidence file) and a human physically creating the SVG design
 > files that the review and costing steps hash and gate on. It therefore has no
-> auto-captured transcript in `scenario_testing/`; run it by hand, supplying the
+> auto-captured transcript in `evidence/archive/`; run it by hand, supplying the
 > files and (optionally) search configuration yourself. The other scenarios use
 > the deterministic `/task create` → `/approve` path and are captured
 > automatically.
