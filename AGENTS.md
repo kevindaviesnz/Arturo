@@ -6,7 +6,7 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 Arturo is an open-source (Apache License 2.0), command-line-only TypeScript application ("the operating system for
 AI-native companies"). All working code lives under `cli/`. The repository root otherwise holds
-product and architecture documentation (`docs/`), customer personas (`customers/`), and top-level policy files
+product and architecture documentation (`docs/`), fictional evaluation personas (`docs/evaluation/personas/`), and top-level policy files
 (`README.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE`).
 
 Arturo's core value proposition is enforcing trust boundaries for autonomous AI agents: capability

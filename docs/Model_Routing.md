@@ -53,11 +53,13 @@ Ordinary Worker Jobs, Worker Chat, prose generation, strategic analysis, and suc
 
 ## Configuration
 
-Keep Ollama as the normal provider and model:
+Keep Ollama as the normal provider, with `qwen2.5:14b` as the recommended
+local model (16 GB-class machine; `llama3.2:latest` is the smaller-machine
+option). Set it explicitly until the runtime default is aligned:
 
 ```dotenv
 ARTURO_LLM_PROVIDER=ollama
-ARTURO_LLM_MODEL=llama3.2:latest
+ARTURO_LLM_MODEL=qwen2.5:14b
 ```
 
 Then configure every escalation control:

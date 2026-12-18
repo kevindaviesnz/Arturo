@@ -12,7 +12,7 @@ A hands-on walkthrough for your first quarter-hour with Arturo. You will explore
 - **[Ollama](https://ollama.com/)** running locally with one model installed:
 
 ```bash
-ollama pull qwen2.5:14b      # recommended if you have 16 GB+ RAM
+ollama pull qwen2.5:14b      # recommended model; 16 GB+ RAM
 # or: ollama pull llama3.2:latest   # lighter option for 8 GB RAM machines
 ```
 
@@ -23,6 +23,11 @@ git clone https://github.com/kevindaviesnz/Arturo.git
 cd Arturo/cli
 npm install
 ```
+
+Start Arturo with `ARTURO_LLM_MODEL=qwen2.5:14b` in the environment (or pick
+qwen with `/model`) until the runtime default is aligned; otherwise the
+banner may show `llama3.2:latest` even though qwen is installed. On a smaller
+machine, pull llama instead and set `ARTURO_LLM_MODEL=llama3.2:latest`.
 
 *(If `npm install` hits a native-module build issue for SQLite on your machine, see the troubleshooting note in [getting_started.md](./getting_started.md).)*
 

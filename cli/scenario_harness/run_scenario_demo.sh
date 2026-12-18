@@ -7,6 +7,10 @@ export APPROVAL_SIGNING_SECRET=test-approval-secret-000000000000
 export HUMAN_TASK_TOKEN_SECRET=test-human-task-secret-000000000000
 export RUNTIME_REPLAY_ATTESTATION_SECRET=test-replay-secret-000000000000000
 export API_SECRET_ENCRYPTION_KEY=test-api-secret-encryption-key-00000000
+# Recommended capture model. Export both variables so the run and its
+# provenance header cannot disagree; override both together for another model.
+export ARTURO_LLM_MODEL="${ARTURO_LLM_MODEL:-qwen2.5:14b}"
+export ARTURO_EVIDENCE_MODEL="${ARTURO_EVIDENCE_MODEL:-$ARTURO_LLM_MODEL}"
 export ARTURO_HTTP_ALLOWED_HOSTS=example.com
 rm -rf "$DATADIR"; mkdir -p "$DATADIR"
 # The demonstration reset writes a reset record outside the data folder; keep

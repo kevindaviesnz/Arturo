@@ -11,17 +11,19 @@
 /function start "Client Advice"
 @timeout 200
 @cap TASK_ID {(task-[0-9]+)}
-/task create "Review a synthetic draft advice note for a small business on a commercial contract question, and list what the principal must check before it goes to the client. Do not send anything." --job "Client Advice"
+/task create "Review a synthetic draft advice note for a small business on a commercial contract question, and list what the principal must check before it goes to the client. Do not send anything." --job "Client Advice" --type general
 @wait 8
 /approvals
 /approval-status {{TASK_ID}}
-/approve {{TASK_ID}}
+/approve {{TASK_ID}} --as "Principal Lawyer"
+/approval-status {{TASK_ID}}
 @wait 55
 /task inspect {{TASK_ID}}
 @note Wednesday — one thing finishing starts the next
 /event rule add --when task.completed --job "Client Advice" --publish "Advice ready for filing"
 /event rule list
 /function start "Practice Administration"
+/function inspect "Practice Administration"
 /events
 /tasks
 @note Thursday — handing work between responsibilities
@@ -34,4 +36,5 @@
 /overview
 /health "Client Advice"
 /timeline
+/events
 /approvals

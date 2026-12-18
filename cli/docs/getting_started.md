@@ -2,7 +2,7 @@
 
 How to install Arturo and try it in two minutes. Once it starts, follow the
 [First 15 Minutes guide](./first-15-minutes.md) or
-[Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
+[Your first Enterprise](../../docs/book/03-your-first-enterprise.md).
 
 Arturo is open-source software that runs locally on your computer.
 
@@ -18,12 +18,15 @@ From the `cli` directory:
 
 ```bash
 npm install
-ollama pull qwen2.5:14b   # or llama3.2:latest on smaller machines
-npm run try
+ollama pull qwen2.5:14b   # recommended; 16 GB-class machine
+# smaller machines: ollama pull llama3.2:latest (and set ARTURO_LLM_MODEL=llama3.2:latest below)
+ARTURO_LLM_MODEL=qwen2.5:14b npm run try
 ```
 
-Local signing secrets auto-provision in Arturo's data directory on first run, so
-you do **not** need to generate `.env` secrets just to try Arturo.
+The local approval signing key auto-provisions in Arturo's data directory on
+first run, so you do **not** need to generate `.env` secrets just to try
+Arturo. The human-task browser-link secret does not auto-provision, and
+terminal Human Tasks do not need it.
 
 `npm run try` opens a fictional one-lawyer practice in its own isolated
 `.data/harbour` folder (leaving your main data untouched) and signs you in
@@ -75,7 +78,8 @@ outbound web access, governed Web Search, and headless operation.
 ## 4. For contributors and server-style setups
 
 If you are developing Arturo or running CI/server deployments, you can supply
-explicit 32+ character secrets in `.env` (or `APPROVAL_SIGNING_SECRET_FILE`
+explicit 32+ character secrets in `.env` (required for networked/server-style
+runs; optional hardening locally) (or `APPROVAL_SIGNING_SECRET_FILE`
 outside Arturo's data directory):
 
 ```dotenv
@@ -101,5 +105,5 @@ with native build tools installed (Xcode Command Line Tools on macOS, or
 
 - Follow the [First 15 Minutes guide (Solo Professional · v1.0.1)](./first-15-minutes.md).
 - Explore the [command reference](./command-reference.md) or run `/help <command>` inside Arturo.
-- Walk through [Your first Enterprise](../../docs/Chapter_3_Your_First_Enterprise.md).
+- Walk through [Your first Enterprise](../../docs/book/03-your-first-enterprise.md).
 - Commands in the lessons are written without the `arturo ›` prompt — type only the command.

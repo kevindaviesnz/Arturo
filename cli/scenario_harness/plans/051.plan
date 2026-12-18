@@ -92,8 +92,9 @@ Temporary works now stated; approved to issue for structural review.
 2
 @note The approved version leaves the practice in a person's hands. Arturo sends nothing and emails nobody.
 /create-human-task
+Issue the approved specification for structural review
 Send the approved outline specification to the consulting engineer and bring their written comments back.
-1
+Only a person can send a document to another firm.
 3
 @cap ISSUE_TASK {(human-task-[0-9]+)}
 2
@@ -142,8 +143,9 @@ Accepted as the engineer's comments. Arturo has not verified them.
 /task inspect {{RECONCILE}}
 @note The pack goes to the planning authority, and their conditions come back the same way.
 /create-human-task
+Submit the specification for consent and return the conditions
 Submit the approved specification and bring back the authority's written conditions.
-1
+skip
 3
 @cap CONSENT_TASK {(human-task-[0-9]+)}
 2

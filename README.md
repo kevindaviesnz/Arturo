@@ -15,14 +15,16 @@ Mission → ongoing Functions → bounded Tasks → Workers
 
 ## Try Arturo in two minutes
 
-Requirements: **Node.js 22.12+** (or Node 24 LTS), npm, and [Ollama](https://ollama.com/) with a local model (for example `ollama pull qwen2.5:14b`). Local signing secrets auto-provision on first run — you do not need to create `.env` secrets just to try Arturo.
+Requirements: **Node.js 22.12+** (or Node 24 LTS), npm, and [Ollama](https://ollama.com/) with the recommended local model, `qwen2.5:14b` (`ollama pull qwen2.5:14b`; a 16 GB-class machine is realistic — `llama3.2:latest` is the smaller-machine option). The local approval signing key auto-provisions on first run — you do not need to create `.env` secrets just to try Arturo.
 
 ```bash
 git clone https://github.com/kevindaviesnz/Arturo.git
 cd Arturo/cli
 npm install
-npm run try
+ARTURO_LLM_MODEL=qwen2.5:14b npm run try
 ```
+
+(The explicit model variable is needed until the runtime default is aligned with the recommended model; without it Arturo may start on `llama3.2:latest` even though you pulled qwen.)
 
 `npm run try` launches a pre-seeded one-lawyer sandbox in its own isolated `.data/harbour` folder (never touching your real data) and signs you in automatically so you can explore `/overview`, `/signoff`, `/files`, `/governance`, and `/me` immediately:
 

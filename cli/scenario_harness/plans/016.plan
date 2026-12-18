@@ -1,5 +1,5 @@
 # Scenario 016 — Manufacturing QA: reject, then approve a corrected task
-# Driven by menus: the governance rule is chosen from lists rather than typed as switches.
+# Governance rule added with the guide's direct policy command, not menus.
 /clear
 /enterprise
 Ironbark Manufacturing
@@ -17,14 +17,8 @@ skip
 /function start "Quality Review"
 @timeout 240
 @staff /staff
-/governance
-1
-Quality analysis requires manager sign-off
-1
-analysis
-1
-/governance
-2
+/governance policy add "Quality analysis requires manager sign-off" --effect require-approval --capability "analysis"
+/governance policy list
 /task
 1
 Using synthetic assumptions only, draft an incoming-goods inspection checklist for a batch of aluminium fittings: sampling approach, dimensions to verify, surface-defect criteria, documentation needed, and reasons a human must sign off a rejection. Do not claim access to real batch data.
@@ -34,7 +28,7 @@ Using synthetic assumptions only, draft an incoming-goods inspection checklist f
 /tasks
 @wait 8
 /approval-status {{TASK_ID}}
-/reject {{TASK_ID}} "Sampling plan is not tied to a batch size or an accepted quality level."
+/reject {{TASK_ID}} "Sampling plan is not tied to a batch size or an accepted quality level." --as "Quality Manager"
 /task
 1
 Revised: draft an incoming-goods inspection checklist for a 500-unit batch of aluminium fittings at AQL 1.0, listing sample size, dimensions to verify, surface-defect criteria, documentation, and human sign-off points. Synthetic assumptions only.
@@ -43,7 +37,8 @@ Revised: draft an incoming-goods inspection checklist for a 500-unit batch of al
 @wait 20
 /tasks
 @wait 8
-/approve {{TASK2}}
+/approval-status {{TASK2}}
+/approve {{TASK2}} --as "Quality Manager"
 @wait 50
 /tasks
 /task inspect {{TASK2}}

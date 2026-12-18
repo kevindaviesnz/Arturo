@@ -45,8 +45,9 @@ rejection when the evidence is insufficient:
 To test the approved path instead, wait until `/tasks` shows the Task blocked
 awaiting approval, then run `/approve <task-id>` — approval authorises
 the bounded triage to run; it is not a coverage decision. Signed approval and
-rejection require a valid `APPROVAL_SIGNING_SECRET` or
-`APPROVAL_SIGNING_SECRET_FILE`.
+rejection use the local approval signing key, which auto-provisions in
+offline local mode; networked runs require a valid external
+`APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`.
 
 ## What to verify
 

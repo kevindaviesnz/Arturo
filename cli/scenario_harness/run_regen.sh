@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
-cd /Users/kevindavies/Development/AI/Arturo/cli
+cd "$(dirname "$0")/.." || exit 2
+# Regenerates the listed scenarios as current evidence under
+# evidence/scenarios/. Historical captures stay in evidence/archive/.
 declare -A N=(
  [001]="Solar customer education" [003]="Legal contract review" [004]="Insurance claim triage"
  [005]="Discovery research framing" [006]="Investment assessment" [007]="Climate evidence synthesis"
@@ -24,7 +26,12 @@ for n in $ORDER; do
 done
 # 013 runs on the demo seed
 echo "########## 013 (demo) ##########"
-scenario_harness/run_scenario_demo.sh scenario_harness/plans/013.plan s013 "/Users/kevindavies/Development/AI/Arturo/scenario_testing/.raw-013.txt"
-scenario_harness/txt_to_md.sh "/Users/kevindavies/Development/AI/Arturo/scenario_testing/.raw-013.txt" "/Users/kevindavies/Development/AI/Arturo/scenario_testing/Scenario 013 — A week in a sole legal practice.md" "Scenario 013 — A week in a sole legal practice"
-rm -f "/Users/kevindavies/Development/AI/Arturo/scenario_testing/.raw-013.txt"
+mkdir -p ../evidence/scenarios
+scenario_harness/run_scenario_demo.sh scenario_harness/plans/013.plan s013 "../evidence/scenarios/.raw-013.txt"
+guide="$(basename "$(ls docs/scenarios/Scenario\ 013\ *.md 2>/dev/null | head -1)")"
+ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/013.plan" \
+ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/$guide" \
+ARTURO_EVIDENCE_LIMITS="one captured run on the seeded demo Enterprise with synthetic state; model output is unverified and this capture is evidence, not instructions" \
+  scenario_harness/txt_to_md.sh "../evidence/scenarios/.raw-013.txt" "../evidence/scenarios/scenario-013-transcript.md" "Scenario 013 — A week in a sole legal practice"
+rm -f "../evidence/scenarios/.raw-013.txt"
 echo "REGEN ALL DONE"
