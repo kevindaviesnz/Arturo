@@ -106,4 +106,58 @@ describe("planAskWorkflow objective handling", () => {
     expect(planned.originalPlan.steps[0]?.archetype).toBe("creator");
     expect(planned.originalPlan.explanation).toContain("Single-step plan");
   });
+
+  it("auto-creates missing AI workers on plain /ask without requiring --auto-workers", async () => {
+    vi.mocked(classifyObjective).mockResolvedValue({
+      description: "Set up AI Venture Capital operations",
+      type: "create",
+      lifetime: "finite",
+      businessPattern: "Investment Firm",
+      supported: true,
+      reason: "Supported operational planning request.",
+    });
+
+    vi.mocked(createWorkflowPlan).mockResolvedValue({
+      objective: "Set up AI Venture Capital",
+      explanation: "Plan functions, staffing, and initial tasks.",
+      steps: [
+        { archetype: "planner", instruction: "Plan required functions." },
+        { archetype: "analyst", instruction: "Evaluate initial startup criteria." },
+        { archetype: "advisor", instruction: "Advise on investment governance." },
+      ],
+    });
+
+    const planned = await planAskWorkflow([
+      "Please ensure that AI Venture Capital is set up with all the functions, tasks, and staff it needs in order to operate",
+    ]);
+
+    expect(planned.stepCount).toBe(3);
+    expect(planned.autoWorkers).toBe(true);
+    expect(planned.autoCreatedWorkers.map((worker) => worker.archetype)).toEqual([
+      "planner",
+      "analyst",
+      "advisor",
+    ]);
+  });
+
+  it("still fails closed on missing workers when --no-auto-workers is explicitly passed", async () => {
+    vi.mocked(classifyObjective).mockResolvedValue({
+      description: "Set up operations",
+      type: "create",
+      lifetime: "finite",
+      businessPattern: "Investment Firm",
+      supported: true,
+      reason: "Supported.",
+    });
+
+    vi.mocked(createWorkflowPlan).mockResolvedValue({
+      objective: "Set up operations",
+      explanation: "Needs planner.",
+      steps: [{ archetype: "planner", instruction: "Plan functions." }],
+    });
+
+    await expect(
+      planAskWorkflow(["--no-auto-workers", "Set up operations"])
+    ).rejects.toThrow("some required workers are missing");
+  });
 });

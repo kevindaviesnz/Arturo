@@ -156,6 +156,12 @@ export function findBestOperatorWorker(
     findHumanOperatorWorker(
       workers
     ) ??
+    workers.find(
+      (worker) =>
+        isWorkerAvailableForNewTask(worker) &&
+        worker.kind === "human" &&
+        !worker.system
+    ) ??
     findAnyOperatorWorker(
       workers
     )

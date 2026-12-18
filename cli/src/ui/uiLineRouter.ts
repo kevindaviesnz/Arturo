@@ -16,7 +16,11 @@ import {
 } from "./uiCommandHandlers";
 import { commandContinuesSetup, isSetupFlowActive, isSetupOwnerPasswordSecret, replyToSetup } from "../setup/setupFlow";
 import { clearStaffReview, handleUiStaffConfirmation, isStaffReviewActive, handleStaffReviewReply } from "./uiStaffingEntries";
-import { handleUiSuggestConfirmation } from "./uiSuggestEntries";
+import {
+  clearPendingTaskSuggestions,
+  handleUiSuggestConfirmation,
+  readPendingTaskSuggestions,
+} from "./uiSuggestEntries";
 import { clearPendingModelState, handleUiModelReply, isModelMenuActive } from "./uiModelEntries";
 import { abandonAddHumanWorkerFlow, handleAddHumanWorkerReply, isAddHumanWorkerFlowActive } from "./uiAddHumanWorkerFlow";
 import { captureUiCommandOutput } from "./uiConsoleCapture";
@@ -120,12 +124,14 @@ function endOpenQuestion(): { subject: string; unsaved: boolean } | undefined {
     namedAbandon(isNextReviewActive() ? "reviewing the suggested Functions" : undefined) ??
     namedAbandon(isModelMenuActive() ? "choosing a model" : undefined) ??
     namedAbandon(isBudgetMenuOpen() ? "updating cloud AI budget" : undefined) ??
-    namedAbandon(isMcpMenuOpen() ? "managing external tool servers" : undefined);
+    namedAbandon(isMcpMenuOpen() ? "managing external tool servers" : undefined) ??
+    namedAbandon(readPendingTaskSuggestions()?.selectedIndexes ? "picking a work type for suggested Tasks" : undefined);
   // Cleared unconditionally: naming the first one open is for the operator,
   // but leaving a second one set would reintroduce the same bug behind it.
   clearStaffReview();
   clearNextReview();
   clearPendingModelState();
+  clearPendingTaskSuggestions();
   clearUserSignInPrompt();
   clearPersonalKeyPrompt();
   clearBudgetMenu();
@@ -158,7 +164,8 @@ export function isGuidedFlowOpen(): boolean {
     isModelMenuActive() ||
     isStaffReviewActive() ||
     isNextReviewActive() ||
-    isResetConfirmationPending()
+    isResetConfirmationPending() ||
+    Boolean(readPendingTaskSuggestions()?.selectedIndexes)
   );
 }
 
@@ -179,6 +186,7 @@ export function activeGuidedModuleName(): string | undefined {
   if (isStaffReviewActive()) return "staff";
   if (isNextReviewActive()) return "next";
   if (isResetConfirmationPending()) return "reset";
+  if (readPendingTaskSuggestions()?.selectedIndexes) return "suggest";
   return undefined;
 }
 

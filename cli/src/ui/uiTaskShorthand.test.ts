@@ -122,4 +122,13 @@ describe("hourly schedules and /task shorthand", () => {
     expect(listEventSchedules()).toHaveLength(1);
     expect(listEventSchedules()[0]?.frequency).toBe("hourly");
   });
+
+  it("suggests /task inspect on a single-word typo followed by a task ID instead of creating a new task", async () => {
+    seedStoryHouse();
+
+    const typo = await handleUiCommand("/task", ["invest", "task-1"]);
+    expect(typo[0]?.label).toBe("Unknown /task action");
+    expect(typo[0]?.body).toContain("Did you mean /task inspect task-1?");
+    expect(listJobs()).toHaveLength(0);
+  });
 });

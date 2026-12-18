@@ -22,7 +22,10 @@ import type { BusinessFunctionRecommendation } from "../guidance/nextStepAdvisor
 import { FIXED_LOCKED_WORK_TYPES } from "../work/workRecord";
 import { addWorker, createHumanWorker, getWorker, removeWorker } from "../control/workers";
 import { isApprovalCapableMode } from "../control/humanWorkerMode";
-import { designateOwner, emailProblem, ownersOnRecord, passwordProblem, setOwnerPasswordAtTerminal, setSignOffRight } from "../identity/companySignIn";
+import { designateOwner, emailProblem, ownersOnRecord, passwordProblem, setOwnerPasswordAtTerminal, setSignOffRight, signIn } from "../identity/companySignIn";
+import { isInteractiveSession } from "../core/interactivity";
+import { isBotSessionActive } from "../bot/botSession";
+import { activateTerminalSessionToken } from "../ui/uiUserSession";
 import { recordOwnerEmail, recoveryCodeShownOnce, issueOwnerRecoveryCodeIfNeeded } from "../identity/ownerRecoveryCode";
 import { assignWorkerOwnership, getWorkerOwnership } from "../identity/organisationIdentity";
 import { resolveTaskOutputDirectory } from "../runtime/taskOutputExport";
@@ -237,7 +240,7 @@ function recordSetupOwner(enterpriseId: string, ownerName: string, password: str
   }
   let addedWorker = false;
   try {
-    return runtimeDb.transaction(() => {
+    const outcome = runtimeDb.transaction(() => {
       if (!existing) {
         addWorker(createHumanWorker(owner, "guardian"));
         addedWorker = true;
@@ -259,6 +262,13 @@ function recordSetupOwner(enterpriseId: string, ownerName: string, password: str
       if (issued && "refused" in issued) throw new SetupOwnerRollback(issued.refused);
       return { ...(issued && "code" in issued ? { recoveryCode: issued.code } : {}) };
     })();
+    if (isInteractiveSession() && !isBotSessionActive()) {
+      const signed = signIn({ name: owner, password, from: "setup" });
+      if ("token" in signed) {
+        activateTerminalSessionToken(signed.token);
+      }
+    }
+    return outcome;
   } catch (error) {
     if (addedWorker) removeWorker(owner);
     if (error instanceof SetupOwnerRollback) return { error: error.errorMessage };

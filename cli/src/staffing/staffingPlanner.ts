@@ -252,26 +252,32 @@ export function parseStaffingPlan(
       archetypeSource: modelArchetypeIsValid ? undefined : "fallback",
     };
   });
+  const functionByLabel = new Map(
+    functions.map((item) => [item.label.trim().toLowerCase(), item.id])
+  );
   const humanApprovals = parsed.humanApprovals.flatMap((item: any, index: number): ProposedHumanApproval[] => {
-    const functionId = requireString(item?.functionId, `humanApprovals[${index}].functionId`);
-    if (!functionIds.has(functionId)) throw new Error(`unknown approval function: ${functionId}`);
-
-    // An approval requirement with no stated reason is over-gating, not
-    // governance: on a small local model the planner tends to demand a human on
-    // every Function without saying why, which makes the "almost no operators"
-    // promise impossible and trains the operator to rubber-stamp. Drop the
-    // unreasoned ones. Genuinely consequential work is re-added deterministically
-    // by requireApprovalForSensitiveWork (money, safety, legal, vulnerable
-    // people, publishing in the business's name) with a real reason — that
-    // deterministic classifier, not the planner's blanket judgement, is the
-    // authority on when a person must decide.
+    const rawFunctionRef = [
+      item?.functionId,
+      item?.businessFunctionId,
+      item?.function,
+      item?.functionName,
+      item?.functionLabel,
+    ].find((candidate) => typeof candidate === "string" && candidate.trim().length > 0);
     const modelReason =
-      typeof item.rationale === "string" && item.rationale.trim()
+      typeof item?.rationale === "string" && item.rationale.trim()
         ? item.rationale.trim()
         : undefined;
+    // Local models sometimes emit an empty placeholder object in humanApprovals
+    // (or omit rationale). Drop unreasoned entries here; requireApprovalForSensitiveWork
+    // deterministically adds approvals for consequential work afterwards.
     if (!modelReason) {
       return [];
     }
+    const candidateRef = requireString(rawFunctionRef, `humanApprovals[${index}].functionId`);
+    const functionId = functionIds.has(candidateRef)
+      ? candidateRef
+      : functionByLabel.get(candidateRef.toLowerCase());
+    if (!functionId) throw new Error(`unknown approval function: ${candidateRef}`);
 
     const proposedWorkerName = typeof item.workerName === "string" && item.workerName.trim() ? item.workerName.trim() : undefined;
     const registeredApprover = proposedWorkerName

@@ -22,14 +22,18 @@ import {
 } from "../agents/createWorkflowPlan";
 
 import {
+  findBestOperatorWorker,
   resolveWorkflowWorkers,
 } from "../agents/resolveWorkflowWorkers";
 
 import {
   addWorker,
   createHumanWorker,
+  isWorkerAvailableForNewTask,
   listWorkers,
 } from "../control/workers";
+import { listEnterprises } from "../enterprise/enterpriseStore";
+import { assignWorkerOwnership } from "../identity/organisationIdentity";
 
 import {
   createWorkflowRun,
@@ -58,6 +62,7 @@ import { resolveConfiguredLlmModel } from "../config/llmConfig";
 
 export type AskWorkflowOptions = {
   readonly autoWorkers: boolean;
+  readonly explicitAutoWorkers?: boolean;
   readonly requestArgs: readonly string[];
 };
 
@@ -114,12 +119,13 @@ export function formatAskRequest(
 export function parseAskWorkflowOptions(
   args: readonly string[]
 ): AskWorkflowOptions {
+  const explicitDisable = args.includes("--no-auto-workers");
+  const explicitEnable = args.includes("--auto-workers");
   return {
-    autoWorkers: args.includes(
-      "--auto-workers"
-    ),
+    autoWorkers: !explicitDisable,
+    explicitAutoWorkers: explicitEnable,
     requestArgs: args.filter(
-      (arg) => arg !== "--auto-workers"
+      (arg) => arg !== "--auto-workers" && arg !== "--no-auto-workers"
     ),
   };
 }
@@ -156,8 +162,13 @@ export function createAutoWorkerName(
 export function hasWorkerForArchetype(
   archetype: AgentArchetype
 ): boolean {
-  return listWorkers().some(
-    (worker) => worker.archetype === archetype
+  const workers = listWorkers();
+  if (archetype === "operator") {
+    return Boolean(findBestOperatorWorker(workers));
+  }
+  return workers.some(
+    (worker) =>
+      isWorkerAvailableForNewTask(worker) && worker.archetype === archetype
   );
 }
 
@@ -214,6 +225,14 @@ export function createWorkerForArchetype(
     },
   });
 
+  const enterprises = listEnterprises();
+  if (enterprises.length === 1) {
+    assignWorkerOwnership({
+      workerName: name,
+      enterpriseId: enterprises[0]!.id,
+    });
+  }
+
   return {
     name,
     archetype,
@@ -224,12 +243,10 @@ export function createWorkerForArchetype(
 /**
  * Purpose: Creates missing workers required by a workflow plan.
  *
- * Params:
- * - plan: Workflow plan whose step archetypes should be available.
- * - enabled: Whether auto-worker creation is enabled.
- *
- * Returns:
- * - List of workers created during this call.
+ * Missing AI worker roles are created automatically when enabled (with
+ * `trust: false` and no sign-off or go-ahead rights) so `/ask` does not dead-end
+ * with "Workflow failed". Human `operator` workers are only auto-created when
+ * `--auto-workers` was explicitly passed and no available human worker exists.
  *
  * SIDE EFFECT:
  * - Reads registered workers.
@@ -237,7 +254,8 @@ export function createWorkerForArchetype(
  */
 export function ensureWorkflowWorkersAvailable(
   plan: WorkflowPlan,
-  enabled: boolean
+  enabled: boolean,
+  allowAutoHumanOperator = enabled
 ): readonly AutoCreatedWorker[] {
   if (!enabled) {
     return [];
@@ -262,6 +280,10 @@ export function ensureWorkflowWorkersAvailable(
           archetype
         )
       ) {
+        return [];
+      }
+
+      if (archetype === "operator" && !allowAutoHumanOperator) {
         return [];
       }
 
@@ -453,7 +475,8 @@ function buildFallbackWorkflowPlan(request: string): WorkflowPlan {
   const autoCreatedWorkers =
     ensureWorkflowWorkersAvailable(
       enforcedPlan,
-      options.autoWorkers
+      options.autoWorkers,
+      Boolean(options.explicitAutoWorkers)
     );
 
   verboseLog(
