@@ -506,4 +506,60 @@ describe("evidence, personas and book conformance", () => {
       }
     }
   });
+
+  it("keeps capture guidance on the recommended model and signing-secret truth", () => {
+    const read = (relative: string) =>
+      readFileSync(join(repositoryRoot, relative), "utf8");
+    const currentFacing = [
+      "README.md",
+      join("cli", "docs", "getting_started.md"),
+      join("cli", "docs", "first-15-minutes.md"),
+      join("cli", "docs", "scenarios", "README.md"),
+      join("cli", "scenario_harness", "README.md"),
+      join("docs", "Model_Routing.md"),
+      join("evidence", "README.md"),
+      join("evidence", "scenarios", "README.md"),
+    ];
+    for (const relative of currentFacing) {
+      expect(read(relative), relative).toContain("qwen2.5:14b");
+      // Smaller-machine instructions may name llama inline; a line-start
+      // assignment would pin it as the configured default.
+      expect(read(relative), relative).not.toMatch(
+        /^ARTURO_LLM_MODEL=llama3\.2:latest$/m
+      );
+    }
+    expect(read(join("cli", ".env.example"))).toContain(
+      "ARTURO_LLM_MODEL=qwen2.5:14b"
+    );
+    const provenance = read(join("cli", "scenario_harness", "txt_to_md.sh"));
+    expect(provenance).toContain("ARTURO_LLM_MODEL:-qwen2.5:14b");
+    expect(provenance).not.toContain("llama3.2:latest");
+    const scenarioGuide = read(join("cli", "docs", "scenarios", "README.md"));
+    expect(scenarioGuide).toContain("local approval signing key auto-provisions");
+    expect(scenarioGuide).toContain("never auto-provisions");
+    expect(scenarioGuide).not.toContain("Reconciliation note (pending)");
+    expect(scenarioGuide).not.toContain("Two secrets in `cli/.env` gate");
+  });
+
+  it("keeps capture plans aligned with their guides on approval steps", () => {
+    const plan = (name: string) =>
+      readFileSync(
+        join(repositoryRoot, "cli", "scenario_harness", "plans", name),
+        "utf8"
+      );
+    expect(plan("013.plan")).toContain("--type general");
+    expect(plan("013.plan")).toContain('/approve {{TASK_ID}} --as "Principal Lawyer"');
+    expect(plan("016.plan")).toContain(
+      '/governance policy add "Quality analysis requires manager sign-off"'
+    );
+    expect(plan("055.plan")).toContain('/approve {{TASK3}} --as "Principal Lawyer"');
+    expect(plan("055.plan")).toContain('/approve {{TASK4}} --as "Principal Lawyer"');
+    // Approval must precede sign-off for every routine draft.
+    const routine = plan("055.plan");
+    for (const task of ["TASK2", "TASK3", "TASK4"]) {
+      expect(routine.indexOf(`/approve {{${task}}}`)).toBeLessThan(
+        routine.indexOf(`/task signoff {{${task}}}`)
+      );
+    }
+  });
 });

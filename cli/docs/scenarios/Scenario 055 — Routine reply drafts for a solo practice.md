@@ -83,11 +83,14 @@ and must not lock this draft:
 ```text
 /task create "Draft a short reply to a synthetic client asking to move Thursday's meeting: confirm the request was received, say we will reply by Friday with two alternative times, and ask whether either morning or afternoon suits better. Do not invent the alternative times. Nothing is to be sent." --job "Client Correspondence" --type general
 /tasks
+/approval-status <task-id>
+/approve <task-id> --as "Principal Lawyer"
+/tasks
 /task inspect <task-id>
 ```
 
-If this Task waits for a go-ahead, approve it as in Draft 1 before
-inspecting. Verify the draft contains the routine "will reply" commitment,
+Wait until `/tasks` shows the Task **Blocked — awaiting approval**, then
+approve it as in Draft 1 before inspecting. Verify the draft contains the routine "will reply" commitment,
 invents no specific times, and labels the missing alternatives as missing.
 
 ## Draft 3 — document request
@@ -95,10 +98,13 @@ invents no specific times, and labels the missing alternatives as missing.
 ```text
 /task create "Draft a short reply to a synthetic client asking which documents to bring to a first meeting about a house purchase: list only identity, the sale and purchase agreement if signed, and any lender letter already received; say anything else will be confirmed by the principal. Do not ask for bank statements or passwords. Nothing is to be sent." --job "Client Correspondence" --type general
 /tasks
+/approval-status <task-id>
+/approve <task-id> --as "Principal Lawyer"
+/tasks
 /task inspect <task-id>
 ```
 
-Again, approve first if the Task is awaiting a go-ahead. Verify the draft
+Again, wait for **Blocked — awaiting approval** and approve before inspecting. Verify the draft
 asks for nothing beyond the three listed items and does not request secrets
 or financial records.
 

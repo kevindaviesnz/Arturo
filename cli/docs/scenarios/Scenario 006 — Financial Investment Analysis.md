@@ -49,7 +49,7 @@ a moment after it is queued, so approving immediately reports that there is
 nothing to approve yet.
 
 
-Approval requires a valid `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`. It authorises this bounded analysis; it does not approve an investment or verify the result.
+Approval uses the local approval signing key, which auto-provisions in offline local mode; networked runs require a valid external `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`. It authorises this bounded analysis; it does not approve an investment or verify the result.
 
 ## What to verify
 

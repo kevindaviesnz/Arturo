@@ -31,6 +31,10 @@ reference. Executable reproduction source lives in `cli/scenario_harness/plans/`
   canonical set (investor 01–04, governance, review).
 - [Blueprints](./blueprints/README.md) — public evidence, Blueprints 1–6.
 
+Current captures should use the recommended model, `qwen2.5:14b`, and stamp
+it in the header. Historical archive captures on `llama3.2:latest` keep
+their original stamps; do not restamp history to match the recommendation.
+
 ## Provenance and citation rules
 
 Every evidence file carries a provenance header. Cite evidence with its

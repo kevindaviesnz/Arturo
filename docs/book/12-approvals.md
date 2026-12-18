@@ -12,7 +12,8 @@ You need:
 
 - the pending safety Task from Chapter 11;
 - a Human Worker named Safety Lead; and
-- a valid `APPROVAL_SIGNING_SECRET` in `cli/.env`, or a valid
+- the local approval signing key (auto-provisioned in offline local mode),
+  or, for networked runs, a valid external `APPROVAL_SIGNING_SECRET` or
   `APPROVAL_SIGNING_SECRET_FILE`.
 
 The secret must be a unique, non-placeholder value of at least 32 characters.

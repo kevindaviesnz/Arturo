@@ -8,4 +8,13 @@ the [blueprints](../blueprints/README.md) as describing current behaviour.
 Harness producers (`run_wave.sh`, `run_batch.sh`, `run_regen.sh`) write new
 captures to this directory as `scenario-NNN-transcript.md`, provenance-stamped
 with date, Arturo version, model, plan, guide and limits, and sanitised at
-capture. Provenance and citation rules: [evidence index](../README.md).
+capture. Capture on a 16 GB-class machine with the recommended model:
+
+```bash
+export ARTURO_LLM_MODEL=qwen2.5:14b
+export ARTURO_EVIDENCE_MODEL=qwen2.5:14b
+```
+
+Producers default both variables to qwen; export both explicitly anyway so
+the run and header cannot disagree. Provenance and citation rules:
+[evidence index](../README.md).

@@ -6,7 +6,7 @@ Require a signed human decision before an analysis Task may execute.
 
 ## Prerequisite
 
-Local signing secrets auto-provision in Arturo's data directory on first run.
+The local approval signing key auto-provisions in Arturo's data directory on first run.
 For explicit server or CI control, you may optionally set a unique
 `APPROVAL_SIGNING_SECRET` of at least 32 non-placeholder characters in the
 untracked local environment, or configure `APPROVAL_SIGNING_SECRET_FILE`, then

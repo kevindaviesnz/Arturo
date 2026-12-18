@@ -59,8 +59,14 @@ POSIX systems must not be readable, writable, or executable by group or others.
 If both settings are present, `APPROVAL_SIGNING_SECRET` wins.
 
 Networked services fail fast unless one of these two settings is valid. Offline
-local mode can still auto-provision a local key for convenience, but that key
+local mode auto-provisions a local approval key for convenience, but that key
 lives beside the data it protects and is not a production secret-storage model.
+
+`HUMAN_TASK_TOKEN_SECRET` never auto-provisions. It only enables signed
+browser review links for Human Tasks; terminal Human Tasks complete through
+terminal commands without it, so local terminal use does not require setting
+it. Set a unique non-placeholder value of at least 32 characters only when
+serving those browser links.
 
 ## Governance policy integrity
 

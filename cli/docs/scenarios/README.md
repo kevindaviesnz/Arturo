@@ -50,33 +50,35 @@ Inside Arturo, use `/help <command>` whenever you want the full syntax and recov
 
 Each scenario begins with an optional `/reset`. It permanently removes the current local Arturo state. Skip it when you want to preserve existing Enterprises, Workers, Functions, Events, Memory, policies, approvals, Human Tasks, chats, and Delegations.
 
-The examples assume the local Ollama provider is available. Model-generated wording will vary. Copy IDs from Arturo's output wherever a command contains a placeholder such as `<task-id>`.
+The examples assume the local Ollama provider is available with the
+recommended model, `qwen2.5:14b` (16 GB-class machine; `llama3.2:latest` is
+the smaller-machine option). Until the runtime default is aligned, start
+Arturo with `ARTURO_LLM_MODEL=qwen2.5:14b` or pick qwen with `/model`,
+otherwise the banner may show llama even though qwen is installed.
+Model-generated wording will vary. Copy IDs from Arturo's output wherever a
+command contains a placeholder such as `<task-id>`.
 
 ### Signing secrets (for approvals and human-task links)
 
-Two secrets in `cli/.env` gate the signed parts of these scenarios. Each must be
-at least 32 non-placeholder characters:
+You do not need to set signing secrets manually for local terminal scenario
+runs:
 
-- `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE` — required for
-  `/approve` and `/reject` to produce a signed decision. Without one valid
-  value, approval steps refuse (fail-closed).
-- `HUMAN_TASK_TOKEN_SECRET` — enables the signed browser link a Human Task
-  prints under `Open`. Without it, the Human Task still works entirely through
-  its commands (`/complete-human-task`, `/block-task`, `/revise-task`); only the
-  browser link shows `unavailable — configure HUMAN_TASK_TOKEN_SECRET…`.
+- The **local approval signing key auto-provisions** in Arturo's data
+  directory on first run in offline local mode, so `/approve` and `/reject`
+  produce signed decisions without a manually set `cli/.env` secret. That
+  local key lives beside the data it protects: convenient, tamper-evident,
+  and not a production secret-storage model. Networked/server-style runs
+  fail closed unless `APPROVAL_SIGNING_SECRET` or
+  `APPROVAL_SIGNING_SECRET_FILE` supplies a valid external key.
+- `HUMAN_TASK_TOKEN_SECRET` **never auto-provisions**, but terminal Human
+  Tasks do not need it: they complete through terminal commands
+  (`/complete-human-task`, `/block-task`, `/revise-task`). The secret only
+  enables signed browser review links, so set a unique non-placeholder value
+  of at least 32 characters only when serving those links.
 
-These are deliberately fail-closed: a missing secret disables the signed feature
-rather than silently producing an unsigned one. The transcripts under
-archived transcripts under `evidence/archive/` were captured with test values set, so they show a real
-`Open` URL and signed approvals.
-
-> **Reconciliation note (pending):** the front-door guides say local signing
-> secrets auto-provision on first run (see
-> [getting started](../getting_started.md)), while this section describes
-> setting them manually in `cli/.env`. Which guidance applies to scenario
-> runs is still being confirmed, so this section has not been rewritten yet.
-> If the two disagree for your setup, follow the front-door guide and treat
-> this section as unverified.
+Archived transcripts under `evidence/archive/` were captured with test values
+set, so some show a real `Open` URL and signed approvals. That was a harness
+choice for reproducibility, not a first-user requirement.
 
 ### The setup-and-staff pattern
 

@@ -178,7 +178,7 @@ The review Task should be `awaiting_approval`. Approve it using its ID:
 /task inspect <review-task-id>
 ```
 
-`/approve` authorizes the queued Task to execute. It does not approve the result produced afterward. Configure a unique, non-placeholder `APPROVAL_SIGNING_SECRET` of at least 32 characters, or a valid `APPROVAL_SIGNING_SECRET_FILE`, and never commit it.
+`/approve` authorizes the queued Task to execute. It does not approve the result produced afterward. In offline local mode the approval signing key auto-provisions beside the data; for networked runs configure a unique, non-placeholder `APPROVAL_SIGNING_SECRET` of at least 32 characters, or a valid `APPROVAL_SIGNING_SECRET_FILE`, and never commit it.
 
 The current policy CLI matches attributes such as capability and applies effects such as `require-approval`. Thresholds, compound conditions, named sequential approvers, role verification, separation of duties, time windows, and post-output release approval require further implementation.
 

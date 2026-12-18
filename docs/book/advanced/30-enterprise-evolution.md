@@ -167,7 +167,7 @@ Run a second pilot to exercise the new policy:
 
 The first pilot occurred before the policy existed; adding a policy does not retroactively govern completed Tasks. The second approval permits the Task to execute but does not approve its output afterward.
 
-Configure a unique, non-placeholder `APPROVAL_SIGNING_SECRET` of at least 32 characters, or a valid `APPROVAL_SIGNING_SECRET_FILE`, before recording approvals. Never commit signing secrets.
+In offline local mode the approval signing key auto-provisions beside the data; networked deployments must configure a unique, non-placeholder `APPROVAL_SIGNING_SECRET` of at least 32 characters, or a valid `APPROVAL_SIGNING_SECRET_FILE`, before recording approvals. Never commit signing secrets.
 
 ## Principle 6: Preserve post-output human authority
 

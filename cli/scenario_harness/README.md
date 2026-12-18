@@ -1,7 +1,9 @@
 # Scenario harness
 
 Drives the real product (`npm run ui`) through a scenario's commands against the
-local model (Ollama/llama3.2) with isolated state, and captures a transcript.
+recommended local model (Ollama/`qwen2.5:14b`, 16 GB-class machine;
+`llama3.2:latest` is the smaller-machine option) with isolated state, and
+captures a transcript.
 Used to keep `cli/docs/scenarios/*.md` honest against current behaviour and to
 produce paired evidence captures.
 
@@ -26,7 +28,10 @@ default and takes a directory argument for current captures. Captures are
 sanitised at capture/conversion (ANSI/control stripped; token values and
 personal paths redacted) and stamped by `txt_to_md.sh` with date, Arturo
 version, model, plan, guide and limits — override via `ARTURO_EVIDENCE_*`
-environment variables. Provenance rules: `evidence/README.md`.
+environment variables. Capture producers default both `ARTURO_LLM_MODEL` and
+`ARTURO_EVIDENCE_MODEL` to `qwen2.5:14b`; override both together for another
+model so a transcript cannot run one model and stamp another. Provenance
+rules: `evidence/README.md`.
 
 Plans numbered `001`–`051` and `055` pair with `cli/docs/scenarios/` (no 012; 055 capture pending Phase 5). The named plans
 cover the two things that need re-checking after any UX change:
@@ -58,7 +63,9 @@ ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/Scenario 002 — Retail Feature Assess
 rm -f ../evidence/scenarios/.raw-002.txt
 ```
 
-`run_scenario.sh` exports the test-only signing secrets and an isolated
+`run_scenario.sh` exports test-only signing secrets (for reproducibility;
+local terminal use auto-provisions the approval key and does not need them)
+and an isolated
 `ARTURO_DATA_DIRECTORY`/`ARTURO_RUNTIME_DATABASE_PATH` under `cli/.data/<subdir>`
 (gitignored), strips ANSI + spinner frames, and writes the transcript.
 

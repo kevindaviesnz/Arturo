@@ -30,7 +30,7 @@ Reply `yes` to each proposed Worker.
 /governance policy inspect "Legal analysis requires principal review"
 ```
 
-This is a deterministic business rule — it holds matching work for a person, and does not depend on model reasoning. Approvals require a valid `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE` before testing signed approvals.
+This is a deterministic business rule — it holds matching work for a person, and does not depend on model reasoning. Signed approvals use the local approval signing key, which auto-provisions in offline local mode; networked runs require a valid external `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`.
 
 ## Create, approve, and inspect the analysis
 

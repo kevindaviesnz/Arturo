@@ -12,7 +12,7 @@ npm run build
 npm run test:run
 ```
 
-Local signing secrets auto-provision in Arturo's data directory on first run, so
+The local approval signing key auto-provisions in Arturo's data directory on first run, so
 you do **not** need to configure `.env` manually just to walk through this guide.
 For server or CI setups, you can optionally supply explicit 32+ character secrets
 in an untracked `.env` (or `APPROVAL_SIGNING_SECRET_FILE` outside Arturo's data

@@ -34,14 +34,18 @@ skip
 /task create "Draft a short reply to a synthetic client asking to move Thursday's meeting: confirm the request was received, say we will reply by Friday with two alternative times, and ask whether either morning or afternoon suits better. Do not invent the alternative times. Nothing is to be sent." --job "Client Correspondence" --type general
 @wait 8
 /tasks
-@wait 45
+/approval-status {{TASK3}}
+/approve {{TASK3}} --as "Principal Lawyer"
+@wait 55
 /task inspect {{TASK3}}
 @note Draft 3 — document request
 @cap TASK4 {(task-[0-9]+)}
 /task create "Draft a short reply to a synthetic client asking which documents to bring to a first meeting about a house purchase: list only identity, the sale and purchase agreement if signed, and any lender letter already received; say anything else will be confirmed by the principal. Do not ask for bank statements or passwords. Nothing is to be sent." --job "Client Correspondence" --type general
 @wait 8
 /tasks
-@wait 45
+/approval-status {{TASK4}}
+/approve {{TASK4}} --as "Principal Lawyer"
+@wait 55
 /task inspect {{TASK4}}
 @note Sign off checked drafts as the named principal
 /task signoff {{TASK2}} --as "Principal Lawyer"

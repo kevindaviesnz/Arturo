@@ -57,7 +57,7 @@ a moment after it is queued, so approving immediately reports that there is
 nothing to approve yet.
 
 
-Approval permits analysis only; it does not permit containment. Signed approval requires a valid `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`.
+Approval permits analysis only; it does not permit containment. Signed approval uses the local approval signing key, which auto-provisions in offline local mode; networked runs require a valid external `APPROVAL_SIGNING_SECRET` or `APPROVAL_SIGNING_SECRET_FILE`.
 
 ## Inspect the denied boundary
 

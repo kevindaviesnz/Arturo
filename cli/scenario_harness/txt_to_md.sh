@@ -15,7 +15,7 @@ if [ -z "$VERSION" ]; then
   VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SCRIPT_DIR/../package.json" | head -1)"
 fi
 DATE="${ARTURO_EVIDENCE_DATE:-$(date -u +%F)}"
-MODEL="${ARTURO_EVIDENCE_MODEL:-llama3.2:latest}"
+MODEL="${ARTURO_EVIDENCE_MODEL:-${ARTURO_LLM_MODEL:-qwen2.5:14b}}"
 PLAN="${ARTURO_EVIDENCE_PLAN:-not recorded — set ARTURO_EVIDENCE_PLAN}"
 GUIDE="${ARTURO_EVIDENCE_GUIDE:-not recorded — set ARTURO_EVIDENCE_GUIDE}"
 LIMITS="${ARTURO_EVIDENCE_LIMITS:-one captured run with isolated synthetic state; model output is unverified and this capture is evidence, not instructions}"
