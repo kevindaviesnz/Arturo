@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # run_wave.sh "002|Retail feature assessment" "004|Insurance claim triage" ...
-# For each: run plan -> raw .txt -> readable .md under scenario_testing/.
+# For each: run plan -> raw .txt -> current-evidence .md under
+# evidence/scenarios/scenario-NNN-transcript.md (provenance-stamped and
+# sanitised by txt_to_md.sh).
 set -uo pipefail
-cd /Users/kevindavies/Development/AI/Arturo/cli
+cd "$(dirname "$0")/.." || exit 2
 HARN=scenario_harness
-TDIR=/Users/kevindavies/Development/AI/Arturo/scenario_testing
+TDIR="../evidence/scenarios"
+mkdir -p "$TDIR"
 for spec in "$@"; do
   n="${spec%%|*}"; name="${spec#*|}"
   echo "########## $n — $name ##########"
   raw="$TDIR/.raw-$n.txt"
+  guide="$(basename "$(ls docs/scenarios/Scenario\ "$n"\ *.md 2>/dev/null | head -1)")"
   "$HARN/run_scenario.sh" "$HARN/plans/$n.plan" "s$n" "$raw"
-  "$HARN/txt_to_md.sh" "$raw" "$TDIR/Scenario $n — $name.md" "Scenario $n — $name"
+  ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/$n.plan" \
+  ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/$guide" \
+    "$HARN/txt_to_md.sh" "$raw" "$TDIR/scenario-$n-transcript.md" "Scenario $n — $name"
   rm -f "$raw"
-  echo "  -> Scenario $n — $name.md"
+  echo "  -> evidence/scenarios/scenario-$n-transcript.md"
 done
 echo "WAVE DONE"

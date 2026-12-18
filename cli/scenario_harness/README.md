@@ -3,9 +3,32 @@
 Drives the real product (`npm run ui`) through a scenario's commands against the
 local model (Ollama/llama3.2) with isolated state, and captures a transcript.
 Used to keep `cli/docs/scenarios/*.md` honest against current behaviour and to
-produce the paired transcripts archived under `evidence/archive/` (producer repointing: Phase 4B).
+produce paired evidence captures.
 
-Plans numbered `001`–`050` pair with `cli/docs/scenarios/`. The named plans
+## Guide ↔ plan ↔ evidence
+
+| Piece | Home | Role |
+|---|---|---|
+| Guide | `cli/docs/scenarios/Scenario NNN — ….md` | canonical instructions a reader follows |
+| Plan | `cli/scenario_harness/plans/NNN.plan` | executable reproduction source |
+| Current evidence | `evidence/scenarios/scenario-NNN-transcript.md` | provenance-stamped capture of a current run |
+| Historical evidence | `evidence/archive/scenario-transcripts/v0.5.0-2026-07/` | July 2026 `worker-cli@0.5.0` captures; not instructions |
+| Blueprints | `evidence/blueprints/blueprint-N-….md` | public historical evidence; plans `blueprint-*.plan` |
+
+Numbering gaps are preserved, not renumbered: there is no Scenario 012 plan
+or transcript (manual/advanced guide), and fleet Scenarios 052–054 are
+labelled governance-proof guides with no harness plan or captured evidence
+yet. Producer defaults: `run_wave.sh`, `run_batch.sh` and `run_regen.sh`
+write current evidence to `evidence/scenarios/`; `run_blueprints.sh`
+publishes to `evidence/blueprints/` (override with
+`ARTURO_BLUEPRINT_OUT_DIR`); `verify.sh` summarises the historical archive by
+default and takes a directory argument for current captures. Captures are
+sanitised at capture/conversion (ANSI/control stripped; token values and
+personal paths redacted) and stamped by `txt_to_md.sh` with date, Arturo
+version, model, plan, guide and limits — override via `ARTURO_EVIDENCE_*`
+environment variables. Provenance rules: `evidence/README.md`.
+
+Plans numbered `001`–`051` pair with `cli/docs/scenarios/` (no 012). The named plans
 cover the two things that need re-checking after any UX change:
 
 - `investor-0*.plan` — progressive demonstration plans driven through the
@@ -23,12 +46,16 @@ harmless.
 
 ```bash
 cd cli
+mkdir -p ../evidence/scenarios
 scenario_harness/run_scenario.sh scenario_harness/plans/002.plan s002 \
-  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.txt"
-scenario_harness/txt_to_md.sh \
-  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.txt" \
-  "../evidence/archive/scenario-transcripts/v0.5.0-2026-07/scenario-002-transcript.md" \
+  "../evidence/scenarios/.raw-002.txt"
+ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/002.plan" \
+ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/Scenario 002 — Retail Feature Assessment.md" \
+  scenario_harness/txt_to_md.sh \
+  "../evidence/scenarios/.raw-002.txt" \
+  "../evidence/scenarios/scenario-002-transcript.md" \
   "Scenario 002 — Retail feature assessment"
+rm -f ../evidence/scenarios/.raw-002.txt
 ```
 
 `run_scenario.sh` exports the test-only signing secrets and an isolated

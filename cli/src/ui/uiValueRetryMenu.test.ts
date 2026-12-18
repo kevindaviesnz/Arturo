@@ -18,7 +18,8 @@ import {
 } from "../enterprise/enterpriseStore";
 
 /**
- * Taken from transcript 013, where `/function start "Client Advice"` answered
+ * Taken from the archived transcript 013
+ * (evidence/archive/raw-captures/transcript-013.md), where `/function start "Client Advice"` answered
  * "function not found" nine times over. The Functions that did exist were one
  * lookup away and were never offered, so a run that had already typed the
  * command correctly could only fail.
@@ -83,7 +84,7 @@ describe("a typed name that matches nothing", () => {
     expect(entries.map((entry) => entry.label).join(" ")).toContain("not found");
   });
 
-  // The other two commands transcript 013 lost to the same missing name.
+  // The other two commands the archived transcript 013 lost to the same missing name.
   it("offers the real Functions to /task create --job", async () => {
     const entries = await handleUiCommand("/task", [
       "create",

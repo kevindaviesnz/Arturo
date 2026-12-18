@@ -356,3 +356,154 @@ describe("Arturo Builds Arturo investor demonstration", () => {
     }
   });
 });
+
+/**
+ * Phase 4B: evidence, personas and the book now live outside cli/docs/, so
+ * the checks above no longer see them. These guards keep that coverage from
+ * silently shrinking: provenance on every capture, index links that resolve,
+ * fictional-persona banners, a complete chapter prev/next chain, and current
+ * evidence held to current-evidence hygiene. Historical archive captures may
+ * legitimately mention worker-cli@0.5.0 in their provenance headers and
+ * bodies; only evidence/scenarios/ (current evidence) is held to the
+ * no-stale-marker rule.
+ */
+const evidenceDirectory = join(repositoryRoot, "evidence");
+const currentEvidenceDirectory = join(evidenceDirectory, "scenarios");
+const personasDirectory = join(repositoryRoot, "docs", "evaluation", "personas");
+const bookDirectory = join(repositoryRoot, "docs", "book");
+const tutorialsDirectory = join(cliDocsDirectory, "tutorials");
+
+function readMarkdownTree(directory: string): readonly DocumentationFile[] {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { withFileTypes: true })
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .flatMap((entry) => {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) return readMarkdownTree(path);
+      if (!entry.name.endsWith(".md")) return [];
+      return [{
+        name: path.slice(repositoryRoot.length + 1),
+        path,
+        body: readFileSync(path, "utf8"),
+      }];
+    });
+}
+
+function expectLinksResolve(documents: readonly DocumentationFile[]): void {
+  for (const document of documents) {
+    for (const match of document.body.matchAll(/\]\(([^)]+)\)/g)) {
+      const rawTarget = match[1].trim();
+      const target =
+        rawTarget.startsWith("<") && rawTarget.endsWith(">")
+          ? rawTarget.slice(1, -1)
+          : rawTarget;
+      if (/^(?:https?:|mailto:|#)/.test(target)) continue;
+      const pathWithoutFragment = decodeURIComponent(target.split("#", 1)[0]);
+      if (!pathWithoutFragment) continue;
+      expect(
+        existsSync(join(dirname(document.path), pathWithoutFragment)),
+        `${document.name}: ${target}`
+      ).toBe(true);
+    }
+  }
+}
+
+describe("evidence, personas and book conformance", () => {
+  it("keeps transcripts out of the scenario guide directory", () => {
+    const stray = readdirSync(scenarioDirectory).filter(
+      (name) => !name.endsWith(".md")
+    );
+    expect(stray, "extensionless files beside scenario guides").toEqual([]);
+    expect(existsSync(join(repositoryRoot, "scenario_testing"))).toBe(false);
+    expect(
+      existsSync(join(cliDocsDirectory, "investor-scenarios"))
+    ).toBe(false);
+  });
+
+  it("gives every evidence capture a provenance header", () => {
+    const captures = readMarkdownTree(evidenceDirectory).filter(
+      ({ name }) => !name.endsWith("README.md")
+    );
+    expect(captures.length).toBeGreaterThanOrEqual(60);
+    for (const capture of captures) {
+      const header = capture.body.split("\n").slice(0, 12).join("\n");
+      expect(header, capture.name).toMatch(
+        /(Historical|Current) evidence — not instructions/
+      );
+    }
+  });
+
+  it("keeps all evidence free of control characters, usable tokens and personal paths", () => {
+    for (const document of readMarkdownTree(evidenceDirectory)) {
+      // eslint-disable-next-line no-control-regex
+      expect(document.body, document.name).not.toMatch(
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+      );
+      expect(document.body, document.name).not.toMatch(
+        /token=(?!<redacted>)[^\s`"'<>]+/
+      );
+      expect(document.body, document.name).not.toMatch(/\/(?:Users|home)\//);
+    }
+  });
+
+  it("holds current evidence to provenance and stale-marker rules", () => {
+    const current = readMarkdownTree(currentEvidenceDirectory).filter(
+      ({ name }) => !name.endsWith("README.md")
+    );
+    for (const capture of current) {
+      for (const field of ["Date:", "Arturo version:", "Model:", "Plan:", "Guide:", "Limits:"]) {
+        expect(capture.body, `${capture.name}: ${field}`).toContain(field);
+      }
+      expect(capture.body, capture.name).not.toContain("worker-cli@");
+      expect(capture.body, capture.name).not.toContain("/complete-task");
+    }
+  });
+
+  it("resolves evidence, persona and book index links", () => {
+    expectLinksResolve(readMarkdownTree(evidenceDirectory));
+    expectLinksResolve(readMarkdownTree(personasDirectory));
+    expectLinksResolve(readMarkdownTree(bookDirectory));
+  });
+
+  it("labels every persona fictional", () => {
+    const personas = readMarkdownTree(personasDirectory).filter(
+      ({ name }) => !name.endsWith("README.md")
+    );
+    expect(personas.length).toBeGreaterThanOrEqual(10);
+    for (const persona of personas) {
+      expect(persona.body, persona.name).toContain(
+        "Fictional evaluation persona"
+      );
+    }
+  });
+
+  it("keeps a complete chapter previous/next chain", () => {
+    const chapters = readMarkdownTree(bookDirectory).filter(
+      ({ name }) => !name.endsWith("README.md")
+    );
+    expect(chapters.length).toBeGreaterThanOrEqual(30);
+    for (const chapter of chapters) {
+      expect(chapter.body, chapter.name).toMatch(/Previous: \[[^\]]+\]\([^)]+\)/);
+      expect(chapter.body, chapter.name).toMatch(/Next: \[[^\]]+\]\([^)]+\)/);
+    }
+  });
+
+  it("keeps tutorial commands and flags in the help catalogue", () => {
+    const supported = new Set([
+      ...UI_PRIMARY_COMMANDS,
+      ...UI_BEYOND_PRIMARY_COMMANDS,
+    ]);
+    const tutorials = readMarkdownTree(tutorialsDirectory).filter(
+      ({ name }) => !name.endsWith("README.md")
+    );
+    expect(tutorials.length).toBeGreaterThanOrEqual(5);
+    for (const tutorial of tutorials) {
+      for (const command of documentedCommands(tutorial.body)) {
+        expect(supported.has(command), `${tutorial.name}: ${command}`).toBe(true);
+      }
+      for (const { command, flag } of undocumentedFlags(tutorial.body)) {
+        expect.fail(`${tutorial.name}: ${command} does not accept ${flag}`);
+      }
+    }
+  });
+});

@@ -39,7 +39,7 @@ usage: run_scenario_clean.sh <plan-file> <data-subdir> <transcript-out>
 example:
   bash scenario_harness/run_scenario_clean.sh \\
     scenario_harness/plans/016.plan governance016 \\
-    "../scenario_testing/transcript governance.txt"
+    "../evidence/archive/raw-captures/transcript-governance.txt"
 USAGE
   exit 2
 fi
@@ -136,6 +136,18 @@ BANNER_AT=$(grep -n 'A  R  T  U  R  O' "$OUT" | tail -1 | cut -d: -f1)
 if [ -n "$BANNER_AT" ] && [ "$BANNER_AT" -gt 1 ]; then
   tail -n +"$BANNER_AT" "$OUT" > "$OUT.trimmed" && mv "$OUT.trimmed" "$OUT"
 fi
+
+# Sanitise at capture: no ANSI/control characters, token values or personal
+# absolute paths in a transcript an outsider may see. Provenance headers are
+# added when a capture is published as evidence (txt_to_md.sh), not here, so
+# a filmed session still reads as one person's terminal.
+perl -CSD -pe '
+    s/\e\][^\a]*(?:\a|\e\\)//g;
+    s/\e\[[0-9;?]*[ -\/]*[@-~]//g;
+    s/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]//g;
+    s/token=[^\s`\"'"'"'<>]+/token=<redacted>/g;
+    s#/(?:Users|home)/[^\s`\"'"'"'<>]+#[personal path redacted]#g;
+  ' "$OUT" > "$OUT.sanitised" && mv "$OUT.sanitised" "$OUT"
 
 # Say so rather than leaving it to be discovered in the edit suite.
 if grep -qiE '\bbot\b|\[driver\]|^===>' "$OUT"; then
