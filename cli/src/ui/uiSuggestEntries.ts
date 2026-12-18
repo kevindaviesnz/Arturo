@@ -21,7 +21,7 @@ import { listStaffingAssignments } from "../staffing/staffingStore";
 import { getEnterpriseByIdOrName, listEnterprises } from "../enterprise/enterpriseStore";
 import { listWorkers } from "../control/workers";
 import { getPracticeSetting } from "../work/practiceSetting";
-import { formatWorkTypeMenu, type WorkTypeChoice } from "../work/workTypePick";
+import { formatWorkTypeMenu, SOMETHING_ELSE_TYPE, type WorkTypeChoice } from "../work/workTypePick";
 import type { WorkStreamEntry } from "./uiState";
 
 export type PendingTaskSuggestions = {
@@ -504,6 +504,17 @@ export function handleUiSuggestConfirmation(
 
     const selectedIndexes = pending.selectedIndexes;
     clearPendingTaskSuggestions();
+
+    if (picked.locked || picked.id === SOMETHING_ELSE_TYPE) {
+      const labelWithWork = picked.label.toLowerCase().endsWith(" work")
+        ? picked.label
+        : `${picked.label} work`;
+      return [{
+        actor: "Arturo",
+        label: "Refused",
+        body: `${labelWithWork} is locked: a person does it, so it doesn't go to an AI worker. Nothing was created and no AI was asked.`,
+      }];
+    }
 
     return selectedIndexes.map((index) => {
       const suggestion = pending.suggestions[index];

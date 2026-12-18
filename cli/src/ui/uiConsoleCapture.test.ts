@@ -229,4 +229,15 @@ describe("refusal words in the operator's own text", () => {
       }).label
     ).toBe("Refused");
   });
+
+  it("reads missing staffed-worker capability refusals as Refused rather than Task created", () => {
+    const body =
+      "No available staffed AI Worker for Investment Analysis in AI Venture Capital holds safety, which this Task needs before it can run.";
+    expect(readsAsRefusal(body)).toBe(true);
+    expect(
+      captureUiCommandOutput("Task created", () => {
+        console.log(body);
+      }).label
+    ).toBe("Refused");
+  });
 });

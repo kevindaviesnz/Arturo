@@ -10776,6 +10776,24 @@ export async function handleUiCommand(
       !getJob(subcommand) &&
       !/^(?:task|job)-\d+$/i.test(subcommand)
     ) {
+      // Catch single-word typos like `/task invest task-1` instead of creating
+      // a new task whose description is "invest".
+      if (
+        subcommandArgs.length >= 1 &&
+        !/\s/.test(subcommand) &&
+        (/^(?:task|job)-\d+$/i.test(subcommandArgs[0]) || Boolean(getJob(subcommandArgs[0])))
+      ) {
+        return [{
+          actor: "Arturo",
+          label: "Unknown /task action",
+          body: [
+            `Did you mean /task inspect ${subcommandArgs[0]}?`,
+            "",
+            "Supported /task actions: inspect, create, signoff, setaside, retry, reply.",
+            "Or type /task on its own for a guided menu.",
+          ].join("\n"),
+        }];
+      }
       const everyValue = getUiFlagValue(args, "--every");
       if (everyValue !== undefined) {
         const isHourly = /^(?:hourly|hour)$/i.test(stripSurroundingQuotes(everyValue));

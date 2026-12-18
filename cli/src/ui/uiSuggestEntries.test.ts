@@ -227,4 +227,33 @@ describe("handleUiSuggestConfirmation work-type pick", () => {
     expect(fakeCreate).not.toHaveBeenCalled();
     expect(readPendingTaskSuggestions()).toBeUndefined();
   });
+
+  it("refuses once cleanly when a locked work type like Something else is picked", async () => {
+    const enterprise = createAndSaveEnterprise({ name: "AI Venture Capital" });
+    createAndSaveBusinessFunctionDefinition({
+      id: `${enterprise.id}:startup-id`,
+      enterpriseId: enterprise.id,
+      label: "Startup Identification",
+      objective: "Identify AI startups.",
+    });
+
+    vi.spyOn(llmClient, "generateWithConfiguredLlm").mockResolvedValue({
+      response: JSON.stringify({
+        suggestions: [
+          { title: "One", outcome: "First task.", reason: "R1.", recurring: false, requiredInputs: [] },
+          { title: "Two", outcome: "Second task.", reason: "R2.", recurring: false, requiredInputs: [] },
+        ],
+      }),
+      model: "test-model",
+    } as Awaited<ReturnType<typeof llmClient.generateWithConfiguredLlm>>);
+
+    await handleUiSuggestCommand(undefined, undefined);
+    const fakeCreate = vi.fn();
+    handleUiSuggestConfirmation("yes", fakeCreate);
+    const refused = handleUiSuggestConfirmation("something-else", fakeCreate);
+    expect(refused).toHaveLength(1);
+    expect(refused?.[0].label).toBe("Refused");
+    expect(refused?.[0].body).toContain("Something else work is locked");
+    expect(fakeCreate).not.toHaveBeenCalled();
+  });
 });

@@ -100,6 +100,24 @@ describe("parseStaffingPlan", () => {
     });
   });
 
+  it("normalizes local-model humanApprovals aliases and drops blank placeholders", () => {
+    const plan = parseStaffingPlan(JSON.stringify({
+      summary: "Coverage",
+      workers: [{ name: "Pattern Analyst", archetype: "analyst", functionIds: ["f-1", "f-2"], existing: false, rationale: "Analyze patterns." }],
+      humanApprovals: [
+        { functionId: "", rationale: "" },
+        { functionName: "Safety", rationale: "Safety decisions need human approval." },
+      ],
+    }), functions, existingWorkers);
+    expect(plan.humanApprovals).toEqual([
+      {
+        functionId: "f-2",
+        workerName: undefined,
+        rationale: "Safety decisions need human approval.",
+      },
+    ]);
+  });
+
   it("makes incomplete-plan repair requirements explicit", () => {
     const prompt = buildStaffingRepairPrompt(
       functions,

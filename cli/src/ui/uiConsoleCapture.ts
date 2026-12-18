@@ -182,7 +182,7 @@ export function installUiConsoleCapture(
  * prints first says "is not" — they lead with the record created.
  */
 export const REFUSAL_TEXT =
-  /\b(failed|error|not found|unknown|unsupported|denied|invalid|usage|cannot|could not|has no|is not)\b/i;
+  /\b(failed|error|not found|unknown|unsupported|denied|invalid|usage|cannot|could not|has no|is not|no available)\b/i;
 
 /**
  * Refusals that name the person the work belongs to.
