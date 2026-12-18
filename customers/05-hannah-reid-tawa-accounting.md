@@ -1,5 +1,11 @@
 # Scenario 05 — Hannah Reid, Tawa Accounting
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Hannah Reid, director & chartered accountant  
 **Business:** Tawa Accounting (bookkeeping, GST, and small-business advisory)  
 **Team size:** 3 people (Hannah, senior bookkeeper *Liam*, junior admin *Sonia*)  

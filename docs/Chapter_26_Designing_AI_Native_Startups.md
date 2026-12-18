@@ -68,3 +68,5 @@ This task is clear because it states:
 
 You have finished when the Enterprise has a clear mission, three focused
 Functions, a small Worker pool, and one inspectable Task.
+
+Next: [Chapter 27 — Scaling an Enterprise](./Chapter_27_Scaling_Enterprises.md).

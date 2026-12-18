@@ -1,5 +1,11 @@
 # Scenario 02 — John Smith, Silverdale Publishing
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** John Smith, owner & publisher  
 **Business:** Silverdale Publishing (independent publisher of picture books for children aged 3–7)  
 **Team size:** 1 owner (John) + freelance editor (*Dana Editor*)  

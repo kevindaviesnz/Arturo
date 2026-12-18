@@ -78,3 +78,5 @@ You have finished when the Human Task shows:
 - the decision notes;
 - the Human participant; and
 - a Timeline record.
+
+Next: [Chapter 23 — Multi-Enterprise Collaboration](./Chapter_23_Multi_Enterprise_Collaboration.md).

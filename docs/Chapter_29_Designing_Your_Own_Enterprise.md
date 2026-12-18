@@ -291,3 +291,5 @@ If an answer relies on “the AI will work it out,” it is not yet an operating
 You now have a small but real Arturo Enterprise: four Business Functions, three running Runtimes, bounded AI and Human Workers, Tasks, a capability-based approval gate, a recorded human decision, scoped non-personal Memory, an Event, a persisted delegation, read-only Worker chat, operational Health, and an inspectable internal timeline.
 
 Just as importantly, you have a precise list of what remains unimplemented. That honesty is not a weakness in an investor demonstration. It shows that Arturo's valuable foundations—organizational capability, governed execution, human participation, evidence labels, and operational traceability—are being built without confusing fluent model output with authority, proof, or completed external work.
+
+Next: [Chapter 30 — Enterprise Evolution](./Chapter_30_Enterprise_Evolution.md).

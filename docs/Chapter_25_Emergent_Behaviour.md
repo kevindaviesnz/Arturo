@@ -61,3 +61,5 @@ Governance can:
 
 You have finished when you can trace one multi-Runtime interaction from Event
 to Task to Worker to result.
+
+Next: [Chapter 26 — Designing an AI-Native Startup](./Chapter_26_Designing_AI_Native_Startups.md).

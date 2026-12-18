@@ -426,3 +426,5 @@ This can improve thinking because it forces assumptions and failure modes into v
 ## Looking ahead
 
 Chapter 33 examines Digital Twins. A continuously updated dashboard or model-generated summary is not automatically a twin; a credible twin must define what it represents, how it synchronizes, how fidelity is measured, and which actions it is forbidden to take.
+
+Next: [Chapter 33 — Digital Twins](./Chapter_33_Digital_Twins.md).

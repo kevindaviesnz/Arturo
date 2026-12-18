@@ -1,5 +1,11 @@
 # Scenario 07 — Rachel Tang, Threadline Apparel
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Rachel Tang, Founder & Creative Director  
 **Business:** Threadline Apparel (small direct-to-consumer sustainable womenswear brand)  
 **Team size:** 6 people (Rachel, garment designer *Kevin*, production manager *Mia*, marketing coordinator, two studio assistants)  

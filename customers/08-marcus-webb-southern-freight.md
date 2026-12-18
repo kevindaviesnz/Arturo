@@ -1,5 +1,11 @@
 # Scenario 08 — Marcus Webb, Southern Freight Co.
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Marcus Webb, Operations Manager  
 **Business:** Southern Freight Co. (regional chilled & dry freight warehousing, South Island NZ)  
 **Team size:** 12 staff (Marcus, 2 shift supervisors, 8 warehouse operators, 1 claims admin *Tessa*)  

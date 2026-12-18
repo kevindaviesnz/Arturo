@@ -74,3 +74,5 @@ Current Arturo does not provide:
 
 You have finished when your ecosystem map shows who owns each outcome and what
 must cross each boundary.
+
+Next: [Chapter 25 — Emergent Behaviour](./Chapter_25_Emergent_Behaviour.md).

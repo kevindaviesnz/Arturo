@@ -1,5 +1,11 @@
 # Scenario 09 — Aroha Te Whare, Rangatahi Trust
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Aroha Te Whare, Programme Director  
 **Business:** Rangatahi Trust (community youth mentoring & family-support charity, Aotearoa New Zealand)  
 **Team size:** 2 paid staff (Aroha, Coordinator *Matiu*) + rotating community volunteers  

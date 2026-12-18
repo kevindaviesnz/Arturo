@@ -648,3 +648,5 @@ The path is not to promise that AI will run every company. It is to make AI-enab
 ## Looking ahead
 
 Chapter 40 turns to Artifacts: the durable documents, datasets, designs, reports, code, approvals, and other work products that Tasks should create and decisions should reference. Artifacts are essential if Arturo is to move beyond text displayed in a terminal toward evidence-linked organizational work.
+
+Next: [Chapter 40 — Artefacts](./Chapter_40_Artefacts.md).

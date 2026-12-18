@@ -73,3 +73,5 @@ You have finished when you can show:
 1. two separate Enterprises;
 2. their separate Functions; and
 3. Arturo's honest rejection of cross-Enterprise Delegation.
+
+Next: [Chapter 24 — Designing Organisational Ecosystems](./Chapter_24_Designing_Organisational_Ecosystems.md).

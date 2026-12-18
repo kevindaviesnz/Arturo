@@ -507,3 +507,5 @@ A federation requires independent organizations to coordinate without surrenderi
 ## Looking ahead
 
 Chapter 37 explores Economic Modelling: how cost, value, scarcity, incentives, pricing, budgets, and externalities should be represented without letting invented model numbers masquerade as financial evidence.
+
+Next: [Chapter 37 — Economic Modelling](./Chapter_37_Economic_Modelling.md).

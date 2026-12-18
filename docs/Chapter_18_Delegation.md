@@ -89,3 +89,5 @@ You have finished when `/delegation inspect` shows:
 - the Worker, if one was assigned;
 - the status; and
 - the result, if completed.
+
+Next: [Chapter 19 — Shared Workers](./Chapter_19_Shared_Workers.md).

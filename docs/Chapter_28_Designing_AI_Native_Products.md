@@ -81,3 +81,5 @@ You have finished when the product design names:
 4. the evidence needed;
 5. the Human boundary; and
 6. the measure of success.
+
+Next: [Chapter 29 — Designing Your Own Enterprise](./Chapter_29_Designing_Your_Own_Enterprise.md).

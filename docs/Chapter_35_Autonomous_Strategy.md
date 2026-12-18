@@ -441,3 +441,5 @@ The system may eventually detect and propose strategic issues, but it must never
 ## Looking ahead
 
 Chapter 36 extends the problem across Federated Enterprise Networks. Independent organizations need explicit protocols, trust, contracts, and shared governance; one Enterprise's strategic model cannot command the rest of the network.
+
+Next: [Chapter 36 — Federated Enterprise Networks](./Chapter_36_Federated_Enterprise_Networks.md).

@@ -533,3 +533,5 @@ Economic discipline requires authoritative rates, measured usage, full cost, exp
 ## Looking ahead
 
 Chapter 38 combines evolution, migration, scenario analysis, snapshot fidelity, optimization, strategy, federation, and economics into the idea of a Self-Improving Enterprise. The central question will be which learning loops are verified and governed, and which are merely self-reinforcing model output.
+
+Next: [Chapter 38 — Self-Improving Enterprises](./Chapter_38_Self_Improving_Enterprises.md).

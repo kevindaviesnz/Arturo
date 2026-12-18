@@ -1,5 +1,11 @@
 # Scenario 03 — Priya Nair, Koru Learning Toys
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Priya Nair, Head of Product & Safety  
 **Business:** Koru Learning Toys (educational wooden and sensory toys for ages 2–6)  
 **Team size:** 5 people (Priya, a workshop technician *Sam O'Neil*, two designers, one operations coordinator)  

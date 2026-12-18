@@ -1,5 +1,11 @@
 # Scenario 06 — Dr. Sam Patel, Kestrel Clinical Research
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Dr. Sam Patel, Principal Investigator & Research Director  
 **Business:** Kestrel Clinical Research (independent health-evidence & trial-protocol consultancy)  
 **Team size:** 4 people (Sam, biostatistician *Dr. Elena Novak*, two research associates)  

@@ -380,3 +380,5 @@ The safest evolving Enterprise is not the one that changes most autonomously. It
 ## Looking ahead
 
 Chapter 31 examines Versioning and Migration. Its conceptual mechanisms—versioned contracts, dual publishing, dependency tracking, governed retirement, and migration status—are target architecture unless a command is explicitly identified as currently supported.
+
+Next: [Chapter 31 — Versioning and Migration](./Chapter_31_Versioning_and_Migration.md).

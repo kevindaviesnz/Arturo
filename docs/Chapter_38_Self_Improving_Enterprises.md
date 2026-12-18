@@ -511,3 +511,5 @@ A genuinely self-improving Enterprise requires more than feedback. It requires i
 ## Looking ahead
 
 Chapter 39 considers the future of AI-native organizations. The credible future is not one in which organizations remove humans from purpose and accountability; it is one in which automation becomes more capable while evidence, authority, participation, and control become more explicit.
+
+Next: [Chapter 39 — The Future of AI-Native Organisations](./Chapter_39_The_Future_of_AI_Native_Organisations.md).

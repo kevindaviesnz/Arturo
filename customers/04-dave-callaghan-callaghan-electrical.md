@@ -1,5 +1,11 @@
 # Scenario 04 — Dave Callaghan, Callaghan Electrical
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Dave Callaghan, owner & master electrician  
 **Business:** Callaghan Electrical (residential & light-commercial electrical services)  
 **Team size:** 4 people (Dave, two sparkies in vans, part-time office admin *Kylie*)  

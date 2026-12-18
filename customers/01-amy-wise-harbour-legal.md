@@ -1,5 +1,11 @@
 # Scenario 01 — Amy Wise, Harbour Legal
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Amy Wise, sole practitioner  
 **Business:** Harbour Legal (small commercial, property, and wills law practice, New Zealand)  
 **Team size:** 1 lawyer (Amy) + occasional part-time legal executive  

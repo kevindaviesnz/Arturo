@@ -75,3 +75,5 @@ You have finished when you can explain:
 1. why Task completion and outcome success differ;
 2. why `Unknown` is sometimes honest; and
 3. how one Function's Health may affect another Function.
+
+Next: [Chapter 22 — Conflict Resolution](./Chapter_22_Conflict_Resolution.md).

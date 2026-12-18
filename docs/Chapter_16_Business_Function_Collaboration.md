@@ -82,3 +82,5 @@ You are ready for Chapter 17 when you can explain:
 - why the Functions stay separate;
 - what each Function owns; and
 - what facts pass between them.
+
+Next: [Chapter 17 — Events as Organisational Communication](./Chapter_17_Events_as_Organisational_Communication.md).

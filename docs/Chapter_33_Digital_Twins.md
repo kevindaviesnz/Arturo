@@ -503,3 +503,5 @@ The right question is not “Do we have a Twin?” It is “For which decision, 
 ## Looking ahead
 
 Chapter 34 explores Enterprise Optimisation. Optimization must not act on a stale snapshot, a low-fidelity Twin, or a model-generated objective without explicit constraints and human accountability.
+
+Next: [Chapter 34 — Enterprise Optimisation](./Chapter_34_Enterprise_Optimisation.md).

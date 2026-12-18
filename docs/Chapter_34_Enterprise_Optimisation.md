@@ -487,3 +487,5 @@ Optimization is not “maximize a number.” It is finding an acceptable choice 
 ## Looking ahead
 
 Chapter 35 asks whether an Enterprise can formulate strategy autonomously. The same boundary will apply: AI can generate strategic options, but authority, evidence, commitments, resource allocation, and accountable choice require stronger controls than persuasive prose.
+
+Next: [Chapter 35 — Autonomous Strategy](./Chapter_35_Autonomous_Strategy.md).

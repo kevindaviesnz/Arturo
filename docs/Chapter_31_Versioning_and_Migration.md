@@ -424,3 +424,5 @@ It cannot yet guarantee a migration. Safe versioning requires machine-readable c
 ## Looking ahead
 
 Chapter 32 explores Enterprise Simulation. As with versioning, the crucial question will be whether Arturo is executing an isolated predictive model or merely asking an LLM to describe a hypothetical scenario.
+
+Next: [Chapter 32 — Enterprise Simulation](./Chapter_32_Enterprise_Simulation.md).

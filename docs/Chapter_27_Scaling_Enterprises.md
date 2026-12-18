@@ -76,3 +76,5 @@ You have finished when you can name:
 - the evidence that shows it exists;
 - the smallest safe change; and
 - how you will verify the result.
+
+Next: [Chapter 28 — Designing AI-Native Products](./Chapter_28_Designing_AI_Native_Products.md).

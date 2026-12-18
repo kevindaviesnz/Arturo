@@ -1,5 +1,11 @@
 # Scenario 10 — Ben Kowalski, ClearView SaaS
 
+> **Fictional evaluation persona.** This person and business are invented
+> synthetic evaluation material — not a real customer, testimonial or
+> traction evidence. The walkthrough may reflect an earlier browser/MVP
+> surface rather than the shipped terminal-first Arturo. See the
+> [persona index](./README.md).
+
 **Persona:** Ben Kowalski, Co-founder & Head of Operations  
 **Business:** ClearView SaaS (8-person B2B analytics software company)  
 **Team size:** 8 people (Ben, CTO *Nadia*, 4 engineers, 2 customer-success reps)  

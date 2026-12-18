@@ -354,3 +354,5 @@ Before relying on an Artefact:
 Stop after the Artefact, exact version, hash, Human decision, and any bounded downstream Task are recorded and inspectable.
 
 Do not claim that Arturo stored, published, delivered, copyrighted, licensed, certified, or legally approved a file unless a real authorized system and person performed that action.
+
+This is the final numbered chapter in this repository. Return to the [documentation contents](./README.md).
