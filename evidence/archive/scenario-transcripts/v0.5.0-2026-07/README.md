@@ -2,7 +2,7 @@
 
 > **Historical evidence — not instructions.** See [evidence rules](../../../README.md). Canonical instructions are in the [scenario guide](../../../../cli/docs/scenarios/README.md); plans are in `cli/scenario_harness/plans/`.
 
-50 wrapped captures, Scenarios 001–051. **No Scenario 012 transcript exists** — that guide is manual/advanced and was not auto-captured — so the gap is preserved rather than renumbering.
+50 wrapped captures under old numbers, Scenarios 001–051. **No old Scenario 012 transcript exists** — that guide was manual/advanced and was not auto-captured. Current guides were renumbered in December 2026; see the scenario guide old number map.
 
 - [Scenario 001 transcript](./scenario-001-transcript.md)
 - [Scenario 002 transcript](./scenario-002-transcript.md)

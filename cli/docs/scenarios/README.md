@@ -32,46 +32,42 @@ for exact command syntax. “Authority” means it is the source to trust.
 
 ## Reading paths
 
-The scenario map below is numbered for stable references. The numbers are not
-a reading order. Each scenario also has a tier. Choose by the job you are
-doing:
+There are **18 core scenarios**. Each one teaches a different lesson. They
+are numbered in reading order, from 001 to 018.
 
-- **Start here — the solo-professional week.** Begin with
-  [Scenario 013 — A week in a sole legal practice](<./Scenario 013 — A Week in a Sole Legal Practice.md>).
-  It is the closest match to a solo professional. The professional hands over
-  the “donkey work”. That means routine work that takes time. The week covers
-  morning intake and approvals in the day. It ends with a Friday round-up.
-  Follow it with
-  [Scenario 055 — Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>).
-  That guide completes the donkey-work three as a named exercise. Then read
+There are also **15 sector appendix cards** in
+[`sector-library/`](./sector-library/README.md). A card is a short sector
+example. It is not a full guide. It does not teach a new lesson. Pick a card
+only if its sector is close to your work. Then run the core scenario it
+points to.
+
+- **Start here.** Read
   [Scenario 001](<./Scenario 001 — Content Creation for a Solar Company.md>)
-  and [Scenario 014](<./Scenario 014 — SaaS Support Triage on a Schedule.md>).
-  Current-evidence capture for Scenario 055 is pending Phase 5. “Capture”
-  means a saved record of a real run. Do not cite a transcript for it yet.
-- **Capability tour.** Scenarios 001–011 and 014–016, 023, 028, 029, 035,
-  039, 040 and 051 each show one way of working. They cover routing and
-  approval. They cover rejection and **Delegation**. Delegation means one
-  Function asks another to do a clear piece of work. They cover
-  **Artefacts**. An Artefact is a saved piece of work. They cover event
-  chains. An **Event** is a signal that something happened. Each guide uses a
-  small setting.
-- **Sector library.** Scenarios 017–022, 024–027, 030–034, 036–038 and
-  041–047 use the same governed patterns. Each one sits in a named sector. A
-  sector is an area such as health or banking. Pick the sector nearest your
-  work. You do not need to run them in order.
-- **Advanced / manual.** [Scenario 012](<./Scenario 012 — Fashion Research, Design, Human Handoffs, and Costing.md>)
-  needs a configured Web Search provider. It also needs design files a person
-  made. So you run it by hand. It is not captured automatically.
-- **Capstones.** Scenarios 048–050 combine many parts in one exercise. They
-  use four or five Functions. They use governance and **Schedules**. A
-  Schedule puts work on a clock. They use **Memory**. Memory is stored
-  context Arturo can use later. They use Artefacts and Delegation.
-- **Fleet proofs — audience decision pending.** Scenarios 052–054 are about
-  governing many agents at once. They are not about a solo practice. No one
-  has decided their audience yet. They may be a second audience. Or they may
-  be an appendix. Until that is settled, treat their titles with care. A
-  title is a scenario premise, not a product claim. “Premise” means the idea
-  the exercise starts from.
+  for a first run. Then read
+  [Scenario 002 — A week in a sole legal practice](<./Scenario 002 — A Week in a Sole Legal Practice.md>).
+  It covers morning intake, approvals in the day, and a Friday round-up.
+  Follow it with
+  [Scenario 003 — Routine reply drafts for a solo practice](<./Scenario 003 — Routine reply drafts for a solo practice.md>).
+  Scenarios 002 and 003 cover the donkey-work three. “Donkey work” means
+  routine work that takes time. Current-evidence capture for Scenario 003 is
+  pending Phase 5. “Capture” means a saved record of a real run. Do not cite
+  a transcript for it yet.
+- **Capability tour.** Scenarios 004–015 each show one way of working.
+  They cover Schedules, Memory, approval gates, deny rules, Delegation,
+  Human Tasks, rule checks, evidence, Events, Health and Artefacts.
+  Delegation means one Function asks another to do a clear piece of work.
+  An Artefact is a saved piece of work. An Event is a signal that something
+  happened.
+- **Capstone.** [Scenario 016](<./Scenario 016 — National Emergency Management.md>)
+  joins the parts in one exercise.
+- **Fleet and Procedures — audience decision pending.** Scenario 017 is
+  about governing many agents at once. Scenario 018 is about signed
+  Procedures. A Procedure is a fixed set of steps. Neither guide is about a
+  solo practice. No one has decided their audience yet. They may be a second
+  audience. Or they may be an appendix. A title is a scenario premise, not a
+  product claim. “Premise” means the idea the exercise starts from.
+- **Sector appendix.** The 15 cards keep sector entry points. They do not
+  pretend each sector is a distinct scenario.
 
 ## Before running a scenario
 
@@ -210,68 +206,101 @@ before you draw conclusions from it:
   paths. They may have control characters. Do not copy commands from a
   transcript. Do not copy links from one either. Copy them from the guide.
 
-Scenario 012 has no auto-captured transcript. It needs a configured Web
-Search provider. It needs design files a person made. So you run it by hand.
+The old Scenario 012 is now a sector appendix card. It has no
+auto-captured transcript. It needs a configured Web Search provider. It
+needs design files a person made. So you run that work by hand.
 
 ## Scenario map
 
-| # | Scenario | Tier | Main Arturo capability |
+| # | Scenario | Tier | Distinct lesson |
 |---|---|---|---|
-| 001 | [Solar customer education](<./Scenario 001 — Content Creation for a Solar Company.md>) | Capability tour | One-off work and read-only Worker chat |
-| 002 | [Retail feature assessment](<./Scenario 002 — Retail Feature Assessment.md>) | Capability tour | Capability routing and Human Tasks |
-| 003 | [Legal contract review](<./Scenario 003 — Legal Contract Review for a Software Vendor.md>) | Capability tour | Running Function plus deterministic approval |
-| 004 | [Insurance claim triage](<./Scenario 004 — Insurance Claim Assessment.md>) | Capability tour | Governed analysis and rejection |
-| 005 | [Discovery research](<./Scenario 005 — Discovery research framing.md>) | Capability tour | Evidence limits and expert decision tasks |
-| 006 | [Investment assessment](<./Scenario 006 — Financial Investment Analysis.md>) | Capability tour | Local-first routing and approval |
-| 007 | [Climate evidence synthesis](<./Scenario 007 — Scientific Research Literature Review.md>) | Capability tour | Scoped Memory and Event-driven work |
-| 008 | [Security incident response](<./Scenario 008 — Cybersecurity Incident Response.md>) | Capability tour | Deny and require-approval policies |
-| 009 | [Therapeutic target assessment](<./Scenario 009 — Therapeutic target assessment.md>) | Capability tour | Cross-function Delegation |
-| 010 | [Security incident investigation](<./Scenario 010 — Cybersecurity Incident Investigation.md>) | Capability tour | Timeline, Health, and escalation |
-| 011 | [Synthesis strategy research](<./Scenario 011 — Synthesis Strategy Review Loop.md>) | Capability tour | Revision loop with accountable Human Tasks |
-| 012 | [Fashion research, design, and costing](<./Scenario 012 — Fashion Research, Design, Human Handoffs, and Costing.md>) | Advanced / manual | Ordered AI/Human Workflow, versioned Artefacts, exact review, and gated costing |
-| 013 | [A week in a sole legal practice](<./Scenario 013 — A Week in a Sole Legal Practice.md>) | Start here | Daily operations: Schedules, Events, approvals, Delegation, Health, and recovery |
-| 014 | [SaaS support triage on a schedule](<./Scenario 014 — SaaS Support Triage on a Schedule.md>) | Capability tour | Recurring Schedule plus a bounded, approved Task |
-| 015 | [HR policy drafting with house style](<./Scenario 015 — HR Policy Drafting with House Style.md>) | Capability tour | Scoped Memory shaping an approved draft |
-| 016 | [Manufacturing QA reject then approve](<./Scenario 016 — Manufacturing QA Reject then Approve.md>) | Capability tour | Both sides of the deterministic gate |
-| 017 | [Public-sector FOI delegation](<./Scenario 017 — Public-Sector FOI Delegation.md>) | Sector library | Cross-function Delegation plus an accountable decision |
-| 018 | [Financial compliance monitoring](<./Scenario 018 — Financial Compliance Monitoring.md>) | Sector library | Governance, Schedule, and scoped Memory combined |
-| 019 | [Newsroom fact-check desk](<./Scenario 019 — Newsroom Fact-Check Desk.md>) | Sector library | Evidence separation and an editor's sign-off |
-| 020 | [Clinical trial protocol framing](<./Scenario 020 — Clinical Trial Protocol Framing.md>) | Sector library | Delegation, governance, and ethics sign-off |
-| 021 | [Energy grid operations](<./Scenario 021 — Energy Grid Operations.md>) | Sector library | Three Functions, deny policy, Schedule, Delegation |
-| 022 | [University research administration](<./Scenario 022 — University Research Administration.md>) | Sector library | Governance, Schedule, Memory, and go/no-go |
-| 023 | [Document review with an Artefact](<./Scenario 023 — Document Review with an Artefact.md>) | Capability tour | Exact-version Artefact hashing and signed review |
-| 024 | [Airline disruption management](<./Scenario 024 — Airline Disruption Management.md>) | Sector library | Delegation, Schedule, and a duty-manager decision |
-| 025 | [Charity safeguarding intake](<./Scenario 025 — Charity Safeguarding Intake.md>) | Sector library | Governance, Memory, rejection, and human referral |
-| 026 | [Hospital patient flow](<./Scenario 026 — Hospital Patient Flow.md>) | Sector library | Three Functions, governance, Schedule, Delegation |
-| 027 | [Bank lending review](<./Scenario 027 — Bank Lending Review.md>) | Sector library | Artefact-grounded analysis and a credit decision |
-| 028 | [Editorial pipeline event chain](<./Scenario 028 — Editorial Pipeline Event Chain.md>) | Capability tour | Deterministic event rule chaining Tasks |
-| 029 | [Standards document versioning](<./Scenario 029 — Standards Document Versioning.md>) | Capability tour | Reject a version, approve the corrected version |
-| 030 | [Conservation operations](<./Scenario 030 — Conservation Operations.md>) | Sector library | Three Functions, deny, Delegation, Schedule, Memory |
-| 031 | [Agricultural advisory](<./Scenario 031 — Agricultural Advisory.md>) | Sector library | Governance, Schedule, Memory, adviser sign-off |
-| 032 | [Water utility operations](<./Scenario 032 — Water Utility Operations.md>) | Sector library | Three Functions, deny, Delegation, operator decision |
-| 033 | [Aviation maintenance planning](<./Scenario 033 — Aviation Maintenance Planning.md>) | Sector library | Delegation, governance, engineer sign-off |
-| 034 | [Online platform trust & safety](<./Scenario 034 — Online Platform Trust and Safety.md>) | Sector library | Governance, Memory, rejection, human decision |
-| 035 | [Telecom NOC event chain](<./Scenario 035 — Telecom NOC Event Chain.md>) | Capability tour | Event rule chaining a completed analysis |
-| 036 | [Retail supply chain planning](<./Scenario 036 — Retail Supply Chain Planning.md>) | Sector library | Schedule, Delegation, and an ordering decision |
-| 037 | [Government benefits assessment](<./Scenario 037 — Government Benefits Assessment.md>) | Sector library | Governance, Memory, rejection, fair-process decision |
-| 038 | [Pharmaceutical manufacturing deviation](<./Scenario 038 — Pharmaceutical Manufacturing Deviation.md>) | Sector library | Governance, Memory, Delegation, quality sign-off |
-| 039 | [Port logistics health](<./Scenario 039 — Port Logistics Health.md>) | Capability tour | Operational Health from outcomes vs Unknown |
-| 040 | [Cost estimation from an Artefact](<./Scenario 040 — Cost Estimation from an Artefact.md>) | Capability tour | Artefact-grounded estimate; missing inputs listed |
-| 041 | [Museum acquisition ethics](<./Scenario 041 — Museum Acquisition Ethics.md>) | Sector library | Artefact provenance, governance, curator decision |
-| 042 | [Real-estate development feasibility](<./Scenario 042 — Real Estate Development Feasibility.md>) | Sector library | Three Functions, Schedule, Delegation, go/no-go |
-| 043 | [Mining operations safety](<./Scenario 043 — Mining Operations Safety.md>) | Sector library | Deny, Delegation, Memory, ground-control decision |
-| 044 | [Food safety recall assessment](<./Scenario 044 — Food Safety Recall Assessment.md>) | Sector library | Governance, Memory, Delegation, recall decision |
-| 045 | [Academic integrity review](<./Scenario 045 — Academic Integrity Review.md>) | Sector library | Governance, Memory, rejection, fair-process decision |
-| 046 | [Waste management route planning](<./Scenario 046 — Waste Management Route Planning.md>) | Sector library | Schedule, Delegation, ordering decision |
-| 047 | [Disaster recovery coordination](<./Scenario 047 — Disaster Recovery Coordination.md>) | Sector library | Three Functions, Schedule, Delegation, priorities |
-| 048 | [Smart port operations](<./Scenario 048 — Smart Port Operations.md>) | Capstone | Capstone: four Functions, deny, Schedule, Memory, Delegation |
-| 049 | [Integrated health system](<./Scenario 049 — Integrated Health System.md>) | Capstone | Capstone: four Functions, Artefact, Delegation, clinical sign-off |
-| 050 | [National emergency management](<./Scenario 050 — National Emergency Management.md>) | Capstone | Finale: five Functions, deny, Artefact, Delegation, controller decision |
-| 051 | [Architecture practice artefact round trip](<./Scenario 051 — Architecture Practice Artefact Round Trip.md>) | Capability tour | Three Humans, exact-version review, a document out and back, versioned approval |
-| 052 | [Governing 100 agents at a supposed 99% accuracy](<./Scenario 052 — Governing 100 Agents at 99 Percent Accuracy.md>) | Fleet proof (audience pending) | Fleet oversight: `guardian` gate, HMAC circuit breaker, and 5% cryptographic human audit sampling (`npm run scenario:100-agents`) |
-| 053 | [Southern Cross Claims (3 humans, 120 AI workers)](<./Scenario 053 — Southern Cross Claims 3 Humans and 120 AI Workers.md>) | Fleet proof (audience pending) | High-scale fleet governance: 3 role-scoped humans, 120 single-archetype AI workers, `email-read` isolation, per-Function circuit breakers, and live sandbox (`npm run scenario:claims-fleet`) |
-| 054 | [Aotearoa Managed Infrastructure governed Patch Tuesday](<./Scenario 054 — Aotearoa Managed Infrastructure Governed Patch Tuesday.md>) | Fleet proof (audience pending) | Persisted HMAC deterministic Procedures, CISA KEV + Microsoft MSRC feed intake, CMDB customization gating, and Ring 0 canary circuit breakers (`npm run scenario:patch-tuesday`) |
-| 055 | [Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>) | Start here | Donkey-work routine replies: reject/revise, routine "will" wording, named sign-off, testamentary boundary refusal (capture pending Phase 5) |
+| 001 | [Solar customer education](<./Scenario 001 — Content Creation for a Solar Company.md>) | Start here | Baseline first run; read-only Worker chat |
+| 002 | [A week in a sole legal practice](<./Scenario 002 — A Week in a Sole Legal Practice.md>) | Start here | Donkey-work week: intake, approvals, Friday round-up |
+| 003 | [Routine reply drafts for a solo practice](<./Scenario 003 — Routine reply drafts for a solo practice.md>) | Start here | Donkey-work replies; reject, revise, named sign-off |
+| 004 | [SaaS support triage on a schedule](<./Scenario 004 — SaaS Support Triage on a Schedule.md>) | Capability tour | Schedule creates a waiting Task |
+| 005 | [HR policy drafting with house style](<./Scenario 005 — HR Policy Drafting with House Style.md>) | Capability tour | Scoped Memory shapes method, not conclusion |
+| 006 | [Manufacturing QA reject then approve](<./Scenario 006 — Manufacturing QA Reject then Approve.md>) | Capability tour | Both sides of the deterministic gate |
+| 007 | [Cybersecurity incident response](<./Scenario 007 — Cybersecurity Incident Response.md>) | Capability tour | Deny declared execution; analysis still gated |
+| 008 | [Therapeutic target assessment](<./Scenario 008 — Therapeutic target assessment.md>) | Capability tour | Cross-Function Delegation; requester accountable |
+| 009 | [Retail feature assessment](<./Scenario 009 — Retail Feature Assessment.md>) | Capability tour | AI assessment is not the human decision |
+| 010 | [Charity safeguarding intake](<./Scenario 010 — Charity Safeguarding Intake.md>) | Capability tour | Which rule actually holds the Task |
+| 011 | [Newsroom fact-check desk](<./Scenario 011 — Newsroom Fact-Check Desk.md>) | Capability tour | Evidence separation and partial hold |
+| 012 | [Telecom NOC event chain](<./Scenario 012 — Telecom NOC Event Chain.md>) | Capability tour | Fixed rule publishes an Event on completion |
+| 013 | [Port logistics health](<./Scenario 013 — Port Logistics Health.md>) | Capability tour | Health from outcomes vs truthful Unknown |
+| 014 | [Cost estimation from an Artefact](<./Scenario 014 — Cost Estimation from an Artefact.md>) | Capability tour | Artefact-bounded work; missing inputs listed |
+| 015 | [Architecture practice artefact round trip](<./Scenario 015 — Architecture Practice Artefact Round Trip.md>) | Capability tour | Exact bytes out and back; approval does not inherit |
+| 016 | [National emergency management](<./Scenario 016 — National Emergency Management.md>) | Capstone | Full combination finale |
+| 017 | [Governing 100 agents at a supposed 99% accuracy](<./Scenario 017 — Governing 100 Agents at 99 Percent Accuracy.md>) | Fleet proof (audience pending) | Guardian gate, circuit breaker, 5% human audit |
+| 018 | [Governed Patch Tuesday (signed Procedures)](<./Scenario 018 — Aotearoa Managed Infrastructure Governed Patch Tuesday.md>) | Fleet proof (audience pending) | Signed Procedures, ring promotion, rollback |
+
+Sector examples live in the
+[sector appendix](./sector-library/README.md). They are cards, not numbered
+scenarios.
+
+## Old number map
+
+The set used to have 55 numbered guides. Many taught the same lesson in a
+different sector. In December 2026 it was cut to 18 core scenarios and 15
+sector cards. Old transcripts keep their old numbers. Use this map to find
+where an old guide went.
+
+| Old | Now |
+|---|---|
+| 001 | Core 001 |
+| 002 | Core 009 |
+| 003 | Merged into Core 006 and 005 |
+| 004 | Merged into Core 006 |
+| 005 | Merged into Core 009 |
+| 006 | Merged into Core 001 |
+| 007 | Merged into Core 005 and 012 |
+| 008 | Core 007 |
+| 009 | Core 008 |
+| 010 | Merged into Core 007 |
+| 011 | Merged into Core 006 and 003 |
+| 012 | Sector appendix card |
+| 013 | Core 002 |
+| 014 | Core 004 |
+| 015 | Core 005 |
+| 016 | Core 006 |
+| 017 | Sector appendix card |
+| 018 | Sector appendix card |
+| 019 | Core 011 |
+| 020 | Sector appendix card |
+| 021 | Merged into Core 007 |
+| 022 | Sector appendix card |
+| 023 | Merged into Core 015 |
+| 024 | Sector appendix card |
+| 025 | Core 010 |
+| 026 | Sector appendix card |
+| 027 | Merged into Core 014 |
+| 028 | Merged into Core 012 |
+| 029 | Merged into Core 015 |
+| 030 | Sector appendix card |
+| 031 | Merged into Core 004 and 005 |
+| 032 | Sector appendix card |
+| 033 | Sector appendix card |
+| 034 | Sector appendix card |
+| 035 | Core 012 |
+| 036 | Sector appendix card |
+| 037 | Merged into Core 011 and 010 |
+| 038 | Sector appendix card |
+| 039 | Core 013 |
+| 040 | Core 014 |
+| 041 | Merged into Core 014 |
+| 042 | Merged into Core 004 |
+| 043 | Merged into Core 007 |
+| 044 | Merged into Core 016 |
+| 045 | Sector appendix card |
+| 046 | Merged into Core 016 |
+| 047 | Merged into Core 016 |
+| 048 | Merged into Core 016 |
+| 049 | Merged into Core 016 |
+| 050 | Core 016 |
+| 051 | Core 015 |
+| 052 | Core 017 |
+| 053 | Sector appendix card |
+| 054 | Core 018 |
+| 055 | Core 003 |
 
 ## What is checked automatically
 

@@ -131,7 +131,7 @@ describe("native terminal scenario documentation", () => {
     const supported = new Set([
       ...UI_PRIMARY_COMMANDS,
       // Current commands the guide does not advertise. A scenario may name
-      // one -- 012 demonstrates Workflows -- because the rule here is that a
+      // one -- the old 012 card demonstrated Workflows -- because the rule here is that a
       // document must not tell an operator to type something that does not
       // exist. Aliases stay out: a reader learning from a scenario should
       // learn the name Arturo recommends.
@@ -214,9 +214,9 @@ describe("native terminal scenario documentation", () => {
   it("gives every numbered scenario commands, verification, and a safe completion condition", () => {
     const scenarios = readScenarioDocuments().filter(({ name }) => name !== "README.md");
 
-    // The scenario set grows over time; assert a floor and that numbering is
-    // contiguous from 001 rather than pinning an exact count.
-    expect(scenarios.length).toBeGreaterThanOrEqual(13);
+    // 18 core scenarios, each teaching a distinct lesson, numbered in
+    // reading order. Sector examples are appendix cards, not scenarios.
+    expect(scenarios.length).toBe(18);
     const numbers = scenarios
       .map(({ name }) => Number(/Scenario (\d+)/.exec(name)?.[1] ?? 0))
       .filter((n) => n > 0)
@@ -228,6 +228,30 @@ describe("native terminal scenario documentation", () => {
       expect(scenario.body, scenario.name).toContain("Safe completion condition");
     }
   });
+
+  it("keeps 15 sector appendix cards and paired core plans", () => {
+    const appendixDirectory = join(scenarioDirectory, "sector-library");
+    const cards = readdirSync(appendixDirectory).filter(
+      (name) => name.endsWith(".md") && name !== "README.md"
+    );
+    expect(cards.length).toBe(15);
+    for (const card of cards) {
+      const body = readFileSync(join(appendixDirectory, card), "utf8");
+      expect(body, card).toContain("Sector appendix card");
+      expect(body, card).toContain("not a distinct lesson");
+      expect(body, card).toContain("Safe completion condition");
+    }
+    const plans = readdirSync(
+      join(repositoryRoot, "cli", "scenario_harness", "plans")
+    ).filter((name) => /^0\d{2}\.plan$/.test(name));
+    expect(plans.sort()).toEqual(
+      Array.from({ length: 16 }, (_, i) => `${String(i + 1).padStart(3, "0")}.plan`)
+    );
+    const readme = readFileSync(join(scenarioDirectory, "README.md"), "utf8");
+    expect(readme).toContain("## Old number map");
+    expect(readme).toContain("| 055 | Core 003 |");
+    expect(readme).toContain("| 012 | Sector appendix card |");
+  });
 });
 
 describe("CLI documentation conformance", () => {
@@ -235,7 +259,7 @@ describe("CLI documentation conformance", () => {
     const supported = new Set([
       ...UI_PRIMARY_COMMANDS,
       // Current commands the guide does not advertise. A scenario may name
-      // one -- 012 demonstrates Workflows -- because the rule here is that a
+      // one -- the old 012 card demonstrated Workflows -- because the rule here is that a
       // document must not tell an operator to type something that does not
       // exist. Aliases stay out: a reader learning from a scenario should
       // learn the name Arturo recommends.
@@ -411,7 +435,7 @@ function expectLinksResolve(documents: readonly DocumentationFile[]): void {
 describe("evidence, personas and book conformance", () => {
   it("keeps transcripts out of the scenario guide directory", () => {
     const stray = readdirSync(scenarioDirectory).filter(
-      (name) => !name.endsWith(".md")
+      (name) => !name.endsWith(".md") && name !== "sector-library"
     );
     expect(stray, "extensionless files beside scenario guides").toEqual([]);
     expect(existsSync(join(repositoryRoot, "scenario_testing"))).toBe(false);
@@ -547,15 +571,15 @@ describe("evidence, personas and book conformance", () => {
         join(repositoryRoot, "cli", "scenario_harness", "plans", name),
         "utf8"
       );
-    expect(plan("013.plan")).toContain("--type general");
-    expect(plan("013.plan")).toContain('/approve {{TASK_ID}} --as "Principal Lawyer"');
-    expect(plan("016.plan")).toContain(
+    expect(plan("002.plan")).toContain("--type general");
+    expect(plan("002.plan")).toContain('/approve {{TASK_ID}} --as "Principal Lawyer"');
+    expect(plan("006.plan")).toContain(
       '/governance policy add "Quality analysis requires manager sign-off"'
     );
-    expect(plan("055.plan")).toContain('/approve {{TASK3}} --as "Principal Lawyer"');
-    expect(plan("055.plan")).toContain('/approve {{TASK4}} --as "Principal Lawyer"');
+    expect(plan("003.plan")).toContain('/approve {{TASK3}} --as "Principal Lawyer"');
+    expect(plan("003.plan")).toContain('/approve {{TASK4}} --as "Principal Lawyer"');
     // Approval must precede sign-off for every routine draft.
-    const routine = plan("055.plan");
+    const routine = plan("003.plan");
     for (const task of ["TASK2", "TASK3", "TASK4"]) {
       expect(routine.indexOf(`/approve {{${task}}}`)).toBeLessThan(
         routine.indexOf(`/task signoff {{${task}}}`)
@@ -605,8 +629,8 @@ describe("evidence, personas and book conformance", () => {
       join("cli", "docs", "first-15-minutes.md"),
       join("cli", "docs", "tutorial.md"),
       join("cli", "docs", "scenarios", "README.md"),
-      join("cli", "docs", "scenarios", "Scenario 013 — A Week in a Sole Legal Practice.md"),
-      join("cli", "docs", "scenarios", "Scenario 055 — Routine reply drafts for a solo practice.md"),
+      join("cli", "docs", "scenarios", "Scenario 002 — A Week in a Sole Legal Practice.md"),
+      join("cli", "docs", "scenarios", "Scenario 003 — Routine reply drafts for a solo practice.md"),
       join("cli", "docs", "mvp-happy-path.md"),
     ];
     for (const relative of firstRun) {

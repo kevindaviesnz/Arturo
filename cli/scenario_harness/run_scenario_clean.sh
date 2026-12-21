@@ -32,13 +32,13 @@ if [ "$#" -lt 3 ]; then
   cat >&2 <<USAGE
 usage: run_scenario_clean.sh <plan-file> <data-subdir> <transcript-out>
 
-  plan-file        e.g. scenario_harness/plans/016.plan
+  plan-file        e.g. scenario_harness/plans/006.plan
   data-subdir      a throwaway name; becomes .data/<name>, wiped each run
   transcript-out   where to write the transcript, quoted if it has spaces
 
 example:
   bash scenario_harness/run_scenario_clean.sh \\
-    scenario_harness/plans/016.plan governance016 \\
+    scenario_harness/plans/006.plan governance006 \\
     "../evidence/archive/raw-captures/transcript-governance.txt"
 USAGE
   exit 2

@@ -1,6 +1,6 @@
 # Transcript 013 — raw capture (archived)
 
-> **Historical evidence — not instructions.** Raw capture for Scenario 013, a week in a sole legal practice; retained for failure/demo evidence not duplicated in wrapped form. Canonical instructions: [Scenario 013 guide](../../../cli/docs/scenarios/Scenario%20013%20%E2%80%94%20A%20Week%20in%20a%20Sole%20Legal%20Practice.md). Control characters, token values and personal paths were stripped/redacted when archived in December 2026; wording and commands may be stale.
+> **Historical evidence — not instructions.** Raw capture for Scenario 013, a week in a sole legal practice; retained for failure/demo evidence not duplicated in wrapped form. Canonical instructions now: [current Scenario 002 guide](../../../cli/docs/scenarios/Scenario%20002%20%E2%80%94%20A%20Week%20in%20a%20Sole%20Legal%20Practice.md). Control characters, token values and personal paths were stripped/redacted when archived in December 2026; wording and commands may be stale.
 
 ```console
 Business         Larkfield Software

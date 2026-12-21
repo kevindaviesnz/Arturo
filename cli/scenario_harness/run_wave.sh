@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_wave.sh "002|Retail feature assessment" "004|Insurance claim triage" ...
+# run_wave.sh "009|Retail feature assessment" "006|Manufacturing QA reject then approve" ...
 # For each: run plan -> raw .txt -> current-evidence .md under
 # evidence/scenarios/scenario-NNN-transcript.md (provenance-stamped and
 # sanitised by txt_to_md.sh).

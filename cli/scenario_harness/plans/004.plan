@@ -1,23 +1,25 @@
-# Scenario 004 — Insurance claim triage (canonical; demonstrates /reject)
+# Scenario 004 — SaaS support triage on a schedule
 /enterprise
-Southern Shield Insurance
-Handle claims consistently, fairly, and using sufficient evidence.
+Larkfield Software
+Support customers quickly and honestly, with a person accountable for every judgement call.
 q
 /function
 1
-Claim Triage
-Triage reported claims into evidence needs and coverage questions for an accountable claims manager.
+Support Triage
+Turn inbound support signals into prioritised, evidence-aware triage for an accountable support lead.
 skip
 /add-human-worker
-Claims Manager
+Support Lead
 1
 skip
-/function start "Claim Triage"
+/function start "Support Triage"
 @timeout 240
 @staff /staff
+/schedule add "Summarise overnight support tickets and flag those needing a same-day human reply, labelling every assumption." --every daily --at "08:30" --timezone "Pacific/Auckland" --function "Support Triage"
+/schedule list
 /task
 1
-Using synthetic assumptions only, triage a reported storm-damage claim involving a roof, internal ceiling water damage, and a fence. List evidence required, possible coverage questions, vulnerability and fair-treatment considerations, and reasons an authorised claims manager must decide the next step. Do not decide coverage or allege fraud.
+Draft a triage rubric for inbound support tickets: severity levels, information needed from the customer, escalation criteria, and when a human must reply. Do not claim access to the ticket system or customer data.
 1
 @note Work type, then go-ahead.
 1
@@ -26,9 +28,8 @@ Using synthetic assumptions only, triage a reported storm-damage claim involving
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
 @wait 8
-/approvals
-/approval-status {{TASK_ID}}
-/reject {{TASK_ID}} "Policy wording, loss evidence, and customer-impact information are missing."
-/approval-status {{TASK_ID}}
+/approve {{TASK_ID}}
+@wait 50
 /tasks
+/task inspect {{TASK_ID}}
 /timeline

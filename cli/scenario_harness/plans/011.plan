@@ -1,24 +1,24 @@
-# Scenario 011 — Synthesis strategy review loop (reliable reject -> revise -> approve + human sign-off)
+# Scenario 011 — Newsroom fact-check desk: draft, reject, approve, human editor sign-off
 /enterprise
-Asteria Therapeutics
-Explore research strategy with scientific caution and accountable human oversight.
+Meridian Newsroom
+Publish only what has been checked, with an editor accountable for every claim.
 q
 /function
 1
-Strategy Review
-Frame non-operational route-strategy criteria and route the planning checklist to accountable review.
+Fact Check Desk
+Turn draft claims into checkable questions and evidence gaps for an accountable editor.
 skip
 /add-human-worker
-Lead Scientist
+Managing Editor
 1
 skip
-/function start "Strategy Review"
-@timeout 260
+/function start "Fact Check Desk"
+@timeout 240
 @staff /staff
-/governance policy add "Strategy analysis requires lead sign-off" --effect require-approval --capability "analysis"
+/memory add "Separate what a source says from what is established; never present an unverified claim as fact." --scope "Fact Check Desk"
 /task
 1
-Analyse only the high-level route-strategy evaluation criteria for a hypothetical small-molecule programme, and the missing evidence and quality controls a reviewer would flag. Do not name a real target or provide executable chemistry, quantities, conditions, or laboratory instructions.
+For a hypothetical local story claiming a new cycleway cut commute times by 30 percent, list the specific claims to verify, the primary sources and data needed, the caveats, and which statements must not run until checked. Do not assert any figure as verified.
 1
 @note Work type, then go-ahead.
 1
@@ -27,24 +27,11 @@ Analyse only the high-level route-strategy evaluation criteria for a hypothetica
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
 @wait 8
-/approval-status {{TASK_ID}}
-/reject {{TASK_ID}} "Criteria omit explicit stop criteria and independent safety and patent review; revise before analysis proceeds."
-/task
-1
-Revised analysis: high-level route-strategy criteria plus explicit source-verification, independent review, patent review, and stop criteria. No real target, no executable chemistry, quantities, conditions, or laboratory instructions.
-1
-@note Work type, then go-ahead.
-1
-1
-@wait 20
-@cap TASK2 {(task-[0-9]+)}
-/tasks
-@wait 8
-/approve {{TASK2}}
+/approve {{TASK_ID}}
 @wait 55
-/task inspect {{TASK2}}
+/task inspect {{TASK_ID}}
 @cap HTASK {(human-task-[0-9]+)}
-/create-human-task "Planning checklist decision" "Decide whether the revised criteria are acceptable as a non-operational planning checklist and what independent reviews must precede any work. Do not authorise laboratory work."
-/complete-human-task {{HTASK}} "Accepted as a non-operational planning checklist only; independent safety, patent, and source verification are required before any research. No laboratory work authorised." --as "Lead Scientist"
+/create-human-task "Editor decision on publication readiness" "Decide whether the piece can proceed to editing, what must be independently verified first, and which claims are held. Do not authorise publication."
+/complete-human-task {{HTASK}} "Hold the 30 percent figure until the traffic dataset and methodology are verified; proceed to edit the rest with caveats." --as "Managing Editor"
 /human-task {{HTASK}}
 /timeline
