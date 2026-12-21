@@ -7,7 +7,7 @@ Lumen Press wants a deterministic hand-off: when a manuscript assessment complet
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Lumen Press"
                        · "Publish carefully checked work, with an editor accountable for what runs."
                        · skip

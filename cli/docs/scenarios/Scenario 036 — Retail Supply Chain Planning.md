@@ -7,7 +7,7 @@ Kea Retail Supply wants demand and supplier analysis routed to a planner who dec
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kea Retail Supply"
                        · "Keep shelves stocked with evidence-led planning and accountable human decisions on every order."
                        · skip

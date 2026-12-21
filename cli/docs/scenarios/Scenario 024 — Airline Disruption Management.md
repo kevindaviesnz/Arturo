@@ -7,7 +7,7 @@ Aotearoa Air Ops wants disruption options framed across two Functions, with a du
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Aotearoa Air Ops"
                        · "Manage disruption with clear evidence and accountable human decisions for every passenger impact."
                        · skip

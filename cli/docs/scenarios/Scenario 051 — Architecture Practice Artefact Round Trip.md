@@ -24,7 +24,7 @@ capability comes from the role, so the Technical Lead and the Client Liaison can
 do work and close their own tasks but cannot sign anything off.
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbourstone Architects"
                        · "Turn client instructions into reviewed specification versions with a named person accountable for every decision."
                        · skip

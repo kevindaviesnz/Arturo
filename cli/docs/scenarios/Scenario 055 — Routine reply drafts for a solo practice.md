@@ -20,13 +20,33 @@ plan are the canonical form and no transcript should be cited for it.
 
 ## Set up and staff the Function
 
-Start Arturo from `cli/` with `npm run ui`, with the local model provider
-available. Each scenario begins with an optional `/reset`. It permanently
-removes the current local Arturo state, so skip it when you want to preserve
-existing work.
+Start Arturo from `cli/` with the recommended model selected explicitly
+until the runtime default is aligned, and the local model provider
+available:
+
+```bash
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`. Each
+scenario begins with an optional `/reset`. It permanently removes the
+current local Arturo state and cannot be undone, so skip it when you want
+to preserve existing work.
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kowhai Legal"
                        · "Help clients with clear, careful routine correspondence, with the principal accountable for every reply."
                        · skip

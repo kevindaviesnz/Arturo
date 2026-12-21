@@ -7,7 +7,7 @@ Skyline Maintenance wants reliability trends analysed and routed to a licensed e
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Skyline Maintenance"
                        · "Plan maintenance so a licensed engineer signs off every airworthiness decision."
                        · skip

@@ -21,7 +21,7 @@ The MVP is ready when a local user can define an Enterprise and Business Functio
 - [ ] Create and complete a standalone Human Task.
 - [ ] Inspect `/events`, `/timeline`, `/memory`, and Function `/health`.
 - [ ] Confirm unverified model synthesis is not treated as authoritative evidence or autonomous learning.
-- [ ] Confirm `/reset` clearly warns before destructive use.
+- [ ] Confirm `/reset` clearly warns before destructive use, offers a copy of signed records first, and confirms only when each business name is typed exactly (or `wipe everything` when there is no business) — a bare `yes` deletes nothing.
 
 ## Primary commands covered
 

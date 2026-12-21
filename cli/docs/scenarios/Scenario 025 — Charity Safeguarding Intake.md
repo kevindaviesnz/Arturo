@@ -12,7 +12,9 @@ Every command below is typed on its own. Arturo asks for what it needs; there ar
 /reset
 ```
 
-Answer `yes`.
+Confirm exactly as prompted: type each business name exactly, or
+`wipe everything` when there is no business. A bare `yes` deletes nothing.
+Arturo first offers a copy of signed records; type `no copy` to skip it.
 
 ```text
 /enterprise

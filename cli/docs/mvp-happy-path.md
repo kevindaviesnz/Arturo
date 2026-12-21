@@ -28,18 +28,37 @@ ARTURO_HTTP_ALLOWED_HOSTS=
 
 An empty HTTP allowlist denies outbound Worker HTTP access. Do not commit secrets.
 
-Start Arturo:
+Start Arturo, with the recommended model selected explicitly until the
+runtime default is aligned:
 
 ```bash
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
 ```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`.
 
 ## 2. Create the organisation
 
-`/reset` is destructive; use it only when clearing all current local Arturo state is intended.
+`/reset` is destructive and cannot be undone; use it only when clearing all
+current local Arturo state is intended. The owner signs in, Arturo offers a
+copy of signed records first (type `no copy` to skip it), and you confirm by
+typing each business name exactly as prompted — or `wipe everything` when
+there is no business. A bare `yes` deletes nothing. In a new, empty data
+directory, skip `/reset` entirely.
 
 ```text
-/reset
 /enterprise create "Koru Toys" --mission "Help children learn safely through imaginative play."
 /function create "Product Evaluation" --enterprise "Koru Toys" --objective "Assess proposed learning products against supplied educational, accessibility, and safety evidence."
 /function update "Product Evaluation" --description "Coordinates bounded product assessments and accountable release decisions without treating model output as verified evidence."
@@ -47,16 +66,24 @@ npm run ui
 /function inspect "Product Evaluation"
 ```
 
-## 3. Add execution capacity
+## 3. Staff the Function
+
+Arturo will not create or run work until the Function is staffed with an AI
+Worker and a person who can sign off. Registering Workers on their own does
+not staff a Function — `/staff` does:
 
 ```text
-/add-ai-worker "Product Analysis Worker" --archetype analyst
-/add-human-worker "Release Manager" --archetype guardian --availability available
+/staff               → 2 (Add a person) · "Release Manager"
+                       · 1 (Sign off work and give go-aheads)
+                       → 7 (Have AI workers suggested)
+                       · yes to each Worker it proposes
 /workers
-/workers inspect "Product Analysis Worker"
 /function start "Product Evaluation"
 /function inspect "Product Evaluation"
 ```
+
+The AI Worker names `/staff` proposes are model-generated, so they differ
+every run. Wait for **Staffing applied** before continuing.
 
 ## 4. Add deterministic Governance
 
@@ -68,7 +95,7 @@ npm run ui
 ## 5. Create and approve bounded work
 
 ```text
-/task create "Using synthetic assumptions only, identify the evidence required before a children's learning product can proceed to prototyping. Separate educational, accessibility, safety, privacy, and manufacturing questions." --type general
+/task create "Using synthetic assumptions only, analyse the evidence required before a children's learning product can proceed to prototyping. Separate educational, accessibility, safety, privacy, and manufacturing questions." --job "Product Evaluation" --type general
 /tasks
 /approvals
 /approval-status <task-id>

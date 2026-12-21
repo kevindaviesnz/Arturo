@@ -7,7 +7,7 @@ Harvest Foods frames a possible food-safety incident across two Functions, with 
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harvest Foods"
                        · "Protect consumers with evidence-led assessment and a person accountable for every recall decision."
                        · skip

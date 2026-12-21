@@ -7,7 +7,7 @@ Beacon Platform Trust wants moderation framed as process, gated, and decided by 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Beacon Platform Trust"
                        · "Moderate consistently and fairly, with a person accountable for every enforcement decision."
                        · skip

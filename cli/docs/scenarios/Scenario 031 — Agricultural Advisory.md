@@ -7,7 +7,7 @@ Farmwise Advisory wants seasonal guidance framed, gated, scheduled, and bounded 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Farmwise Advisory"
                        · "Give farmers sound, evidence-aware guidance that a qualified adviser always signs off."
                        · skip

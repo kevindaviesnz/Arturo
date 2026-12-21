@@ -7,7 +7,7 @@ Kotuku Bank wants a responsible-lending review framed from a supplied document, 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kotuku Bank"
                        · "Lend responsibly, with evidence and a person accountable for every credit decision."
                        · skip

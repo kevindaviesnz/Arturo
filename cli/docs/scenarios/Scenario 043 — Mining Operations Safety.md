@@ -7,7 +7,7 @@ Ironvale Mining runs two collaborating Functions and keeps every operational act
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Ironvale Mining"
                        · "Operate safely with evidence-led analysis and accountable human control of every operational action."
                        · skip

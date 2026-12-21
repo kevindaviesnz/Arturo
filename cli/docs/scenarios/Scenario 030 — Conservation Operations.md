@@ -7,7 +7,7 @@ Kahurangi Conservation runs three collaborating Functions and keeps every field 
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kahurangi Conservation"
                        · "Protect the estate with evidence-led planning and accountable human control of every field action."
                        · skip

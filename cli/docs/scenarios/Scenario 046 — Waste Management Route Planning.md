@@ -7,7 +7,7 @@ Greenline Waste frames a capacity problem across two Functions, with an operatio
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Greenline Waste"
                        · "Collect efficiently with evidence-led planning and accountable human decisions on every route change."
                        · skip

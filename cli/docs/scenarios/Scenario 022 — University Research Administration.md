@@ -7,7 +7,7 @@ Kauri University's Research Office wants grant-readiness checks that are gated, 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kauri University Research Office"
                        · "Support sound research administration with accountable human decisions on every submission."
                        · skip

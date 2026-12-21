@@ -7,7 +7,7 @@ Aqua Regional runs three collaborating Functions and keeps every network action 
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Aqua Regional"
                        · "Deliver safe water with evidence-led analysis and accountable human control of every network action."
                        · skip

@@ -7,7 +7,7 @@ Meridian Telecom's NOC wants a deterministic hand-off: when a fault analysis com
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Meridian Telecom NOC"
                        · "Keep the network up with evidence-led analysis and accountable human control of every change."
                        · skip

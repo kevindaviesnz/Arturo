@@ -7,7 +7,7 @@ Larkfield Software wants recurring support triage: work that arrives because it 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Larkfield Software"
                        · "Support customers quickly and honestly, with a person accountable for every judgement call."
                        · skip

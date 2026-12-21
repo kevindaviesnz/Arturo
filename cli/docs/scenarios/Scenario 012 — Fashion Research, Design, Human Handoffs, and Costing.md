@@ -50,6 +50,9 @@ ARTURO_DATA_DIRECTORY=.data/fast-fashion ARTURO_RUNTIME_DATABASE_PATH=.data/fast
 ```
 
 Do not use `/reset` if that data directory contains work you want to keep.
+If you do reset, confirm by typing each business name exactly as prompted
+(or `wipe everything` when there is no business); a bare `yes` deletes
+nothing.
 
 ## Configure governed Web Search
 

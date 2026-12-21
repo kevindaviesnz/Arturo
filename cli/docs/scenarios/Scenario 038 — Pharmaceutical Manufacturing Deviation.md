@@ -7,7 +7,7 @@ Amberton Pharma runs two collaborating Functions to frame a manufacturing deviat
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Amberton Pharma"
                        · "Make medicines to specification, with a quality person accountable for every deviation decision."
                        · skip

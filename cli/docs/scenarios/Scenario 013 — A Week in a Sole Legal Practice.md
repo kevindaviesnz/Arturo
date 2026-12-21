@@ -22,12 +22,25 @@ This scenario runs on the seeded demonstration Enterprise. From `cli/`:
 
 ```bash
 npm run demo
-npm run ui
+# macOS / Linux — recommended model, until the runtime default is aligned
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
 ```
 
 `npm run demo` is destructive — it resets local Arturo state and rebuilds
 Harbour Legal from scratch. It needs no model provider. Running the week below
-does: start Ollama first, or the Tasks will queue and never complete.
+does: start Ollama first, or the Tasks will queue and never complete. Check
+the startup governance line shows `Local only (qwen2.5:14b)`; if it shows
+`llama3.2:latest`, the variable did not reach Arturo.
 
 Confirm the starting position:
 

@@ -19,7 +19,7 @@ Type each command on its own; Arturo asks for the rest. Answers are shown in
 order after the arrow.
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "BrightSky Solar"
                        · "Help residential solar customers make good decisions with honest, uncertainty-aware information."
                        · skip

@@ -7,7 +7,7 @@ Harbour Museum wants provenance and ethics questions framed from a supplied reco
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbour Museum"
                        · "Acquire ethically, with documented provenance and a curator accountable for every decision."
                        · skip

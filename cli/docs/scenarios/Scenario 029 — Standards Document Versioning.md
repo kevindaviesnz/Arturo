@@ -7,7 +7,7 @@ The Standards Office wants to reject one exact version, register a corrected ver
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Standards Office"
                        · "Publish only exactly-reviewed document versions, with a named approver on the record."
                        · skip

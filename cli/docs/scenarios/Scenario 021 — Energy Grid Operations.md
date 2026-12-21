@@ -7,7 +7,7 @@ Southern Grid Co runs three collaborating Functions and keeps every switching de
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Southern Grid Co"
                        · "Keep the network stable with evidence-led analysis and accountable human control of every switching decision."
                        · skip

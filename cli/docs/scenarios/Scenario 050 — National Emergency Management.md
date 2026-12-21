@@ -9,7 +9,7 @@ This finale brings together five Functions, an allow and a deny policy, scoped M
 ## Create, staff, and start five Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "National Emergency Coordination"
                        · "Coordinate national response with evidence-led analysis and accountable human control of every commitment and public message."
                        · skip

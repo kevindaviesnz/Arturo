@@ -9,7 +9,7 @@ No scientific databases or laboratory systems are connected. The exercise must n
 ## Create and staff two Functions in one Enterprise
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "NovaCure Therapeutics"
                        · "Evaluate therapeutic research directions with scientific caution and accountable oversight."
                        · skip

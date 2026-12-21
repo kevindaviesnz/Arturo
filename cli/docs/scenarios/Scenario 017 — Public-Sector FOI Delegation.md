@@ -7,7 +7,7 @@ A Regional Council wants to frame an information request across two Functions, t
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Regional Council"
                        · "Answer information requests lawfully, on time, and with the right redactions decided by a person."
                        · skip

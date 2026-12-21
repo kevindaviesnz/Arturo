@@ -120,7 +120,7 @@ given at a business, each new Task waits for one (see `/approvals`).
 | `/me` | Show your signed-in account, role, permissions, and password/sign-out instructions. |
 | `/my-key` | Set up, unlock, lock, replace (rotate), or cancel (revoke) your personal Ed25519 signing key with hidden-password prompts. |
 | `/clear` | Clear the terminal display without deleting Arturo records. |
-| `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Can't be undone. |
+| `/reset` | Owner only. Deletes everything, including sign-offs and history. Offers a copy first. Confirm by typing each business name exactly, or `wipe everything` when there is no business; a bare `yes` deletes nothing. Can't be undone. |
 | `/keep-signed-records` | Keep signed records, or record a legal hold, so `/reset` cannot destroy them. |
 | `/owner-password` | Set the owner's sign-in password at this terminal, typed hidden. Needs the current password if one is set, or a code from `--code`. |
 | `/owner-change` | Hand the business to a new owner: the current owner signs in, gives a reason and an email for the notice; after a 12-hour wait the new owner completes it. Anyone who can sign off may cancel. |
@@ -147,7 +147,9 @@ written to `owner changes` in the copy folder (`ARTURO_RESET_COPY_DIRECTORY`,
 default `~/Arturo copies`), outside the data folder, so it outlives `/reset`.
 
 `/clear` affects the display only. `/reset` asks the owner to sign in, offers a
-copy of signed records first, needs the business name typed, and has no undo.
+copy of signed records first (type `no copy` to skip it), needs each business
+name typed exactly — or `wipe everything` when there is no business — and has
+no undo. A bare `yes` deletes nothing.
 It does not undo anything already sent outside Arturo, and it is not a privacy
 tool.
 

@@ -9,7 +9,7 @@ No real telemetry or containment tools are connected. Use no secrets, customer d
 ## Create, staff, and start the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbour Financial Group"
                        · "Investigate security concerns using verified evidence and controlled escalation."
                        · skip

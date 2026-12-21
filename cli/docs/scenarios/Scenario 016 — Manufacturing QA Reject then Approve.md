@@ -7,7 +7,7 @@ Ironbark Manufacturing wants to show both sides of the deterministic gate: a fir
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Ironbark Manufacturing"
                        · "Ship quality product with evidence-led checks and accountable sign-off."
                        · skip

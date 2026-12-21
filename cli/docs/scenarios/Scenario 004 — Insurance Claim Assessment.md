@@ -9,7 +9,7 @@ Do not enter real claimant or property information. This scenario does not decid
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Southern Shield Insurance"
                        · "Handle claims consistently, fairly, and using sufficient evidence."
                        · skip

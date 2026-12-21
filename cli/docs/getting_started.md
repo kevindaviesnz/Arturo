@@ -20,8 +20,23 @@ From the `cli` directory:
 npm install
 ollama pull qwen2.5:14b   # recommended; 16 GB-class machine
 # smaller machines: ollama pull llama3.2:latest (and set ARTURO_LLM_MODEL=llama3.2:latest below)
+# macOS / Linux
 ARTURO_LLM_MODEL=qwen2.5:14b npm run try
 ```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run try
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run try
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`. If it shows
+`llama3.2:latest`, the variable did not reach Arturo.
 
 The local approval signing key auto-provisions in Arturo's data directory on
 first run, so you do **not** need to generate `.env` secrets just to try
@@ -47,7 +62,18 @@ To stop Arturo, type `/exit`.
 ## 2. Start your own business
 
 ```bash
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
 ```
 
 Run `/setup` to walk through the four guided steps: business name, mission, and

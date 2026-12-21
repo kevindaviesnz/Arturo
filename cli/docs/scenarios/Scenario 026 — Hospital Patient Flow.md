@@ -7,7 +7,7 @@ Riverside Hospital runs three collaborating Functions to move patients through c
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Riverside Hospital Flow"
                        · "Move patients through care safely, with clinicians accountable for every clinical decision."
                        · skip

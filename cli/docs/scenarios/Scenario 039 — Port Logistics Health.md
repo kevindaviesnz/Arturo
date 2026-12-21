@@ -7,7 +7,7 @@ Portside Logistics wants to see what operational Health actually reflects: recor
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Portside Logistics"
                        · "Move cargo on time with evidence-led planning and accountable human decisions."
                        · skip

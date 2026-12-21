@@ -17,7 +17,7 @@ register the person who signs off, start the Function, then `/staff`.
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Northstar Outfitters"
                        · "Recommend the right outdoor gear using evidence, not guesswork, with a person accountable for every launch decision."
                        · skip

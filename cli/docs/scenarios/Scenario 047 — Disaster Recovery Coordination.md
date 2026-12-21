@@ -7,7 +7,7 @@ The Regional Recovery Office runs three collaborating Functions to coordinate re
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Regional Recovery Office"
                        · "Coordinate recovery with evidence-led planning and accountable human decisions on every commitment."
                        · skip

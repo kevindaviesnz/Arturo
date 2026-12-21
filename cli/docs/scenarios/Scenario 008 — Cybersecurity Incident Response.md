@@ -9,7 +9,7 @@ Never paste credentials, access tokens, personal data, customer records, exploit
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbour Bank NZ"
                        · "Protect customer services through controlled, evidence-led security operations."
                        · skip

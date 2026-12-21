@@ -9,7 +9,7 @@ This scenario does not conduct literature or patent searches and must not genera
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Asteria Therapeutics"
                        · "Explore research strategy with scientific caution and accountable human oversight."
                        · skip

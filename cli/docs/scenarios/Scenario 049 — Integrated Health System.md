@@ -9,7 +9,7 @@ This capstone combines four Functions, a require-approval policy, scoped Memory,
 ## Create, staff, and start four Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Southern Health Network"
                        · "Coordinate care safely with evidence-led analysis and clinicians accountable for every clinical decision."
                        · skip

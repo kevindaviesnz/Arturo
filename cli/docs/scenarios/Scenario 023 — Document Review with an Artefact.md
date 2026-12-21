@@ -11,7 +11,7 @@ An Artefact is Arturo's record of a real file: a stable ID and exact version (e.
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Civic Trust"
                        · "Handle personal information carefully, with a person accountable for every published notice."
                        · skip

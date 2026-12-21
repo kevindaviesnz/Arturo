@@ -7,7 +7,7 @@ Meridian Newsroom wants claims turned into checkable questions, with an editor a
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Meridian Newsroom"
                        · "Publish only what has been checked, with an editor accountable for every claim."
                        · skip

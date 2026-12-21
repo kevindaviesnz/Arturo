@@ -7,7 +7,7 @@ Cityline Developments runs three collaborating Functions to assess a site, with 
 ## Create, staff, and start three Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Cityline Developments"
                        · "Develop responsibly with evidence-led feasibility and accountable human decisions on every commitment."
                        · skip

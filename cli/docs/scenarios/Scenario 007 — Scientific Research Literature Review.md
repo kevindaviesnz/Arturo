@@ -7,7 +7,7 @@ Pacific Climate Research Institute wants an enduring capability that prepares tr
 ## Create, staff, and seed trusted context
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Pacific Climate Research Institute"
                        · "Maintain useful, transparent, and uncertainty-aware climate evidence briefings."
                        · skip

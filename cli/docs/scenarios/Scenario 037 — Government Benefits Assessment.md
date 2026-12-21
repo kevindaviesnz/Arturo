@@ -7,7 +7,7 @@ The Regional Support Agency wants entitlement assessment framed as fair process,
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Regional Support Agency"
                        · "Assess entitlements consistently and fairly, with a person accountable for every determination."
                        · skip

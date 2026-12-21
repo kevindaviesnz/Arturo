@@ -9,7 +9,7 @@ Arturo has no contract document or legal-research connector here. Model output i
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbour Legal"
                        · "Provide careful, independent and client-centred legal services."
                        · skip

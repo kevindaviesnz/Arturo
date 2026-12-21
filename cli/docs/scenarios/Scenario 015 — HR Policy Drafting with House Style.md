@@ -7,7 +7,7 @@ Meridian People Co wants plain-language HR policy outlines that a qualified pers
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Meridian People Co"
                        · "Write clear, fair HR policies that a qualified person always signs off."
                        · skip

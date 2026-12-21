@@ -7,7 +7,7 @@ Aurora Clinical wants ethics and safety questions framed for a hypothetical phas
 ## Create, staff, and start two Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Aurora Clinical"
                        · "Design trials ethically, with independent human oversight of every protocol decision."
                        · skip

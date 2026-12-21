@@ -9,7 +9,7 @@ This capstone combines four Functions, an allow and a deny policy, scoped Memory
 ## Create, staff, and start four Functions
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Meridian Smart Port"
                        · "Run the port safely and efficiently with evidence-led analysis and accountable human control of every physical action."
                        · skip

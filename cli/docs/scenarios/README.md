@@ -40,15 +40,30 @@ Each scenario also carries a tier; choose by the job you are doing:
 
 ## Before running a scenario
 
-Start Arturo from `cli/`:
+Start Arturo from `cli/`, with the recommended model selected explicitly
+until the runtime default is aligned:
 
 ```bash
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
 ```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`.
 
 Inside Arturo, use `/help <command>` whenever you want the full syntax and recovery guidance. Names and sentences containing spaces must be quoted.
 
-Each scenario begins with an optional `/reset`. It permanently removes the current local Arturo state. Skip it when you want to preserve existing Enterprises, Workers, Functions, Events, Memory, policies, approvals, Human Tasks, chats, and Delegations.
+Each scenario begins with an optional `/reset`. It permanently removes the current local Arturo state and cannot be undone, so skip it when you want to preserve existing Enterprises, Workers, Functions, Events, Memory, policies, approvals, Human Tasks, chats, and Delegations — or run the scenario in a throwaway `ARTURO_DATA_DIRECTORY` instead. When you do reset, the owner signs in, Arturo offers a copy of signed records first (type `no copy` to skip it), and you confirm by typing each business name exactly as prompted — or `wipe everything` when there is no business. A bare `yes` deletes nothing, and every following command would then run against the old state.
 
 The examples assume the local Ollama provider is available with the
 recommended model, `qwen2.5:14b` (16 GB-class machine; `llama3.2:latest` is

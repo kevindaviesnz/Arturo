@@ -7,7 +7,7 @@ Maker Studio wants quantities estimated from a supplied bill of materials, with 
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Maker Studio"
                        · "Estimate honestly from supplied data, with a person accountable for every quote."
                        · skip

@@ -7,7 +7,7 @@ Kowhai Financial wants recurring compliance review that is gated, scheduled, and
 ## Set up and staff the Function
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Kowhai Financial"
                        · "Meet compliance obligations with evidence, scheduled review, and accountable sign-off."
                        · skip

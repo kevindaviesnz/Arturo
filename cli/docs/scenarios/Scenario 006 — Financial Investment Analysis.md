@@ -9,7 +9,7 @@ The output is not investment advice, a valuation, or authority to trade.
 ## Check model-cost controls
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /model-routing
 ```
 

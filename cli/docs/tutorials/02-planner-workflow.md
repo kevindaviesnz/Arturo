@@ -6,14 +6,75 @@ Use `/ask` for a finite objective that may require multiple roles. The planner i
 
 ## Prerequisite
 
-Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo
+installed, a local model available, and one governed Task already seen
+through approval and sign-off. The planner refuses until a business is set
+up and staffed, so this exercise creates its own throwaway Enterprise and
+Function first; for real work, use `/setup` as the first-15 guide shows.
+
+Start Arturo from `cli/` in a new, empty throwaway data directory, with the
+recommended model selected explicitly until the runtime default is aligned:
+
+```bash
+# macOS / Linux
+ARTURO_DATA_DIRECTORY=.data/tutorial-02 ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_DATA_DIRECTORY='.data/tutorial-02'; $env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_DATA_DIRECTORY=.data\tutorial-02 && set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`. On a
+smaller machine, pull `llama3.2:latest` instead and set
+`ARTURO_LLM_MODEL=llama3.2:latest` in the same place.
+
+Do not run `/reset` in a new, empty throwaway directory — there is nothing to
+wipe. If you reuse a directory instead, `/reset` is destructive and cannot be
+undone: the owner signs in, Arturo offers a copy of signed records first
+(type `no copy` to skip it), and you confirm by typing each business name
+exactly as prompted — or `wipe everything` when there is no business. A bare
+`yes` deletes nothing.
+
+## Set up and staff the Function
+
+Arturo will not create or run work until an Enterprise has a Function staffed
+with an AI Worker **and** a person who can sign off. Registering Workers on
+their own does not staff a Function — `/staff` does. Type each command on its
+own; answers are shown in order after the arrow.
+
+```text
+/enterprise          → "Tutorial Practice"
+                       · "Demonstrate governed synthetic work."
+                       · q
+/function            → 1 · "Planning"
+                       · "Prepare bounded decision briefings from supplied evidence."
+                       · skip
+/staff               → 2 (Add a person) · "Your Name"
+                       · 1 (Sign off work and give go-aheads)
+                       → 7 (Have AI workers suggested)
+                       · yes to each Worker it proposes
+/function start "Planning"
+/workers
+```
+
+`q` leaves the setup wizard once the business record exists; the steps below
+finish the setup by hand. The AI Worker names `/staff` proposes are
+model-generated, so they differ every run — accept what it offers. Wait for
+**Staffing applied** before continuing.
 
 ## Commands
 
-*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory, including sign-offs and history, and cannot be undone.)*
+Registering extra Workers gives the planner a wider capability pool to
+propose from; the staffed Function above is what lets work run.
 
 ```text
-/reset
 /add-ai-worker "Evidence Researcher" --archetype researcher
 /add-ai-worker "Briefing Writer" --archetype creator
 /add-ai-worker "Quality Reviewer" --archetype reviewer
@@ -31,7 +92,9 @@ workflow run ID `/ask` printed:
 /timeline
 ```
 
-Wait until each Task finishes, then inspect every material Task via `/task` → `2`
+If a Task shows **Blocked — awaiting approval**, inspect it under
+`/approvals` and approve it with `/approve <task-id> --as "Your Name"` before
+waiting. Wait until each Task finishes, then inspect every material Task via `/task` → `2`
 (**Look at one task in full**) or directly:
 
 ```text
@@ -57,14 +120,14 @@ Observe a planner coordinate organisational roles without confusing Worker names
 
 ### Prerequisite
 
-Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+Continue in the same throwaway data directory as the first section, with
+the Enterprise and Function already set up and staffed. Do not `/reset`
+between sections: state accumulates, Worker names from earlier sections
+remain registered, and Task IDs keep counting up.
 
 ### Commands
 
-*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory, including sign-offs and history, and cannot be undone.)*
-
 ```text
-/reset
 /add-ai-worker "Market Evidence Researcher" --archetype researcher
 /add-ai-worker "Launch Plan Writer" --archetype planner
 /add-ai-worker "Launch Risk Reviewer" --archetype reviewer
@@ -108,14 +171,14 @@ Ask the planner for bounded draft-and-review work, then inspect what was actuall
 
 ### Prerequisite
 
-Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+Continue in the same throwaway data directory as the first section, with
+the Enterprise and Function already set up and staffed. Do not `/reset`
+between sections: state accumulates, Worker names from earlier sections
+remain registered, and Task IDs keep counting up.
 
 ### Commands
 
-*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory, including sign-offs and history, and cannot be undone.)*
-
 ```text
-/reset
 /add-ai-worker "Policy Draft Writer" --archetype creator
 /add-ai-worker "Policy Draft Reviewer" --archetype reviewer
 /ask "Create a short fictional equipment-check policy. Have the reviewer identify ambiguity, unsupported claims, and missing failure procedures. If revision is warranted, produce a revised draft and preserve the critique. Stop after one revision."
