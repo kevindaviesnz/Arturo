@@ -2,12 +2,36 @@
 
 ## Goal and boundary
 
-Ironbark Manufacturing wants to show both sides of the deterministic gate: a first draft rejected for a real deficiency, and a corrected draft approved. Synthetic assumptions only — no real batch data, drawings, or measurements are connected.
+Ironbark Manufacturing is a fake business. In Arturo, a business is called an
+**Enterprise**. QA means quality assurance: checking work is good enough, and
+this scenario shows both sides of one gate. The gate is deterministic, and that
+means it follows set rules every time. The AI does not get to bend them.
+
+First, you reject a weak Task. You reject it for a real flaw. Then you approve a
+fixed Task. The fixed Task may then run.
+
+Use synthetic assumptions only. “Synthetic” means fake, and an assumption is
+something taken as true for now. No real batch data is connected, and a batch is
+one group of parts made together. No real drawings are connected. No real
+measurements are connected. Do not paste them in.
 
 ## Set up and staff the Function
 
+Start Arturo first, as the scenario README shows. Check that it says `Local only
+(qwen2.5:14b)`.
+
+A **Function** is one area of work. Here, it is Quality Review, and a **Worker**
+does work in a Function. A Worker can be AI or a person. A **Task** is one clear
+job.
+
+Each scenario may start with `/reset`. This wipes your local Arturo data for
+good, and you cannot undo it. Skip `/reset` if you want to keep your work. A
+bare `yes` deletes nothing.
+
+Type the setup commands. Follow the prompts shown after each arrow:
+
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Ironbark Manufacturing"
                        · "Ship quality product with evidence-led checks and accountable sign-off."
                        · skip
@@ -19,14 +43,33 @@ Ironbark Manufacturing wants to show both sides of the deterministic gate: a fir
 /staff               → yes to each Worker it proposes
 ```
 
+Say `yes` to each Worker Arturo proposes. This is called staffing the Function,
+and it gives the Function Workers who can do the Tasks.
+
 ## Add deterministic governance
+
+“Governance” means the rules and records that control the work. Add one rule
+now. The rule says analysis needs a go-ahead before it runs. Then list the rules
+to check it:
 
 ```text
 /governance policy add "Quality analysis requires manager sign-off" --effect require-approval --capability "analysis"
 /governance policy list
 ```
 
+Check `/governance policy list`. It should show your new rule, and the rule
+applies to analysis work. It does not judge the result. It only holds the Task
+until a person decides.
+
 ## Reject a deficient draft, then approve a corrected one
+
+Now make the first Task. It asks for a checklist. But it names no batch size,
+and it names no quality level. So reject it before it runs. Give the reason in
+plain words.
+
+Then make a fixed Task. This one names a 500-unit batch, and it names AQL 1.0.
+AQL means accepted quality level, and it sets how many faults are allowed.
+Approve the fixed Task to run. Then read the result:
 
 ```text
 /task                → 1 · "Using synthetic assumptions only, draft an incoming-goods inspection checklist for a batch of aluminium fittings: sampling approach, dimensions to verify, surface-defect criteria, documentation needed, and reasons a human must sign off a rejection. Do not claim access to real batch data." · 1 (nothing to work from)
@@ -38,14 +81,38 @@ Ironbark Manufacturing wants to show both sides of the deterministic gate: a fir
 /timeline
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
+Wait first. Run `/tasks` until the Task says **Blocked — awaiting approval**.
+Only then reject or approve it. Arturo needs a moment to set up the approval
+record. If you act too soon, it may say there is nothing to approve yet.
 
+Copy each Task ID from Arturo's output. Use it in place of `<task-id>`. Read the
+full result with `/task inspect <task-id>`.
 
-Rejection records the reason and prevents execution; the revised Task is a new, separately governed record. Approval authorises the corrected analysis to run — it is not confirmation that the checklist is correct.
+Rejection records your reason, and it also stops the Task from running. The
+fixed Task is a new record. Each record is governed on its own. “Governed” means
+Arturo kept the approval and check records.
+
+Your approval is a go-ahead, and it lets the fixed Task **run**. It does not
+prove the checklist is correct, and it is not a sign-off either. Sign-off means
+a named person reads finished work and accepts it. Here, the Quality Manager
+signs off sensitive work.
+
+Check the checklist:
+
+- It should state a sample size. A sample is the part you check to judge
+  the whole batch.
+- It should list sizes to verify.
+- It should list surface faults to look for.
+- It should list papers needed.
+- It should name sign-off points for a person.
+- It must not claim it saw real batch data.
 
 ## Safe completion condition
 
-The Timeline shows a rejection with its reason and a later approved, completed Task. A qualified quality professional using the real standard, drawings, and batch remains responsible for acceptance decisions.
+Check the **Timeline**. The Timeline is Arturo's record of what happened, in
+order. It should show the rejection and its reason, and it should show the later
+approved Task. That Task should be complete.
+
+A qualified quality professional stays responsible, and they must use the real
+standard. They must use the real drawings. They must check the real batch. Only
+then can they accept or reject parts.

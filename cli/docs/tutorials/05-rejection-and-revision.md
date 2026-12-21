@@ -8,17 +8,75 @@ Create a planned workflow with a Human Task linked to an upstream AI Task, reque
 
 ## Prerequisite
 
-Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo installed, a local model available, and one governed Task already seen through approval and sign-off. This exercise registers Workers directly in a throwaway data directory; it does not set up an ongoing Enterprise and Function for real work — use `/setup` for that, as the first-15 guide shows.
+Finish the [first 15 minutes](../first-15-minutes.md) guide first: Arturo
+installed, a local model available, and one governed Task already seen
+through approval and sign-off. The planner refuses until a business is set
+up and staffed, so this exercise creates its own throwaway Enterprise and
+Function first, with the Publication Lead as signer; for real work, use
+`/setup` as the first-15 guide shows.
+
+Start Arturo from `cli/` in a new, empty throwaway data directory, with the
+recommended model selected explicitly until the runtime default is aligned:
+
+```bash
+# macOS / Linux
+ARTURO_DATA_DIRECTORY=.data/tutorial-05 ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_DATA_DIRECTORY='.data/tutorial-05'; $env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_DATA_DIRECTORY=.data\tutorial-05 && set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`. On a
+smaller machine, pull `llama3.2:latest` instead and set
+`ARTURO_LLM_MODEL=llama3.2:latest` in the same place.
+
+Do not run `/reset` in a new, empty throwaway directory — there is nothing to
+wipe. If you reuse a directory instead, `/reset` is destructive and cannot be
+undone: the owner signs in, Arturo offers a copy of signed records first
+(type `no copy` to skip it), and you confirm by typing each business name
+exactly as prompted — or `wipe everything` when there is no business. A bare
+`yes` deletes nothing.
+
+## Set up and staff the Function
+
+Arturo will not create or run work until an Enterprise has a Function staffed
+with an AI Worker **and** a person who can sign off. Registering Workers on
+their own does not staff a Function — `/staff` does. Type each command on its
+own; answers are shown in order after the arrow.
+
+```text
+/enterprise          → "Tutorial Practice"
+                       · "Demonstrate governed synthetic work."
+                       · q
+/function            → 1 · "Publication"
+                       · "Draft and review fictional announcements; nothing is published."
+                       · skip
+/staff               → 2 (Add a person) · "Publication Lead"
+                       · 1 (Sign off work and give go-aheads)
+                       → 7 (Have AI workers suggested)
+                       · yes to each Worker it proposes
+/function start "Publication"
+/workers
+```
+
+`q` leaves the setup wizard once the business record exists; the steps below
+finish the setup by hand. The AI Worker names `/staff` proposes are
+model-generated, so they differ every run — accept what it offers. Wait for
+**Staffing applied** before continuing.
 
 ## Commands
 
-*(Run in a throwaway `ARTURO_DATA_DIRECTORY` if you have real data you want to keep — `/reset` wipes the active directory, including sign-offs and history, and cannot be undone.)*
-
 ```text
-/reset
 /add-ai-worker "Draft Writer" --archetype creator
 /add-ai-worker "Draft Reviewer" --archetype reviewer
-/add-human-worker "Publication Lead" --archetype guardian --availability available
 /ask "Have the Draft Writer prepare a short fictional product announcement, have the Draft Reviewer check unsupported claims, then require the Publication Lead to review before completion."
 /tasks
 ```

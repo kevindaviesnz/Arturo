@@ -2,12 +2,29 @@
 
 ## Goal and boundary
 
-Greenline Waste frames a capacity problem across two Functions, with an operations lead deciding any route change. Synthetic scenarios only — no fleet, routing, or telematics connector. Arturo commits no route change.
+Greenline Waste is a fake waste business. In Arturo, a business is an
+**Enterprise**. One route may now have too much work. The team must frame that
+problem first, and an operations lead decides any route change.
+
+A **Function** is one area of work. This guide uses two Functions. A **Worker**
+does work in a Function. A Worker can be AI or a person, and a **Task** is one
+clear job.
+
+All data here is synthetic. “Synthetic” means fake. Do not use real route, crew,
+or customer data. Arturo has no fleet connector here, and it has no routing or
+telematics connector either. “Telematics” means live vehicle data. Arturo
+commits no route change. It changes no real route.
 
 ## Create, staff, and start two Functions
 
+First, read the reset warning. `/reset` wipes local Arturo data for good, and
+you cannot undo it. Skip `/reset` if you want to keep your work. A bare `yes`
+deletes nothing.
+
+Type these commands. Follow each prompt after the arrow:
+
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Greenline Waste"
                        · "Collect efficiently with evidence-led planning and accountable human decisions on every route change."
                        · skip
@@ -23,7 +40,21 @@ Greenline Waste frames a capacity problem across two Functions, with an operatio
 /staff               → yes to each Worker it proposes
 ```
 
+Say `yes` to each Worker Arturo proposes, and this is staffing the Functions. It
+gives each Function Workers for its Tasks. Check that both Functions have
+started. Route Planning frames the route questions, and Demand Analysis studies
+the fake demand. The Operations Lead is a person. That person signs off
+sensitive work. “Sign off” means a named person reads finished work and accepts
+it.
+
 ## Schedule a review and delegate the demand analysis
+
+A **Schedule** makes a Task on a clock, and here it runs each Monday. It runs at
+06:00. **Delegation** means one Function asks another to do work. Route Planning
+hands the demand study to Demand Analysis, and the first Function still owns the
+question. The second Function does the study.
+
+Type these commands:
 
 ```text
 /schedule            → 1 (schedule a task)
@@ -39,13 +70,28 @@ Greenline Waste frames a capacity problem across two Functions, with an operatio
 /task inspect <task-id>
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
+Wait before you approve. First check `/tasks`. Wait for **Blocked — awaiting
+approval**, and that means the Task waits for a go-ahead. A go-ahead lets a Task
+run. It does not say the result is right. Arturo needs a moment to set up that
+record, and if you act too soon, it may say there is nothing to approve yet.
 
+Then approve the Task. Read the full result with `/task inspect`. Check that it
+names its assumptions. Check that it commits no route change.
+
+A weekly Schedule asks which day, and so you cannot leave the day unsaid. The
+switch form took `--every weekly`. Arturo refused that form. It said to use
+daily or a weekday, and a menu does not let you write that error.
+
+Each list question takes a name or a number. You can type `monday`. You can type
+`Route Planning`. You can type `Demand Analysis`, and you can type `Operations
+Lead`. Names stay clear if row numbers move.
 
 ## Record the route-change decision
+
+A **Human Task** is a job for a person. It is not a job for AI. Here, the
+Operations Lead must decide, and only that person can commit a route change.
+
+Type these commands:
 
 ```text
 /create-human-task         → "Route change decision"
@@ -57,13 +103,19 @@ nothing to approve yet.
 /timeline
 ```
 
-A weekly schedule asks which day, so there is no way to leave it unsaid. The
-switch form took `--every weekly` and refused it — "Use daily or a weekday such
-as friday" — which is the kind of thing a menu simply does not let you write.
-
-Every question that offers a list takes the name on the row as readily as its
-number — `monday`, `Route Planning`, `Demand Analysis`, `Operations Lead`.
+Check the Human Task record. It should name the trial split. It should name
+crew, vehicle, and cost checks first. It should say no change is committed, and
+then check `/human-tasks` and `/timeline`. The timeline is the record of what
+happened, in order.
 
 ## Safe completion condition
 
-The demand analysis is delegated and gated, and an operations lead records the route-change decision. No change is committed; a qualified operations team using real fleet and demand data remains responsible.
+You have finished safely when:
+
+- Demand Analysis got the work by delegation.
+- The Task waited for a go-ahead first.
+- The Operations Lead recorded the route decision.
+- No route change was committed.
+
+A real operations team stays responsible. It must use real fleet and demand
+data. It must make any real route change itself.

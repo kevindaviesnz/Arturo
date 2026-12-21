@@ -1,89 +1,169 @@
 # Arturo scenario guide
 
-These scenarios are copyable exercises for Arturo's current native terminal. Each one demonstrates a different operating pattern while keeping model output, verified evidence, human authority, and external action clearly separated.
+These scenarios are exercises you can copy and run. They use Arturo's current
+terminal. Each one shows a different way of working.
 
-New to Arturo? Start with the [project README](../../../README.md),
-[Arturo in plain English](../../../docs/START_HERE.md), and the
-[first 15 minutes](../first-15-minutes.md) guide before running a scenario.
-The [command reference](../command-reference.md) is the authority for exact
-command syntax.
+Each scenario keeps four things apart. AI model output is one thing. Checked
+proof is another. Human authority is another. Action in the outside world is
+the last one. Do not mix them up.
+
+Some words in Arturo need a short meaning:
+
+- An **Enterprise** is the business in Arturo.
+- A **Function** is one area of work.
+- A **Worker** does work in a Function. A Worker can be AI or a person.
+- A **Task** is one clear job.
+- An **approval**, or **go-ahead**, lets a Task run. It does not mean the
+  result is right.
+- A **sign-off** comes later. A named person reads the finished result and
+  accepts it.
+- **Governed** means Arturo kept the approval and check records.
+- **Synthetic** means fake. These exercises use fake data.
+- A **harness plan** is the paired test script for a guide. It helps check
+  that the guide and test stay in step.
+- A **tier** is a group label. It tells you who a scenario is for.
+
+New to Arturo? Read these first. Start with the
+[project README](../../../README.md). Then read
+[Arturo in plain English](../../../docs/START_HERE.md). Then read the
+[first 15 minutes](../first-15-minutes.md) guide. Read them before you run a
+scenario. The [command reference](../command-reference.md) is the authority
+for exact command syntax. “Authority” means it is the source to trust.
 
 ## Reading paths
 
-The scenario map below is numbered for stable references, not reading order.
-Each scenario also carries a tier; choose by the job you are doing:
+The scenario map below is numbered for stable references. The numbers are not
+a reading order. Each scenario also has a tier. Choose by the job you are
+doing:
 
 - **Start here — the solo-professional week.** Begin with
-  [Scenario 013 — A week in a sole legal practice](<./Scenario 013 — A Week in a Sole Legal Practice.md>),
-  the closest match to a solo professional delegating the donkey work:
-  morning intake, approvals during the day, and a Friday round-up. Follow it
-  with [Scenario 055 — Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>),
-  which completes the donkey-work three as a named exercise, then
+  [Scenario 013 — A week in a sole legal practice](<./Scenario 013 — A Week in a Sole Legal Practice.md>).
+  It is the closest match to a solo professional. The professional hands over
+  the “donkey work”. That means routine work that takes time. The week covers
+  morning intake and approvals in the day. It ends with a Friday round-up.
+  Follow it with
+  [Scenario 055 — Routine reply drafts for a solo practice](<./Scenario 055 — Routine reply drafts for a solo practice.md>).
+  That guide completes the donkey-work three as a named exercise. Then read
   [Scenario 001](<./Scenario 001 — Content Creation for a Solar Company.md>)
   and [Scenario 014](<./Scenario 014 — SaaS Support Triage on a Schedule.md>).
-  Current-evidence capture for Scenario 055 is pending Phase 5.
+  Current-evidence capture for Scenario 055 is pending Phase 5. “Capture”
+  means a saved record of a real run. Do not cite a transcript for it yet.
 - **Capability tour.** Scenarios 001–011 and 014–016, 023, 028, 029, 035,
-  039, 040 and 051 each isolate one operating pattern — routing, approval,
-  rejection, Delegation, Artefacts, event chains — in a small setting.
+  039, 040 and 051 each show one way of working. They cover routing and
+  approval. They cover rejection and **Delegation**. Delegation means one
+  Function asks another to do a clear piece of work. They cover
+  **Artefacts**. An Artefact is a saved piece of work. They cover event
+  chains. An **Event** is a signal that something happened. Each guide uses a
+  small setting.
 - **Sector library.** Scenarios 017–022, 024–027, 030–034, 036–038 and
-  041–047 apply the same governed patterns inside a named sector. Pick the
-  sector nearest your work; there is no need to run them in order.
+  041–047 use the same governed patterns. Each one sits in a named sector. A
+  sector is an area such as health or banking. Pick the sector nearest your
+  work. You do not need to run them in order.
 - **Advanced / manual.** [Scenario 012](<./Scenario 012 — Fashion Research, Design, Human Handoffs, and Costing.md>)
-  needs a configured Web Search provider and human-created design files, so
-  it is run manually rather than captured automatically.
-- **Capstones.** Scenarios 048–050 combine four or five Functions,
-  governance, Schedules, Memory, Artefacts and Delegation in one exercise.
-- **Fleet proofs — audience decision pending.** Scenarios 052–054 address
-  governing many agents at once, not a solo practice. Whether they are a
-  second audience or an appendix is still to be decided; treat their titles
-  as scenario premises, not product claims, until that labelling is settled.
+  needs a configured Web Search provider. It also needs design files a person
+  made. So you run it by hand. It is not captured automatically.
+- **Capstones.** Scenarios 048–050 combine many parts in one exercise. They
+  use four or five Functions. They use governance and **Schedules**. A
+  Schedule puts work on a clock. They use **Memory**. Memory is stored
+  context Arturo can use later. They use Artefacts and Delegation.
+- **Fleet proofs — audience decision pending.** Scenarios 052–054 are about
+  governing many agents at once. They are not about a solo practice. No one
+  has decided their audience yet. They may be a second audience. Or they may
+  be an appendix. Until that is settled, treat their titles with care. A
+  title is a scenario premise, not a product claim. “Premise” means the idea
+  the exercise starts from.
 
 ## Before running a scenario
 
-Start Arturo from `cli/`:
+Start Arturo from the `cli/` folder. Name the recommended model yourself.
+Do this until Arturo's default model is aligned. Run the command for your
+computer:
 
 ```bash
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
 ```
 
-Inside Arturo, use `/help <command>` whenever you want the full syntax and recovery guidance. Names and sentences containing spaces must be quoted.
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
 
-Each scenario begins with an optional `/reset`. It permanently removes the current local Arturo state. Skip it when you want to preserve existing Enterprises, Workers, Functions, Events, Memory, policies, approvals, Human Tasks, chats, and Delegations.
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
 
-The examples assume the local Ollama provider is available with the
-recommended model, `qwen2.5:14b` (16 GB-class machine; `llama3.2:latest` is
-the smaller-machine option). Until the runtime default is aligned, start
-Arturo with `ARTURO_LLM_MODEL=qwen2.5:14b` or pick qwen with `/model`,
-otherwise the banner may show llama even though qwen is installed.
-Model-generated wording will vary. Copy IDs from Arturo's output wherever a
-command contains a placeholder such as `<task-id>`.
+Check what Arturo reports. It should say `Local only (qwen2.5:14b)`. You may
+see this on the startup governance line. That line shows once a business
+exists. You can also check under `/governance`.
+
+Inside Arturo, use `/help <command>` for full syntax. Syntax means the exact
+way to type a command. Help also gives recovery guidance. That means what to
+do when a command fails. Names with spaces must be quoted. Sentences with
+spaces must be quoted too.
+
+Each scenario starts with an optional `/reset`. Be careful. `/reset`
+permanently removes the current local Arturo state. You cannot undo it. Skip
+it if you want to keep your work. That includes Enterprises and Workers. It
+includes Functions, Events, and Memory. It includes policies and approvals.
+It includes Human Tasks, chats, and Delegations. A **Human Task** is a job
+for a person, not for AI.
+
+Or run the scenario in a throwaway data folder. Set
+`ARTURO_DATA_DIRECTORY` to that folder. “Throwaway” means you can delete it
+later.
+
+When you do reset, the owner signs in first. Arturo offers a copy of signed
+records. Type `no copy` to skip that copy. Then confirm the reset. Type each
+business name exactly as prompted. Or type `wipe everything` when there is no
+business. A bare `yes` deletes nothing. Every later command would then run
+against the old state.
+
+The examples assume Ollama is available. Ollama runs the local AI model. The
+recommended model is `qwen2.5:14b`. It needs a 16 GB-class machine.
+`llama3.2:latest` is the smaller-machine option.
+
+Until the runtime default is aligned, name qwen yourself. Start Arturo with
+`ARTURO_LLM_MODEL=qwen2.5:14b`. Or pick qwen with `/model`. If you do not,
+the banner may show llama. That can happen even when qwen is installed.
+
+Model wording will vary each run. Copy IDs from Arturo's output. Do this
+wherever a command has a placeholder. For example, `<task-id>` is a
+placeholder. Replace it with the real ID Arturo showed you.
 
 ### Signing secrets (for approvals and human-task links)
 
-You do not need to set signing secrets manually for local terminal scenario
-runs:
+You do not need to set signing secrets by hand. Not for local terminal
+scenario runs. Here is why:
 
-- The **local approval signing key auto-provisions** in Arturo's data
-  directory on first run in offline local mode, so `/approve` and `/reject`
-  produce signed decisions without a manually set `cli/.env` secret. That
-  local key lives beside the data it protects: convenient, tamper-evident,
-  and not a production secret-storage model. Networked/server-style runs
-  fail closed unless `APPROVAL_SIGNING_SECRET` or
-  `APPROVAL_SIGNING_SECRET_FILE` supplies a valid external key.
-- `HUMAN_TASK_TOKEN_SECRET` **never auto-provisions**, but terminal Human
-  Tasks do not need it: they complete through terminal commands
-  (`/complete-human-task`, `/block-task`, `/revise-task`). The secret only
-  enables signed browser review links, so set a unique non-placeholder value
-  of at least 32 characters only when serving those links.
+- The **local approval signing key auto-provisions**. That means Arturo makes
+  the key for you. It makes the key in Arturo's data directory. It does this
+  on first run in offline local mode. So `/approve` and `/reject` produce
+  signed decisions. You do not need a secret in `cli/.env`. That local key
+  lives beside the data it protects. That is convenient. It is
+  tamper-evident. That means changes can be spotted. It is not a production
+  secret-storage model. Networked or server-style runs fail closed. “Fail
+  closed” means they stop safely. They need a valid external key. Set
+  `APPROVAL_SIGNING_SECRET` to supply one. Or set
+  `APPROVAL_SIGNING_SECRET_FILE`.
+- `HUMAN_TASK_TOKEN_SECRET` **never auto-provisions**. But terminal Human
+  Tasks do not need it. They finish through terminal commands. Those commands
+  are `/complete-human-task`, `/block-task`, and `/revise-task`. The secret
+  only enables signed browser review links. Set it only when you serve those
+  links. Use a unique value. Do not use a placeholder. Make it at least 32
+  characters long.
 
-Archived transcripts under `evidence/archive/` were captured with test values
-set, so some show a real `Open` URL and signed approvals. That was a harness
-choice for reproducibility, not a first-user requirement.
+Archived transcripts sit under `evidence/archive/`. They were captured with
+test values set. So some show a real `Open` URL. Some show signed approvals.
+That was a harness choice. It made captures easier to repeat. It is not a
+first-user requirement.
 
 ### The setup-and-staff pattern
 
-Arturo will not create or run work for an Enterprise that is not set up and
-staffed. Most scenarios therefore share the same opening shape:
+Arturo will not create work for an Enterprise that is not set up. It will not
+run work for one that is not staffed. So most scenarios share the same
+opening shape:
 
 ```text
 /enterprise create "<Co>" --mission "..."
@@ -93,37 +173,45 @@ staffed. Most scenarios therefore share the same opening shape:
 /staff        # answer yes to each proposed Worker
 ```
 
-Only then does `/task create` route to a staffed Worker. `/staff` also records
-that sensitive work needs a human sign-off, so analysis/review Tasks land in
-**Awaiting approval** until `/approve`, which is attributed to the registered
-approver.
+Only then can `/task create` route work. It routes to a staffed Worker.
+“Route” means send to the right Worker.
+
+`/staff` also records a safety rule. Sensitive work needs a human sign-off.
+So analysis and review Tasks wait in **Awaiting approval**. They wait until
+you run `/approve`. The approval is attributed to the registered approver.
+“Attributed” means the record names that person.
 
 ### Transcripts are historical captures, not instructions
 
-Captured transcripts live under the repository's
-[`evidence/`](../../../evidence/README.md) directory: historical wrapped
-captures in `evidence/archive/`, public blueprint evidence in
-`evidence/blueprints/`, and no raw captures beside these guides. The archived
-captures are historical, pre-v1 — most are stamped `worker-cli@0.5.0` — and
-none is the canonical instruction form. The scenario guide you are reading,
-plus the harness plan for a scenario, is canonical; a transcript only shows
-what one past run looked like.
+Captured transcripts live in the repository's
+[`evidence/`](../../../evidence/README.md) directory. A transcript is a saved
+record of a past run. Historical wrapped captures sit in `evidence/archive/`.
+Public blueprint evidence sits in `evidence/blueprints/`. No raw captures sit
+beside these guides.
 
-Treat any transcript as dated evidence, and check its provenance before
-drawing conclusions from it:
+The archived captures are historical. They are pre-v1. Most are stamped
+`worker-cli@0.5.0`. None is the canonical instruction form. “Canonical” means
+the one form to trust. The scenario guide is canonical. The harness plan for
+a scenario is canonical too. A transcript only shows what one past run looked
+like.
 
-- **Date and version:** when was it captured, and against which Arturo
-  version? A v0.5.0 capture does not describe current behaviour.
-- **Model:** which local model produced the wording? Model output varies
-  and is not verified fact.
-- **Plan and guide:** which harness plan and scenario guide generated it?
-  If they disagree with the transcript, the guide prevails.
-- **Limits:** truncated output, expired human-task links, personal paths
-  and control characters may be present in older captures. Do not copy
-  commands or links out of a transcript; copy them from the guide.
+Treat any transcript as dated evidence. Check where it came from. Check that
+before you draw conclusions from it:
 
-Scenario 012 has no auto-captured transcript: it depends on a configured
-Web Search provider and human-created design files, so it is run manually.
+- **Date and version:** When was it captured? Against which Arturo version? A
+  v0.5.0 capture does not describe current behaviour.
+- **Model:** Which local model produced the wording? Model output varies. It
+  is not verified fact.
+- **Plan and guide:** Which harness plan generated it? Which scenario guide
+  generated it? If they disagree with the transcript, the guide prevails.
+  “Prevails” means the guide wins.
+- **Limits:** Older captures may have truncated output. “Truncated” means cut
+  short. They may have expired human-task links. They may have personal
+  paths. They may have control characters. Do not copy commands from a
+  transcript. Do not copy links from one either. Copy them from the guide.
+
+Scenario 012 has no auto-captured transcript. It needs a configured Web
+Search provider. It needs design files a person made. So you run it by hand.
 
 ## Scenario map
 
@@ -187,46 +275,77 @@ Web Search provider and human-created design files, so it is run manually.
 
 ## What is checked automatically
 
-`src/ui/uiScenarioDocsConformance.test.ts` runs with the normal test suite and
-keeps these documents honest as the terminal changes. It verifies that every
+`src/ui/uiScenarioDocsConformance.test.ts` runs with the normal test suite.
+It keeps these documents honest as the terminal changes. It checks that every
 scenario:
 
 - uses only commands in the primary terminal help catalog;
-- uses only flags that each command's own `/help` usage documents, so a renamed
-  or removed flag fails the build instead of silently misleading a reader;
+- uses only flags that each command's own `/help` usage documents. So a
+  renamed or removed flag fails the build. It does not silently mislead a
+  reader;
 - does not reintroduce removed low-level syntax;
 - contains commands, a verification step, and a safe completion condition.
 
-The same flag and command checks run across the whole of `cli/docs/`, together
-with a relative-link check.
+The same flag and command checks run across the whole of `cli/docs/`. A
+relative-link check runs too. That check makes sure links point to real
+files.
 
-These are static checks. They prove a scenario is still *expressible* in the
-current terminal; they do not execute it. Running a scenario end to end needs a
-local model provider and human judgement about the result, so that stays a
-manual exercise.
+These are static checks. “Static” means they read the documents. They do not
+run the scenario. They prove a scenario is still *expressible* in the current
+terminal. That means you can still type it. They do not execute it.
+
+Running a scenario end to end needs more. It needs a local model provider. It
+needs human judgement about the result. So that stays a manual exercise.
 
 ## Two ways Arturo creates work
 
-- `/ask "<objective>"` plans bounded, one-off workflow work. Use it for a deliverable with a clear end. It stops at a plan; `/start <workflow-run-id>` creates the Tasks and begins execution.
-- A running Function evaluates `/event publish ...` signals and may create Tasks. Use it for an enduring organisational responsibility.
-- `/task create "<task>" [--job "<job>"]` directly creates one bounded Task. Arturo infers its Function only when one is clearly suitable, then uses that Function's staffed Worker capabilities.
-- `/workflow create ... --step ...` saves an explicit multi-Worker sequence, and `/run <workflow>` starts it.
+Arturo can create work in these ways:
 
-These are different operating modes. None of them implies access to websites, inboxes, repositories, databases, laboratory systems, business applications, or current records unless a connector has explicitly been configured.
+- `/ask "<objective>"` plans bounded, one-off workflow work. “Bounded” means
+  kept within clear limits. A workflow is a set of steps in order. Use
+  `/ask` for a deliverable with a clear end. A deliverable is the finished
+  piece of work. It stops at a plan. `/start <workflow-run-id>` creates the
+  Tasks. It also begins execution. Execution means carrying out the work.
+- A running Function evaluates `/event publish ...` signals. It may create
+  Tasks. Use it for a lasting organisational responsibility. That means an
+  area the business must keep watching.
+- `/task create "<task>" [--job "<job>"]` creates one bounded Task directly.
+  Arturo infers its Function only when one is clearly suitable. “Infers”
+  means Arturo works it out. Then it uses that Function's staffed Worker
+  capabilities. A capability is a kind of work a Worker can do.
+- `/workflow create ... --step ...` saves an explicit multi-Worker sequence.
+  “Explicit” means you state each step. `/run <workflow>` starts it.
+
+These are different ways of working. None of them implies outside access.
+They do not imply access to websites or inboxes. They do not imply access to
+repositories or databases. They do not imply access to laboratory systems.
+They do not imply access to business applications or current records. Outside
+access needs a connector. A connector must be configured explicitly first.
 
 ## Evidence and safety rules
 
-- `Unverified model synthesis` is a proposal, not established fact.
-- Human-entered Memory is an assertion, not independent verification.
-- Approval authorises execution; it does not certify the resulting answer.
-- Worker chat is read-only. It cannot send email, change records, approve work, or execute tools.
-- Registering a Human Worker does not prove identity, employment, qualifications, or legal authority.
-- Do not place secrets, personal information, privileged material, health data, claim files, credentials, or live incident data into these synthetic exercises.
-- High-impact decisions remain with properly authorised people using verified evidence.
+- `Unverified model synthesis` is a proposal. It is not established fact.
+  That label means the AI wrote a draft. No one has checked it yet.
+- Human-entered Memory is an assertion. An assertion is a claim someone made.
+  It is not independent verification. It is not proof on its own.
+- Approval authorises execution. It lets the Task run. It does not certify
+  the resulting answer. It does not prove the answer is right.
+- Worker chat is read-only. It cannot send email. It cannot change records.
+  It cannot approve work. It cannot execute tools.
+- Registering a Human Worker proves little on its own. It does not prove
+  identity. It does not prove employment or qualifications. It does not
+  prove legal authority.
+- Do not put secrets into these fake exercises. Do not put personal
+  information in. Do not put privileged material in. “Privileged” means
+  private legal material. Do not put health data in. Do not put claim files
+  in. Do not put credentials in. Do not put live incident data in.
+- High-impact decisions stay with authorised people. Those people must use
+  verified evidence.
 
 ## How to verify a scenario
 
-Use the supported inspection surface:
+Use the supported inspection surface. That means the commands Arturo provides
+for checking. Type these:
 
 ```text
 /overview
@@ -240,7 +359,8 @@ Use the supported inspection surface:
 /artefacts
 ```
 
-For an enduring Function, also use:
+For an enduring Function, also use these. “Enduring” means lasting. **Health**
+shows how the work has gone so far. It does not show that a result is right:
 
 ```text
 /function inspect "<job>"
@@ -248,4 +368,8 @@ For an enduring Function, also use:
 /memory
 ```
 
-Exact prose is model-generated, so verify lifecycle state, routing, evidence labels, approvals, and audit records rather than matching a sample paragraph word for word.
+Exact prose is model-generated. “Prose” means the wording. So do not match a
+sample paragraph word for word. Verify the lifecycle state instead. That
+means where the Task sits: waiting, running, or done. Verify routing. Verify
+evidence labels. Verify approvals. Verify the audit records. An audit record
+shows who did what, and when.

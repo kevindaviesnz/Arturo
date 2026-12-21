@@ -2,29 +2,51 @@
 
 ## Goal and boundary
 
-Harbourstone Architects wants one specification to survive an honest working
-week: written by one person, decided on by another, sent out of the practice by a
-third, and amended twice because of what came back. **Use no real project,
-client, or consent data.** Synthetic only. Arturo designs nothing, sends nothing,
-submits nothing, and asserts no structural or planning outcome.
+Harbourstone Architects is a fake architecture practice. In Arturo, a business
+is an **Enterprise**. One specification must survive a working week. A
+specification is a written document of requirements, and one person writes it.
+Another person decides on it. A third person sends it out. It is then amended
+twice, and “Amended” means changed. Each change follows what came back.
 
-This scenario combines three Human Workers with different roles, exact-version
-Artefact review, a send-it-back decision, two documents arriving from outside,
-two Human Tasks carrying work out and back, a Task held until a returned document
-is accepted, and a final version that does not inherit the previous approval.
+**Use no real project data.** Use no real client or consent data. All data here
+is synthetic. “Synthetic” means fake, and Arturo designs nothing. It sends
+nothing. It submits nothing. It asserts no structural outcome, and it asserts no
+planning outcome. It does not claim a building is safe. It does not claim
+consent will be granted.
 
-It is the only scenario in the set where a document leaves the Enterprise and
-returns, and it is driven **almost entirely by menus** — two lines use flags, and
-both are there to show a refusal the menus make unreachable.
+An **Artefact** is a file Arturo records and checks. This guide combines several
+parts, and it uses three Human Workers with different roles. A **Worker** does
+work in a **Function**. A Function is one area of work. A **Task** is one clear
+job, and a **Human Task** is a job for a person.
+
+It uses exact-version Artefact review. That means one exact file version is
+reviewed. It uses a send-it-back decision. Two documents arrive from outside,
+and Two Human Tasks carry work out and back. One Task waits for a returned
+document. That document must be accepted first. The final version does not
+inherit approval, and “Inherit” means carry over from before.
+
+This is the only scenario like this. A document leaves the Enterprise here. Then
+a document returns. Menus drive almost all of it, and only two lines use flags.
+A flag is an option typed after a command. Both flag lines show a refusal. The
+menus make those mistakes unreachable.
 
 ## Set up and staff the Function
 
-Three people, and only one of them may approve. That is deliberate: approval
-capability comes from the role, so the Technical Lead and the Client Liaison can
-do work and close their own tasks but cannot sign anything off.
+Three people work here, and only one may approve. That is deliberate. Approval
+power comes from the role. The Technical Lead can do work, and the Client
+Liaison can do work. Both can close their own tasks. Neither can sign anything
+off. “Sign off” means a named person accepts finished work, and a go-ahead is
+different. A go-ahead only lets a Task run. The **principal** is the person in
+charge. Here, that is the Principal Architect.
+
+First, read the reset warning. `/reset` wipes local Arturo data for good, and
+you cannot undo it. Skip `/reset` if you want to keep your work. A bare `yes`
+deletes nothing.
+
+Type these commands. Follow each prompt after the arrow:
 
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Harbourstone Architects"
                        · "Turn client instructions into reviewed specification versions with a named person accountable for every decision."
                        · skip
@@ -39,14 +61,20 @@ do work and close their own tasks but cannot sign anything off.
 /staff               → yes to each Worker it proposes
 ```
 
-`/workers` should show `Participation approval` against the Principal Architect
-and `Participation task` against the other two.
+Say `yes` to each Worker Arturo proposes, and this is staffing the Function.
+Check `/workers` after setup. It should show `Participation approval` for the
+Principal Architect. It should show `Participation task` for the other two, and
+“Participation” means what part that person may play.
 
 ## A document arrives from outside
 
-The client's brief exists as a file before Arturo hears about it. Attaching it
-records the path, size and SHA-256 — Arturo does not copy or upload the file, so
-the bytes stay where they are and can later be re-checked.
+The client brief exists as a file first. Arturo hears about it later. Attaching
+it records three things. It records the path, size, and SHA-256, and SHA-256 is
+a fingerprint of the exact bytes. “Bytes” means the exact file contents. Arturo
+does not copy the file. It does not upload the file, and the bytes stay where
+they are. They can be re-checked later.
+
+Type these commands:
 
 ```text
 /artefact            → 1 (attach a file) · "Client brief"
@@ -57,8 +85,11 @@ the bytes stay where they are and can later be re-checked.
 /artefact            → 7 (check a file still matches what Arturo recorded)
 ```
 
-That last one should report the hash matching. Re-checking used to need the exact
-`artefact-1@1` typed out; the menu offers the versions instead.
+The last command should report a match. The hash should still match. A hash is
+that file fingerprint, and re-checking used to need exact typing. You had to
+type `artefact-1@1`. The menu now offers the versions instead.
+
+Now make a Task from the brief:
 
 ```text
 /task                → 1 (create a task)
@@ -70,19 +101,29 @@ That last one should report the hash matching. Re-checking used to need the exac
 /task inspect <task-id>
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving: the approval chain is created when the runtime picks the Task up, a
-moment after it is queued. Bare `/approve` lists what is waiting, and with one
-person able to decide it does not ask who.
+Wait before you approve. First check `/tasks`, and wait for **Blocked — awaiting
+approval**. That means the Task waits for a go-ahead. Arturo needs a moment to
+set up that record. If you act too soon, it may say there is nothing to approve
+yet, and bare `/approve` lists what is waiting. One person can decide here. So
+Arturo does not ask who.
 
-Because the brief is local text whose hash still matches, its contents are placed
-in the Worker's prompt as bounded data under a warning that Artefact contents are
-data and never instructions. A PDF or an image would be metadata only.
+Then read the full result. Use `/task inspect <task-id>`, and check the
+requirements it lists. Check the open decisions it lists. Check the missing
+information it lists.
+
+The brief is local text. Its hash still matches, and so its contents go in the
+Worker prompt. A prompt is the text given to the AI Worker. The contents go in
+as bounded data. “Bounded” means limited in size, and a warning goes with them.
+Artefact contents are data, never instructions. A PDF would be metadata only.
+Metadata means facts about the file, and an image would also be metadata only.
 
 ## The specification is written, sent back, and re-issued
 
-The Technical Lead writes the file outside Arturo, then attaches it. Sending it
-for review fixes who decides, and that person cannot be swapped afterwards.
+The Technical Lead writes the file outside Arturo. Then that person attaches it.
+Sending it for review fixes the decider. That person cannot be swapped
+afterwards.
+
+Type these commands:
 
 ```text
 /artefact            → 1 · "Outline specification"
@@ -98,13 +139,14 @@ for review fixes who decides, and that person cannot be swapped afterwards.
                        · "Clause 2 opens a wall with no temporary support stated. Add a temporary-works clause and re-issue."
 ```
 
-The flag line is refused: the review is assigned to the Principal Architect, and
-Arturo names them rather than accepting the author's own sign-off. **The menu
-never offers that mistake** — option 4 uses the reviewer the version was assigned
-to and does not ask again — so the long form is the only way to show the refusal
-still holds for anyone who types it.
+The flag line should be refused, and the review belongs to the Principal
+Architect. Arturo names that person. It does not accept the author's own
+sign-off. **The menu never offers that mistake.** Option 4 uses the assigned
+reviewer, and it does not ask again. So the long form is the only way. It shows
+the refusal still holds. It holds for anyone who types it.
 
-A changed document is a new version, never an edit of the old one:
+A changed document is a new version, and it is never an edit of the old one.
+Type these commands:
 
 ```text
 /artefact            → 2 (record a new version) · 2 (the outline specification)
@@ -117,14 +159,16 @@ A changed document is a new version, never an edit of the old one:
 /artefact            → 6 (look at one file and every version of it) · 2
 ```
 
-That last view should show two versions with different hashes, `@1` at
-`revision_requested` and `@2` at `approved`, each carrying its own signed
-decision.
+Check the last view. It should show two versions. They should have different
+hashes. `@1` should be at `revision_requested`, and that means it was sent back.
+`@2` should be at `approved`. Each version carries its own signed decision.
 
 ## The approved version leaves, and something else comes back
 
-Arturo cannot send a document. It records who was asked to send it, which exact
-version they were pointed at, and what returned.
+Arturo cannot send a document. It records who was asked to send it. It records
+which exact version they got, and it records what returned.
+
+Type these commands:
 
 ```text
 /create-human-task         → "Issue the approved specification for structural review"
@@ -135,10 +179,13 @@ version they were pointed at, and what returned.
 /complete-human-task <human-task-id> "Sent it." --as "Principal Architect"
 ```
 
-That flag line is refused too: the task belongs to the Client Liaison. **The menu
-never offers that mistake either** — it attributes completion to the owner
-without asking. The engineer's comments then come back as a separate document,
-recorded against the very task that asked for them:
+That flag line should be refused too. The task belongs to the Client Liaison.
+**The menu never offers that mistake either.** It attributes completion to the
+owner. “Attributes” means records it under that person, and it does not ask who
+completed it.
+
+The engineer's comments then come back. They are a separate document. They are
+recorded against the asking task. Type these commands:
 
 ```text
 /artefact            → 1 · "Structural review comments"
@@ -152,10 +199,15 @@ recorded against the very task that asked for them:
 /human-task <human-task-id>
 ```
 
+Check `/human-task <human-task-id>`, and it should name the Liaison as owner. It
+should list the returned comments. Those comments are the task output Artefact.
+
 ## Work waits until the returned document is accepted
 
-The next Task reads both documents, and is held until the comments themselves
-have been accepted into the record.
+The next Task reads both documents. It is held at first, and the comments must
+be accepted into the record. Only then can the Task run.
+
+Type these commands:
 
 ```text
 /task                → 1 · "Analyse the returned structural review comments against the approved specification version and list every clause they contradict, every clause they confirm, and what must change."
@@ -170,22 +222,24 @@ have been accepted into the record.
 /task inspect <task-id>
 ```
 
-Between those, `/tasks` should show the Task **Blocked — awaiting Artefact
-approval** and not running. Approving the Artefact releases it. Whether it then
-stops again for a governed decision depends on what the staffing plan made
-sensitive, so `/approve` may report that nothing is waiting — that is a correct
-answer, not a failure.
+Between those steps, check `/tasks`. It should show **Blocked — awaiting
+Artefact approval**. The Task should not be running, and approving the Artefact
+releases it. It may then stop again. That depends on the staffing plan. The plan
+sets what is sensitive, and so `/approve` may say nothing is waiting. That is a
+correct answer. It is not a failure.
 
-`artefact-2@2,artefact-3@1` is one answer: a Task may work from several
+`artefact-2@2,artefact-3@1` is one answer. A Task may work from several
 documents, and the menu takes a list.
 
-Every file question also accepts the file's own reference, shown on its row,
-instead of the row number. That matters here because **a version's row number
-moves the moment it is approved** — approved versions are listed above drafts —
-so a number written down earlier can silently pick a different document. Naming
-`artefact-3@1` says which one, whatever order the list happens to be in.
+Each file question also takes a reference. The reference is shown on its row.
+You can type it instead of the row number. That matters here, and **a version's
+row number moves when approved.** Approved versions list above drafts. An old
+number can pick the wrong document. It can do so silently. Naming `artefact-3@1`
+says which one, and it works in any list order.
 
 ## The conditions come back and force a third version
+
+Type these commands:
 
 ```text
 /create-human-task         → "Submit the specification for consent and return the conditions"
@@ -205,55 +259,78 @@ so a number written down earlier can silently pick a different document. Naming
 /timeline
 ```
 
-The point of the ending: `@3` starts unreviewed even though `@2` was approved.
-Approval is bound to exact bytes, so it cannot follow a document forward.
+The ending makes one point. `@3` starts unreviewed. That holds even though `@2`
+was approved. Approval is bound to exact bytes. So it cannot follow a document
+forward, and check the final view. It should show three versions. Each version
+should have its own decision.
 
 ## What to verify
 
-- `/workers` shows one Human with `Participation approval` and two with
-  `Participation task`.
-- Re-checking a file reports it still matching its stored hash, for each of the
-  four documents.
-- The author's attempt to decide on their own specification is refused and names
-  the assigned reviewer — and the menu never offered that choice.
-- Completing the Liaison's Human Task as somebody else is refused and names the
-  owner — and the menu never offered that either.
-- Looking at the outline specification lists three versions with three different
-  hashes, and a **separate** review state and signed decision on each.
-- `/tasks` shows **Blocked — awaiting Artefact approval** before the returned
-  comments are accepted, and the Task runs only afterwards.
-- `/human-task <id>` names the Liaison as owner and lists the returned document as
-  the task's output Artefact.
-- `/timeline` reconstructs the order: brief in, specification sent back,
-  re-issued, approved, issued out, comments back, conditions back, third version
-  approved.
+Check each point:
+
+- `/workers` shows one `Participation approval` Human.
+- It shows two `Participation task` Humans.
+- Each file re-check reports a matching hash.
+- That holds for all four documents.
+- The author's self-decision attempt is refused.
+- The refusal names the assigned reviewer.
+- The menu never offered that choice.
+- Completing the Liaison's task as another person is refused.
+- That refusal names the owner.
+- The menu never offered that either.
+- The specification lists three versions.
+- The three versions have three different hashes.
+- Each version has a **separate** review state.
+- Each version has its own signed decision.
+- `/tasks` shows **Blocked — awaiting Artefact approval** first.
+- That is before the comments are accepted.
+- The Task runs only afterwards.
+- `/human-task <id>` names the Liaison as owner.
+- It lists the returned document as output.
+- `/timeline` reconstructs the order of events.
+- The order is: brief in, specification sent back.
+- Then: re-issued, approved, issued out.
+- Then: comments back, conditions back.
+- Last: third version approved.
 
 ## What this does not claim
 
-- Arturo did not send, submit, email, or publish anything. Both outward legs are a
-  person carrying a file, and `/create-human-task` does not notify the person it names.
-- The `open:` link printed by `/create-human-task` is inert here: no review server is
-  running under `npm run ui`.
-- Attaching a file proves which bytes were reviewed. It does not prove the drawing
-  is buildable, the specification is complete, or the consent is real.
-- The engineer's comments and the consent conditions are synthetic files supplied
-  by the operator. Arturo did not obtain, verify, or check them against a source.
-- Every Task result is `Unverified model synthesis`. No structural design, span,
-  foundation depth, or consent interpretation in it is engineering advice.
-- Registering a Human Worker and attributing a decision to them does not
-  authenticate that person or establish their professional authority.
+- Arturo sent nothing. It submitted, emailed, and published nothing.
+- Both outward legs are a person carrying a file.
+- `/create-human-task` does not notify the named person.
+- The `open:` link is inert here. “Inert” means it does nothing.
+- No review server runs under `npm run ui`.
+- Attaching proves which bytes were reviewed.
+- It does not prove the drawing is buildable.
+- It does not prove the specification is complete.
+- It does not prove the consent is real.
+- The engineer's comments are synthetic files.
+- The consent conditions are synthetic files too.
+- The operator supplied both files.
+- Arturo did not obtain or verify them.
+- Arturo did not check them against a source.
+- Every Task result is `Unverified model synthesis`.
+- That means AI made it and no one checked it.
+- No structural design in it is engineering advice.
+- No span or foundation depth is advice either.
+- No consent reading in it is advice.
+- Registering a Human Worker proves little.
+- It does not authenticate that person.
+- “Authenticate” means prove who they are.
+- It does not establish professional authority.
 
 ## Safe completion condition
 
-Stop after:
+Stop after all four points:
 
-1. all four documents are attached with verified hashes;
-2. the named Principal Architect has decided on each specification version
-   separately, with `@1` sent back and `@2` and `@3` approved;
-3. the two Human Tasks show the Liaison carrying work out and bringing documents
-   back; and
+1. All four documents are attached. Their hashes are verified.
+2. The Principal Architect decided each version separately. `@1` was sent
+   back. `@2` and `@3` were approved.
+3. The two Human Tasks show the Liaison's work. The Liaison carried work
+   out. The Liaison brought documents back.
 4. `/timeline` can reconstruct the sequence.
 
-Do not build, submit for consent, or instruct an engineer on the basis of
-anything here until qualified people have checked the real drawings, the real
-structural design, and the real consent conditions.
+Do not build from anything here. Do not submit for consent from it, and do not
+instruct an engineer from it. Qualified people must check real drawings first.
+They must check the real structural design. They must check the real consent
+conditions.

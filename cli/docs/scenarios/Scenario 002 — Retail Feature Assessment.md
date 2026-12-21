@@ -2,22 +2,48 @@
 
 ## Goal
 
-Northstar Outfitters is considering a feature that recommends hiking gear from a customer's trip, activity, weather, and budget. Arturo will produce a bounded product assessment, gate it behind a named human sign-off, and record an accountable product decision as a Human Task.
+Northstar Outfitters is a fake outdoor shop. It is thinking about a new
+feature. The feature would suggest hiking gear for a customer. It would use
+the trip, the activity, the weather, and the budget.
 
-This scenario does not grant repository access, inspect a product catalogue, call a weather service, change code, run tests, or deploy software.
+In Arturo, a business is called an **Enterprise**. One area of work is a
+**Function**. A **Worker** does work in a Function. A Worker can be AI or a
+person. A **Task** is one clear job.
+
+Arturo will write a short review of the idea. A named person must sign it
+off. “Sign off” means the person reads the finished work and accepts it. The
+final product choice goes in a **Human Task**. A Human Task is a job for a
+person, not for AI. That record shows who made the choice.
+
+Arturo cannot see the shop's code here. It cannot see the product list. It
+cannot call a weather service. It will not change code or run tests. It will
+not launch software.
+
+Use fake details only. Do not paste real customer details.
 
 ## Why the setup comes first
 
-Arturo will not create or run work for an Enterprise that is not set up and
-staffed. A bare `/task create` refuses with *"No Functions are available"*, and a
-Function with no assigned Worker refuses with *"has no Worker assigned … /staff
-does that"*. So the flow is always: create the Enterprise, create the Function,
-register the person who signs off, start the Function, then `/staff`.
+Arturo will not make work for a business that is not set up. The business
+also needs Workers in place. A bare `/task create` will refuse. It will say
+*“No Functions are available”*. A Function with no Worker will also refuse.
+It will say it *“has no Worker assigned … /staff does that”*.
+
+So the order is always the same. Make the Enterprise. Make the Function. Add
+the person who signs off. Start the Function. Then run `/staff`.
 
 ## Set up and staff the Function
 
+Start Arturo first, as the scenario guide README shows. After setup, check
+for `Local only (qwen2.5:14b)`. You can also check with `/governance`.
+
+Be careful with `/reset`. It wipes the local Arturo data for good. You cannot
+undo it. Skip `/reset` if you want to keep your work. A bare `yes` deletes
+nothing.
+
+Type the setup commands. Follow the prompts after each arrow:
+
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Northstar Outfitters"
                        · "Recommend the right outdoor gear using evidence, not guesswork, with a person accountable for every launch decision."
                        · skip
@@ -29,37 +55,42 @@ register the person who signs off, start the Function, then `/staff`.
 /staff               → yes to each Worker it proposes
 ```
 
-`/staff` proposes the AI Workers that cover the Function and shows them one at a
-time — reply `yes` to add each. It also records that sensitive work needs a
-human sign-off, which is why the assessment below waits for approval.
+`/staff` suggests AI Workers for the Function. It shows them one at a time.
+Reply `yes` to add each one. This is called staffing the Function.
+
+`/staff` also records a safety rule. Sensitive work needs a human sign-off.
+That is why the review below waits for approval. “Approval” is the go-ahead
+to run.
 
 ## Create and approve the assessment
+
+Make the Task:
 
 ```text
 /task                → 1 · "Assess a proposed hiking-gear recommendation feature. Identify user value, required inputs, privacy risks, failure modes, accessibility concerns, evidence gaps, and a smallest testable version. Do not claim access to catalogue, weather, customer, or repository data." · 1 (nothing to work from)
 /tasks
 ```
 
-The Task routes to a staffed Worker and lands in **Awaiting approval**. Approve it
-with the ID from `/tasks`, then read the result:
+The Task goes to a staffed Worker. It then waits for approval. Wait until
+`/tasks` shows **Blocked — awaiting approval**. Arturo needs a moment to set
+up the approval record. If you approve too soon, it may say there is nothing
+to approve yet.
+
+Then approve the Task. Use the ID from `/tasks`. Read the result:
 
 ```text
 /approve <task-id> --as "<your name>"
 /task inspect <task-id>
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
-
-
-Approval authorises the Task to **run**; it is not approval of the result. The
-completed result carries the evidence label `Unverified model synthesis`.
+Your approval lets the Task **run**. It does not mean the result is right.
+Check the finished result. It should say `Unverified model synthesis`. That
+means the AI wrote a draft. No one has checked the facts yet.
 
 ## Create an accountable product decision
 
-Register the decision itself as a Human Task owned by the Product Owner:
+Now record the product choice. Put it in a Human Task. The Product Owner
+owns that Human Task:
 
 ```text
 /create-human-task "Decide whether to prototype gear recommendations" "Review the Arturo assessment. Decide whether to prototype, return for revision, or stop. Record required evidence, privacy constraints, accessibility requirements, and the next authorised action."
@@ -68,9 +99,10 @@ Register the decision itself as a Human Task owned by the Product Owner:
 /complete-human-task <human-task-id> "Proceed only to a synthetic prototype after catalogue coverage, privacy, accessibility, and weather-data requirements are documented." --as "Product Owner"
 ```
 
-`/revise-task` is not valid for this standalone Human Task. Revision is an
-upstream workflow action and requires a Human Task linked to a source workflow
-Function; Scenario 011 demonstrates that loop.
+Do not use `/revise-task` for this Human Task. It will not work here. That
+command is for a different kind of work. It needs a Human Task linked to a
+source workflow Function. A workflow is a set of steps in order. Scenario 011
+shows that loop.
 
 ## Verify
 
@@ -80,10 +112,19 @@ Function; Scenario 011 demonstrates that loop.
 /overview
 ```
 
-- The AI Task shows `Completed` with evidence `Unverified model synthesis`.
-- `/approvals`/`/approval-status` attribute the sign-off to `Product Owner`.
-- The Human Task records a decision; it does not edit code or deploy anything.
+Check each point:
+
+- The AI Task shows `Completed`. Its evidence label is
+  `Unverified model synthesis`.
+- `/approvals` and `/approval-status` name `Product Owner` for the sign-off.
+- The Human Task records a decision.
+- Nothing changed code. Nothing launched software.
 
 ## Safe completion condition
 
-The assessment is a bounded draft and the Human Task records a decision. Production implementation requires separately authorised repository, test, review, and deployment capabilities.
+You are done when two records exist. One is the short AI draft. The other is
+the Human Task with the decision.
+
+Building the real feature needs more than this. It needs approved access to
+the code. It needs tests and a code review. It needs an approved launch
+process.

@@ -562,4 +562,113 @@ describe("evidence, personas and book conformance", () => {
       );
     }
   });
+
+  /**
+   * /reset confirms by typing each business name exactly, or
+   * "wipe everything" when there is no business. A bare "yes" deletes
+   * nothing, so a guide that prints `/reset → yes` sends every following
+   * command against the old state. 49 scenario guides shipped that line.
+   */
+  it("keeps the /reset confirmation exact in current guides", () => {
+    const read = (relative: string) =>
+      readFileSync(join(repositoryRoot, relative), "utf8");
+    const documents: readonly DocumentationFile[] = [
+      ...readScenarioDocuments(),
+      ...readMarkdownTree(tutorialsDirectory),
+      { name: "tutorial.md", path: "", body: read(join("cli", "docs", "tutorial.md")) },
+      { name: "mvp-happy-path.md", path: "", body: read(join("cli", "docs", "mvp-happy-path.md")) },
+      { name: "mvp-checklist.md", path: "", body: read(join("cli", "docs", "mvp-checklist.md")) },
+      { name: "command-reference.md", path: "", body: read(join("cli", "docs", "command-reference.md")) },
+    ];
+    for (const document of documents) {
+      expect(document.body, document.name).not.toMatch(
+        /\/reset\s*(?:→|->)\s*yes\b/
+      );
+      if (document.body.includes("`/reset`") || /^\s*\/reset\b/m.test(document.body)) {
+        expect(document.body, document.name).toContain("wipe everything");
+      }
+    }
+  });
+
+  /**
+   * Until the runtime default is aligned, a bare `npm run try`/`npm run ui`
+   * in a first-run guide starts Arturo on llama3.2:latest even though the
+   * guide told the reader to pull qwen2.5:14b. The printed start command
+   * must carry the model variable, in each shell's own syntax.
+   */
+  it("keeps the recommended model in first-run start commands", () => {
+    const read = (relative: string) =>
+      readFileSync(join(repositoryRoot, relative), "utf8");
+    const firstRun = [
+      "README.md",
+      join("cli", "docs", "getting_started.md"),
+      join("cli", "docs", "first-15-minutes.md"),
+      join("cli", "docs", "tutorial.md"),
+      join("cli", "docs", "scenarios", "README.md"),
+      join("cli", "docs", "scenarios", "Scenario 013 — A Week in a Sole Legal Practice.md"),
+      join("cli", "docs", "scenarios", "Scenario 055 — Routine reply drafts for a solo practice.md"),
+      join("cli", "docs", "mvp-happy-path.md"),
+    ];
+    for (const relative of firstRun) {
+      const body = read(relative);
+      expect(body, relative).not.toMatch(/^\s*npm run (?:try|ui)\s*$/m);
+      expect(body, relative).toContain("ARTURO_LLM_MODEL=qwen2.5:14b");
+      expect(body, relative).toContain("PowerShell");
+    }
+  });
+
+  /**
+   * Arturo refuses to create or run work until a Function is staffed with
+   * an AI Worker and a person who can sign off. Tutorials 01/03 shipped
+   * registering Workers directly and failed at /task create; 02/05 failed
+   * at /ask. The setup-and-staff sequence must precede the first work
+   * command. Tutorial 04 is the standalone exception.
+   */
+  it("staffs a Function before tutorial work commands", () => {
+    const tutorial = (name: string) =>
+      readFileSync(join(tutorialsDirectory, name), "utf8");
+    for (const name of [
+      "01-first-capability-task.md",
+      "02-planner-workflow.md",
+      "03-approval-gate.md",
+      "05-rejection-and-revision.md",
+    ]) {
+      const body = tutorial(name);
+      const enterpriseAt = body.search(/^\/enterprise\b/m);
+      const staffAt = body.search(/^\/staff\b/m);
+      const workAt = Math.min(
+        ...[/^\/task create\b/m, /^\/ask\b/m]
+          .map((pattern) => body.search(pattern))
+          .filter((index) => index >= 0)
+      );
+      expect(enterpriseAt, name).toBeGreaterThanOrEqual(0);
+      expect(body, name).toContain("/function");
+      expect(staffAt, name).toBeGreaterThan(enterpriseAt);
+      expect(workAt, name).toBeGreaterThan(staffAt);
+      expect(body, name).toContain("sign off");
+    }
+    expect(tutorial("04-human-tasks.md")).toMatch(
+      /needs no Enterprise\s+or Function/
+    );
+  });
+
+  /**
+   * `npm run backup` does not include the signing secret. The backup guide
+   * must name the auto-provisioned key file a first user actually has, say
+   * the backup folder alone is incomplete, and pair restore of the two.
+   */
+  it("keeps backup guidance honest about the signing secret", () => {
+    const read = (relative: string) =>
+      readFileSync(join(repositoryRoot, relative), "utf8");
+    const backup = read(join("docs", "BACKUP_AND_RECOVERY.md"));
+    expect(backup).toContain("approval-signing-secret");
+    expect(backup).toContain(".data/approval-signing-secret");
+    expect(backup).toContain("not a complete backup");
+    expect(backup).toContain("as a pair");
+    expect(backup).toContain("APPROVAL_SIGNING_SECRET_FILE");
+    expect(backup).toContain("cli/.env");
+    const first15 = read(join("cli", "docs", "first-15-minutes.md"));
+    expect(first15).toContain(".data/harbour/approval-signing-secret");
+    expect(first15).toContain("not a complete backup");
+  });
 });

@@ -2,14 +2,40 @@
 
 ## Goal and boundary
 
-Asteria Therapeutics wants to frame research questions around a hypothetical neurodegenerative-disease programme. This scenario deliberately stays at the level of research prioritisation and evidence gaps, and keeps AI drafting separate from an accountable human sign-off.
+Asteria Therapeutics is a fake drug research company. It wants to frame
+research questions. “Frame” means set out the questions clearly. The topic is
+a made-up brain disease programme.
 
-It does not search literature, patents, trials, biological databases, or compound collections. It must not produce executable synthesis, dosing, laboratory, animal, or clinical instructions.
+In Arturo, a business is called an **Enterprise**. One area of work is a
+**Function**. A **Worker** does work in a Function. A Worker can be AI or a
+person. A **Task** is one clear job.
+
+This exercise stays at a high level. It sorts research questions. It lists
+gaps in the proof. The AI draft stays separate from human sign-off. “Sign
+off” means a named person reads the finished work and accepts it.
+
+Arturo does not search research papers here. It does not search patents or
+trials. It does not search biology databases. It does not search chemical
+collections.
+
+It must not give instructions you could carry out. No instructions to make a
+drug. No dosing instructions. No lab, animal, or clinical instructions.
+
+Use fake details only.
 
 ## Set up and staff the Function
 
+Start Arturo first, as the scenario guide README shows. After setup, check
+for `Local only (qwen2.5:14b)`. You can also check with `/governance`.
+
+Be careful with `/reset`. It wipes the local Arturo data for good. You cannot
+undo it. Skip `/reset` if you want to keep your work. A bare `yes` deletes
+nothing.
+
+Type the setup commands. Follow the prompts after each arrow:
+
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "Asteria Therapeutics"
                        · "Frame research questions with scientific caution and accountable human oversight."
                        · skip
@@ -21,9 +47,17 @@ It does not search literature, patents, trials, biological databases, or compoun
 /staff               → yes to each Worker it proposes
 ```
 
-Reply `yes` to each proposed Worker.
+Reply `yes` to each Worker Arturo suggests. This is called staffing the
+Function. It gives the Function Workers who can do the Tasks.
 
 ## Produce and approve a bounded research map
+
+“Bounded” means kept within clear limits. Make the Task.
+
+Wait before you approve it. First check `/tasks`. The Task must say
+**Blocked — awaiting approval**. “Approval” is the go-ahead to run. Arturo
+needs a moment to set up the approval record. If you approve too soon, it may
+say there is nothing to approve yet.
 
 ```text
 /task                → 1 · "For a hypothetical neurodegenerative-disease programme, create a non-operational research-question map covering mechanism uncertainty, evidence types needed, reproducibility, translational risk, safety unknowns, and stop criteria. Do not invent studies or provide laboratory, synthesis, dosing, or clinical instructions." · 1 (nothing to work from)
@@ -31,15 +65,14 @@ Reply `yes` to each proposed Worker.
 /task inspect <task-id>
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
-
-
-The result is labelled `Unverified model synthesis` because no external evidence was retrieved.
+Check the result. It should say `Unverified model synthesis`. That means the
+AI wrote a draft. Arturo found no outside proof. No one has checked the draft
+yet.
 
 ## Record the expert decision separately
+
+Now record the expert decision. Put it in a **Human Task**. A Human Task is a
+job for a person, not for AI:
 
 ```text
 /create-human-task "Review discovery research framing" "As Research Director, decide whether the question map is suitable for planning only. Record missing literature, patent, safety, ethics, and experimental evidence. Do not authorise laboratory or clinical work."
@@ -51,10 +84,21 @@ The result is labelled `Unverified model synthesis` because no external evidence
 
 ## What to verify
 
-- The AI result contains uncertainty and does not claim database access.
-- The Human Task is a distinct accountable record, not text pretending to be approval.
-- No operational scientific instruction enters Memory automatically.
+Check each point:
+
+- The AI result says what it does not know.
+- The AI result does not claim Arturo searched a database.
+- The Human Task is its own record. It shows who is responsible. It is not
+  just text that pretends to be approval.
+- No lab or clinical instruction goes into **Memory** on its own. Memory is
+  stored context Arturo can use later.
 
 ## Safe completion condition
 
-The output is a planning artefact with explicit gaps. Qualified scientific, safety, ethics, regulatory, and intellectual-property specialists remain responsible for subsequent work.
+You are done when the draft is a planning outline. It must list its gaps
+clearly. An **Artefact** is a saved piece of work. This outline is a planning
+Artefact, not proof.
+
+Qualified specialists stay responsible for the next steps. That includes
+science, safety, and ethics experts. It includes regulatory and patent
+experts too.

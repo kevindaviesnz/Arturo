@@ -24,10 +24,12 @@ cd Arturo/cli
 npm install
 ```
 
-Start Arturo with `ARTURO_LLM_MODEL=qwen2.5:14b` in the environment (or pick
-qwen with `/model`) until the runtime default is aligned; otherwise the
-banner may show `llama3.2:latest` even though qwen is installed. On a smaller
-machine, pull llama instead and set `ARTURO_LLM_MODEL=llama3.2:latest`.
+Start Arturo with `ARTURO_LLM_MODEL=qwen2.5:14b` in the environment (the
+exact command for your shell is printed at each start step below; or pick
+qwen with `/model` after starting) until the runtime default is aligned;
+otherwise the banner may show `llama3.2:latest` even though qwen is
+installed. On a smaller machine, pull llama instead and set
+`ARTURO_LLM_MODEL=llama3.2:latest` in the same place.
 
 *(If `npm install` hits a native-module build issue for SQLite on your machine, see the troubleshooting note in [getting_started.md](./getting_started.md).)*
 
@@ -35,11 +37,28 @@ machine, pull llama instead and set `ARTURO_LLM_MODEL=llama3.2:latest`.
 
 ## Minutes 0–4: Open the safe sandbox and approve your first task
 
-Start the pre-seeded one-lawyer sandbox (**Harbour Legal**):
+Start the pre-seeded one-lawyer sandbox (**Harbour Legal**), with the
+recommended model selected explicitly:
 
 ```bash
-npm run try
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run try
 ```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run try
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run try
+```
+
+Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`. If it
+shows `llama3.2:latest`, the variable did not reach Arturo — stop, fix the
+command for your shell, and start again.
 
 **What this does:** Creates a self-contained database in `cli/.data/harbour` (never touching your real Arturo data), turns sign-in on, and signs you in automatically as **Principal Lawyer**. Your prompt shows who is signed in: `arturo [Principal Lawyer] ›`. *(The startup banner also prints the temporary sandbox password in case you ever sign out and back in.)*
 
@@ -195,7 +214,21 @@ From `cli/`, back up the Harbour Legal sandbox (Arturo auto-detects `.data/harbo
 ARTURO_DATA_DIRECTORY=.data/harbour npm run backup
 ```
 
-Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`). Then copy the **Backup saved** path from your receipt (inside quotes, so your shell does not misread special characters) to verify the snapshot against its HMAC-signed SHA-256 manifest:
+Check the receipt: it names the **Source folder**, **Business** (`Harbour Legal` + task/worker counts), **Backup saved** path, and **Integrity** (`Verified`).
+
+**The backup folder alone is not a complete backup.** It holds the database
+snapshot (`runtime.db` in the sandbox; `worker-runtime.db` in a normal data
+directory), `runtime-events.json` and `backup-manifest.json` — but not the
+signing secret. While Arturo is stopped, also copy
+`.data/harbour/approval-signing-secret` (the auto-provisioned local key) into
+the same encrypted place as the backup folder, and restore the two as a
+pair. Without the matching secret, a restored database cannot verify past
+signatures. The receipt's next-step line names `APPROVAL_SIGNING_SECRET_FILE`;
+if you never set that variable, it means this `approval-signing-secret`
+file. See [BACKUP_AND_RECOVERY.md](../../docs/BACKUP_AND_RECOVERY.md) for the
+full pairing and restore steps.
+
+Then copy the **Backup saved** path from your receipt (inside quotes, so your shell does not misread special characters) to verify the snapshot against its HMAC-signed SHA-256 manifest:
 
 ```bash
 # Replace the quoted path with the "Backup saved" path printed above:
@@ -209,10 +242,21 @@ ARTURO_DATA_DIRECTORY=.data/harbour npm run backup -- --verify ".data/harbour/ba
 When you're ready to leave the sandbox and set up your own practice or business in your main data directory:
 
 ```bash
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
 ```
 
-*(If you have already used Arturo in your default folder and want a brand-new database instead, start with a fresh folder such as `ARTURO_DATA_DIRECTORY=.data/my-practice npm run ui`.)*
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
+```
+
+*(If you have already used Arturo in your default folder and want a brand-new database instead, add a fresh data directory to the same command, such as `ARTURO_DATA_DIRECTORY=.data/my-practice` before `npm run ui` on macOS/Linux, or the matching `$env:`/`set` form on Windows.)*
 
 Inside Arturo, run:
 

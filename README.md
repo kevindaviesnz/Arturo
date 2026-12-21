@@ -21,10 +21,22 @@ Requirements: **Node.js 22.12+** (or Node 24 LTS), npm, and [Ollama](https://oll
 git clone https://github.com/kevindaviesnz/Arturo.git
 cd Arturo/cli
 npm install
+# macOS / Linux
 ARTURO_LLM_MODEL=qwen2.5:14b npm run try
 ```
 
-(The explicit model variable is needed until the runtime default is aligned with the recommended model; without it Arturo may start on `llama3.2:latest` even though you pulled qwen.)
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run try
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run try
+```
+
+(The explicit model variable is needed until the runtime default is aligned with the recommended model; without it Arturo may start on `llama3.2:latest` even though you pulled qwen. Check Arturo reports `Local only (qwen2.5:14b)` — on the startup governance
+line once a business exists, or under `/governance`.)
 
 `npm run try` launches a pre-seeded one-lawyer sandbox in its own isolated `.data/harbour` folder (never touching your real data) and signs you in automatically so you can explore `/overview`, `/signoff`, `/files`, `/governance`, and `/me` immediately:
 
@@ -56,7 +68,18 @@ To start with your own business from scratch:
 
 ```bash
 cd cli
-npm run ui
+# macOS / Linux
+ARTURO_LLM_MODEL=qwen2.5:14b npm run ui
+```
+
+```powershell
+# Windows PowerShell
+$env:ARTURO_LLM_MODEL='qwen2.5:14b'; npm run ui
+```
+
+```bat
+:: Windows cmd
+set ARTURO_LLM_MODEL=qwen2.5:14b && npm run ui
 ```
 
 Then run `/setup` to walk through naming your business, setting up areas of work, staffing your team, and creating your first task.

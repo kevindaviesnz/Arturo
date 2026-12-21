@@ -2,14 +2,39 @@
 
 ## Goal and boundary
 
-National Emergency Coordination runs five collaborating Functions and keeps every commitment and public message under the National Controller's control. Synthetic scenarios only — no alerting, logistics, or agency connector. A deny policy stands against any work that declares the `execution` capability; Arturo commits no resources and issues no alert.
+National Emergency Coordination is a fake office. In Arturo, an organisation is
+an **Enterprise**. Five areas of work run together here. The National Controller
+controls every commitment, and a commitment is a firm promise of resources. The
+Controller also controls every public message.
 
-This finale brings together five Functions, an allow and a deny policy, scoped Memory, a daily Schedule, an exact-version Artefact, cross-function Delegation, an approval, and an accountable human decision — the full operating pattern in one exercise.
+A **Function** is one area of work. A **Worker** does work in a Function. A
+Worker can be AI or a person, and a **Task** is one clear job. “Governed” means
+Arturo keeps approval and check records.
+
+All data here is synthetic. “Synthetic” means fake. Do not use real incident,
+place, or people data, and Arturo has no alerting connector here. It has no
+logistics or agency connector. A deny rule stands against one kind of work. That
+is work that declares the `execution` capability, and a capability is a kind of
+work Arturo tracks. Arturo commits no resources. It issues no alert.
+
+This finale joins the full pattern. It uses five Functions, and it uses an allow
+rule and a deny rule. It uses scoped **Memory**. Memory is a note Arturo keeps
+for later work. “Scoped” means the note applies to one Function, and it uses a
+daily **Schedule**. A Schedule makes a Task on a clock. It uses an exact-version
+**Artefact**. An Artefact is a file Arturo records and checks, and it uses
+**Delegation** between Functions. Delegation means one Function asks another to
+do work. It ends with a go-ahead and a human decision.
 
 ## Create, staff, and start five Functions
 
+First, read the reset warning. `/reset` wipes local Arturo data for good. You
+cannot undo it, and skip `/reset` if you want to keep your work. A bare `yes`
+deletes nothing.
+
+Type these commands. Follow each prompt after the arrow:
+
 ```text
-/reset               → yes
+/reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
 /enterprise          → 1 · "National Emergency Coordination"
                        · "Coordinate national response with evidence-led analysis and accountable human control of every commitment and public message."
                        · skip
@@ -37,9 +62,25 @@ This finale brings together five Functions, an allow and a deny policy, scoped M
 /staff               → yes to each Worker it proposes
 ```
 
+Say `yes` to each Worker Arturo proposes. This is staffing the Functions, and
+check that all five Functions have started. The National Controller is a person.
+That person signs off sensitive work. “Sign off” means a named person reads
+finished work and accepts it, and a go-ahead is different. A go-ahead only lets
+a Task run.
+
 ## Add governance, memory, a schedule, and a draft advisory
 
-A synthetic advisory lives at `cli/scenario_harness/assets/public-advisory.txt`.
+Governance means the rules Arturo enforces. You will add two rules. One rule
+waits for the Controller to say yes, and the other rule refuses public alerts
+outright. You will add one Memory note. You will add a daily Schedule at 06:00.
+Its time zone is `Pacific/Auckland`, and then you will attach a fake advisory
+file.
+
+The fake advisory lives at `cli/scenario_harness/assets/public-advisory.txt`. A
+harness is the paired test script for a guide. It helps check guide and test
+stay in step.
+
+Type these commands:
 
 ```text
 /governance policy add "Response analysis requires controller sign-off" --effect require-approval --capability "analysis"
@@ -51,17 +92,38 @@ A synthetic advisory lives at `cli/scenario_harness/assets/public-advisory.txt`.
 /artefact verify artefact-1@1
 ```
 
-Those two rules differ in reach, and the difference is the point. `analysis` is a
-capability Arturo infers from what you type, so the require-approval rule acts on
-the Tasks below. `execution` is not, and deliberately so: inferring a
-consequential capability from a turn of phrase would make a Task demand something
-nobody staffed and fail closed over a word it happened to contain. So the deny
-rule cannot be triggered by anything typed here. It stands against work that
-declares `execution` outright — a Procedure, a Workflow's operator step, an
-Event-driven follow-up, or a Worker that holds it. Expect no refusal in this run:
-the rule is a standing boundary, not something the transcript demonstrates.
+Those two rules differ in reach. That difference is the point. `analysis` is a
+capability Arturo infers from your words, and “Infers” means it works it out
+from what you type. So the wait-for-yes rule acts below. It acts on the Tasks in
+this guide.
+
+`execution` is different, on purpose. Arturo does not infer it from words, and a
+stray word could then demand unstaffed work. The Task would fail closed over
+that word. “Fail closed” means it stops, to stay safe. So nothing you type here
+triggers the deny rule.
+In short: the deny rule cannot be triggered by anything typed here.
+
+
+The deny rule still stands, and it stands against work that declares
+`execution`. That could be a Procedure. It could be a Workflow operator step. It
+could be an **Event** follow-up, and an Event is something that happens and
+triggers work. It could be a Worker that holds `execution`. Expect no refusal in
+this run. The rule is a standing boundary, and this run does not demonstrate a
+refusal.
+
+Check `/governance policy list` after you add the rules. Both rules should be
+listed. Check `/artefact verify artefact-1@1` too. It should report the file
+still matches, and that checks the exact recorded version. It does not say the
+advisory is right to publish.
 
 ## Delegate the analysis, approve, and decide
+
+Resource Coordination asks Impact Analysis for help. That is the delegation. A
+**Human Task** is a job for a person, and the National Controller gets that job.
+Only the Controller can commit resources. Only the Controller can issue an
+alert.
+
+Type these commands:
 
 ```text
 /delegation request "Analyse a synthetic scenario where a major storm threatens two regions at once: evidence needed, high-level impact and needs, resource and equity constraints, public-safety information needs, and the decisions the controller must make. Do not commit resources or issue any alert." --from "Resource Coordination" --to "Impact Analysis"
@@ -76,12 +138,28 @@ the rule is a standing boundary, not something the transcript demonstrates.
 /timeline
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
+Wait before you approve. First check `/tasks`, and wait for **Blocked — awaiting
+approval**. That means the Task waits for a go-ahead. Arturo needs a moment to
+set up that record. If you act too soon, it may say there is nothing to approve
+yet.
 
+Then approve the Task, and read the full result with `/task inspect`. Check that
+it names its assumptions. Check that it commits no resources. Check that it
+issues no alert, and check the Human Task record too. Supply and access must be
+confirmed first. The advisory needs exact-version sign-off. Nothing is issued
+until it is verified.
 
 ## Safe completion condition
 
-Five Functions collaborate, the deny rule stands recorded against `execution`, an advisory is registered for exact-version review, and the National Controller decides every commitment and message. Nothing is committed and no alert is issued; qualified emergency-management authorities using verified information remain responsible.
+You have finished safely when:
+
+- The five Functions worked together.
+- The deny rule stands against `execution`.
+- The advisory was recorded for exact-version review.
+- The National Controller decided every commitment.
+- The Controller decided every public message.
+- Nothing was committed.
+- No alert was issued.
+
+Qualified emergency authorities stay responsible, and they must use verified
+information for real decisions. They must issue any real alert themselves.
