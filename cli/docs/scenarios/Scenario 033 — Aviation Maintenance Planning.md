@@ -2,9 +2,37 @@
 
 ## Goal and boundary
 
-Skyline Maintenance wants reliability trends analysed and routed to a licensed engineer, who signs off every airworthiness decision. Synthetic data only — no maintenance system, reliability database, or manuals connector. Arturo specifies no maintenance action and clears nothing for flight.
+Skyline Maintenance is a fake aircraft repair business. In Arturo, the
+business is called an **Enterprise**. Here, it is Skyline Maintenance.
+
+Aviation means flying and aircraft. Maintenance means checking and fixing
+aircraft. This guide looks at reliability trends. Reliability means how
+often parts keep working. A trend is a pattern over time.
+
+The work goes to a licensed engineer. “Licensed” means officially allowed
+to do that work. The engineer signs off every airworthiness decision.
+Airworthiness means an aircraft is safe and legal to fly.
+
+Use synthetic data only. “Synthetic” means fake. This is a sandbox: a safe
+practice copy. Do not link a real maintenance system. Do not link a real
+reliability database. Do not link real manuals.
+
+Arturo states no maintenance action here. It does not say what to fix. It
+clears nothing for flight. “Clears” means gives formal permission to fly.
+
+The Licensed Engineer is the **principal** here. That means the engineer is
+in charge. The work is governed, which means Arturo keeps the approval and
+check records.
 
 ## Create, staff, and start two Functions
+
+A **Function** is one area of work. This guide makes two Functions. One
+plans maintenance. The other analyses reliability.
+
+A **Worker** does work in a Function and can be AI or a person, and a
+**Task** is one clear job.
+
+Type these commands. Follow the prompts after each arrow:
 
 ```text
 /reset               → type each business name exactly as prompted (or "wipe everything" if there is no business); a bare "yes" deletes nothing
@@ -23,7 +51,21 @@ Skyline Maintenance wants reliability trends analysed and routed to a licensed e
 /staff               → yes to each Worker it proposes
 ```
 
+Be careful with `/reset`. It wipes the current local Arturo data for good, and you
+cannot undo it, so skip `/reset` if you want to keep your work; a bare
+`yes` deletes nothing.
+
+Say `yes` to each Worker Arturo proposes; this is called staffing, and it
+gives each Function Workers who can do Tasks. Check that both Functions have
+started.
+
 ## Add governance and delegate the analysis
+
+Governance means the rules that control work. Delegation means one Function
+asks another to do work. Here, Maintenance Planning asks Reliability
+Analysis. The asking Function still must answer for the request.
+
+Type these commands:
 
 ```text
 /governance policy add "Airworthiness analysis requires engineer sign-off" --effect require-approval --capability "analysis"
@@ -34,13 +76,31 @@ Skyline Maintenance wants reliability trends analysed and routed to a licensed e
 /task inspect <task-id>
 ```
 
-Wait until `/tasks` shows the Task **Blocked — awaiting approval** before
-approving. The approval chain is created when the runtime picks the Task up,
-a moment after it is queued, so approving immediately reports that there is
-nothing to approve yet.
+The rule needs a go-ahead for analysis. Analysis means studying a problem.
+A go-ahead lets a Task run. It does not mean the result is right. It is not
+sign-off. Sign-off comes later. A named person reads the finished result
+and accepts it.
 
+The fake problem is rising unscheduled removals. A component is one part of
+the aircraft. An unscheduled removal means staff took it out early. It was
+not planned work. Rising removals can be a warning sign.
+
+Wait before you approve the Task. First check `/tasks`. Wait until it says
+**Blocked — awaiting approval**. Only then approve it.
+
+Arturo needs a moment to set up the approval record, so if you act too
+soon it may say there is nothing to approve yet.
+
+Read the full result with `/task inspect <task-id>`. Check the evidence it
+names. Check the manuals and data it names. Check that it states no fix.
+Check that it clears nothing for flight.
 
 ## Record the airworthiness decision
+
+Now record a **Human Task**. A Human Task is a job for a person, not AI.
+Here, the Licensed Engineer decides what to verify first.
+
+Type these commands:
 
 ```text
 /create-human-task "Airworthiness decision" "Decide what the licensed engineer must verify before any maintenance action, and what data and manuals are required. Do not clear anything for flight."
@@ -49,6 +109,18 @@ nothing to approve yet.
 /timeline
 ```
 
+The decision says to check the maintenance manual. It says to check the
+reliability data. No part may be cleared for flight yet. A licensed
+engineer must sign the record first. This is planning only.
+
+Check `/timeline` at the end. It should show the work and decision in
+order.
+
 ## Safe completion condition
 
-The reliability analysis is delegated, gated, and a licensed engineer records the airworthiness decision. Nothing is cleared for flight; a licensed engineer using the manuals and real data remains responsible for every airworthiness decision.
+You have finished safely when the analysis was delegated and gated. A
+licensed engineer must record the airworthiness decision. Nothing is
+cleared for flight.
+
+A licensed engineer remains responsible. They must use the manuals. They
+must use real data. They own every airworthiness decision.
