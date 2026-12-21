@@ -1,35 +1,26 @@
-# Scenario 014 — SaaS support triage on a schedule
+# Scenario 014 — Cost estimation from a supplied Artefact; missing prices listed, not invented
 /enterprise
-Larkfield Software
-Support customers quickly and honestly, with a person accountable for every judgement call.
+Maker Studio
+Estimate honestly from supplied data, with a person accountable for every quote.
 q
 /function
 1
-Support Triage
-Turn inbound support signals into prioritised, evidence-aware triage for an accountable support lead.
+Cost Estimation
+Estimate quantities from supplied specifications and list missing price inputs for accountable review.
 skip
 /add-human-worker
-Support Lead
+Lead Estimator
 1
 skip
-/function start "Support Triage"
+/function start "Cost Estimation"
 @timeout 240
 @staff /staff
-/schedule add "Summarise overnight support tickets and flag those needing a same-day human reply, labelling every assumption." --every daily --at "08:30" --timezone "Pacific/Auckland" --function "Support Triage"
-/schedule list
-/task
-1
-Draft a triage rubric for inbound support tickets: severity levels, information needed from the customer, escalation criteria, and when a human must reply. Do not claim access to the ticket system or customer data.
-1
-@note Work type, then go-ahead.
-1
-1
-@wait 20
+/artefact add "Bill of materials" --enterprise "Maker Studio" --kind specification --file "./scenario_harness/assets/bom.txt" --created-by "Lead Estimator"
+/artefact verify artefact-1@1
 @cap TASK_ID {(task-[0-9]+)}
-/tasks
+/task create "Analyse the supplied bill of materials and estimate the material quantities needed, then list every missing price and input required for a real quote. Use only the supplied bill of materials; do not invent prices or suppliers." --input-artefact artefact-1@1
 @wait 8
 /approve {{TASK_ID}}
-@wait 50
-/tasks
+@wait 55
 /task inspect {{TASK_ID}}
 /timeline

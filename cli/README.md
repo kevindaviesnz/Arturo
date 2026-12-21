@@ -123,7 +123,7 @@ an error, so Arturo counts every attempted request against the session limit.
 - [MVP happy path](./docs/mvp-happy-path.md)
 - [Tutorial index](./docs/tutorial.md)
 - [Scenario guide](./docs/scenarios/README.md)
-- [Fast Fashion AI/Human handoff scenario](<./docs/scenarios/Scenario 012 — Fashion Research, Design, Human Handoffs, and Costing.md>)
+- [Fashion design and costing sector card](./docs/scenarios/sector-library/012-fashion-design-costing.md)
 
 The running `/help` implementation and automated tests are authoritative for executable command behaviour. The chapter guide under [`../docs/`](../docs/) includes both current workflows and clearly labelled target architecture.
 

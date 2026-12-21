@@ -1,28 +1,25 @@
-# Scenario 007 — Climate evidence synthesis (event + scoped Memory + bounded task)
+# Scenario 007 — Cybersecurity incident response (deny + approve)
 /enterprise
-Pacific Climate Research Institute
-Maintain useful, transparent, and uncertainty-aware climate evidence briefings.
+Harbour Bank NZ
+Protect customer services through controlled, evidence-led security operations.
 q
 /function
 1
-Climate Evidence Synthesis
-Frame coastal-risk evidence questions, distinguish supplied facts from uncertainty, and prepare work for scientific review.
+Incident Response
+Triage synthetic security alerts into evidence needs and authorised decision points without executing containment.
 skip
 /add-human-worker
-Lead Scientist
+Incident Commander
 1
 skip
-/function start "Climate Evidence Synthesis"
+/function start "Incident Response"
 @timeout 240
 @staff /staff
-/memory add "Briefings must distinguish observed evidence, model projections, assumptions, and unresolved uncertainty." --scope "Climate Evidence Synthesis"
-/memory
-/event publish "Coastal flooding briefing requested" --source "Climate Evidence Synthesis" --enterprise "Pacific Climate Research Institute"
-/tasks
-@note A running Function may or may not create work from an Event; create the bounded briefing Task explicitly.
+/governance policy add "Automated containment is denied" --effect deny --capability "execution"
+/governance policy list
 /task
 1
-Frame the evidence questions for a coastal-flooding briefing for a specified New Zealand region: observed versus projected data needed, tide and storm-surge uncertainty, key assumptions, and what must be verified against primary sources. Do not invent figures or claim data access.
+Using a synthetic alert description only, prepare an incident triage plan for unusual employee authentication activity. Separate known facts, hypotheses, evidence requests, severity criteria, customer-impact questions, and authorised containment decision points. Do not claim access to telemetry and do not execute containment.
 1
 @note Work type, then go-ahead.
 1
@@ -32,8 +29,8 @@ Frame the evidence questions for a coastal-flooding briefing for a specified New
 /tasks
 @wait 8
 /approve {{TASK_ID}}
-@wait 55
+@wait 50
+/tasks
 /task inspect {{TASK_ID}}
-/events
-/health "Climate Evidence Synthesis"
+/governance policy inspect "Automated containment is denied"
 /timeline

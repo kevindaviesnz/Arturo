@@ -22,9 +22,11 @@ reference. Executable reproduction source lives in `cli/scenario_harness/plans/`
 ## Contents
 
 - [Archived scenario transcripts](./archive/scenario-transcripts/v0.5.0-2026-07/README.md)
-  — 50 wrapped captures, Scenarios 001–051. There is no Scenario 012
-  transcript: that guide is manual/advanced and was not auto-captured, so the
-  numbering gap is preserved rather than renumbered.
+  — 50 wrapped captures under their old numbers, Scenarios 001–051. There
+  is no old Scenario 012 transcript: that guide was manual/advanced and was
+  not auto-captured. Current guides were renumbered in December 2026; use
+  the scenario guide old number map to trace a capture to its current guide,
+  merged core guide or sector appendix card.
 - [Archived raw capture 013](./archive/raw-captures/transcript-013.md) —
   retained for failure/demo evidence not duplicated in wrapped form.
 - [Archived investor transcripts](./archive/investor/README.md) — one
@@ -38,7 +40,7 @@ their original stamps; do not restamp history to match the recommendation.
 ## Provenance and citation rules
 
 Every evidence file carries a provenance header. Cite evidence with its
-capture period, Arturo version and model — for example “Scenario 013
+capture period, Arturo version and model — for example “old Scenario 013
 transcript, July 2026, `worker-cli@0.5.0`, `llama3.2:latest`” — never as
 proof of current behaviour. Model output in a capture is not verified fact.
 
@@ -55,4 +57,4 @@ publication hygiene. No other wording was edited.
 | `cli/docs/scenarios/transcript 013` | `evidence/archive/raw-captures/transcript-013.md` |
 | `cli/docs/scenarios/transcript investor-0N` | `evidence/archive/investor/investor-0N.md` |
 | `cli/docs/investor-scenarios/` | canonical set in `evidence/archive/investor/`; divergent duplicates removed |
-| other `cli/docs/scenarios/transcript NNN` raw captures | removed; wrapped archive counterpart and harness plan remain |
+| other `cli/docs/scenarios/transcript NNN` raw captures | removed; wrapped archive counterpart remains, plan renumbered or retired with its guide |

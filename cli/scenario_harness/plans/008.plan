@@ -1,36 +1,33 @@
-# Scenario 008 — Cybersecurity incident response (deny + approve)
+# Scenario 008 — Therapeutic target assessment (delegation between staffed Functions)
 /enterprise
-Harbour Bank NZ
-Protect customer services through controlled, evidence-led security operations.
+NovaCure Therapeutics
+Evaluate therapeutic research directions with scientific caution and accountable oversight.
 q
 /function
 1
-Incident Response
-Triage synthetic security alerts into evidence needs and authorised decision points without executing containment.
+Evidence Synthesis
+Frame evidence requirements and uncertainty for nominated therapeutic targets.
+skip
+/function
+1
+Translational Assessment
+Integrate bounded scientific inputs into traceable research-option briefings.
 skip
 /add-human-worker
-Incident Commander
+Research Lead
 1
 skip
-/function start "Incident Response"
+/function start "Evidence Synthesis"
+/function start "Translational Assessment"
 @timeout 240
 @staff /staff
-/governance policy add "Automated containment is denied" --effect deny --capability "execution"
-/governance policy list
-/task
-1
-Using a synthetic alert description only, prepare an incident triage plan for unusual employee authentication activity. Separate known facts, hypotheses, evidence requests, severity criteria, customer-impact questions, and authorised containment decision points. Do not claim access to telemetry and do not execute containment.
-1
-@note Work type, then go-ahead.
-1
-1
-@wait 20
-@cap TASK_ID {(task-[0-9]+)}
-/tasks
+@cap DELEG_ID {ID\s+([0-9a-f-]{36})}
+/delegation request "Prepare a non-operational evidence-gap map for hypothetical Target X, including mechanism uncertainty, contradictory evidence, safety unknowns, and sources that require verification" --from "Translational Assessment" --to "Evidence Synthesis"
+/delegation list
+@cap TASK_ID {Task\s+(task-[0-9]+)}
+/delegation inspect {{DELEG_ID}}
 @wait 8
 /approve {{TASK_ID}}
-@wait 50
-/tasks
+@wait 55
 /task inspect {{TASK_ID}}
-/governance policy inspect "Automated containment is denied"
 /timeline

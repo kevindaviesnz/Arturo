@@ -130,6 +130,21 @@ Check each point:
 - The draft does not claim Arturo did web research.
 - The draft does not claim Arturo published anything.
 
+
+## Model routing check (from old Scenario 006)
+
+Before you rely on a draft, check how Arturo picks AI models:
+
+```text
+/model-routing
+```
+
+- This command is read-only. It shows settings. It changes nothing and spends no tokens.
+- Check local-first routing is in effect: Arturo tries the local model first.
+- Outside escalation stays off unless every required setting is present.
+- “Configuration ready” does not prove live provider quota or availability.
+- A saved model choice can route later work. Approval to run does not prove cost, quality, or that no external model was used.
+
 ## Safe completion condition
 
 You are done when Arturo makes a draft you can check. The draft must list

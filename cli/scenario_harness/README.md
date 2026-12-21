@@ -17,10 +17,10 @@ produce paired evidence captures.
 | Historical evidence | `evidence/archive/scenario-transcripts/v0.5.0-2026-07/` | July 2026 `worker-cli@0.5.0` captures; not instructions |
 | Blueprints | `evidence/blueprints/blueprint-N-….md` | public historical evidence; plans `blueprint-*.plan` |
 
-Numbering gaps are preserved, not renumbered: there is no Scenario 012 plan
-or transcript (manual/advanced guide), and fleet Scenarios 052–054 are
-labelled governance-proof guides with no harness plan or captured evidence
-yet. Producer defaults: `run_wave.sh`, `run_batch.sh` and `run_regen.sh`
+Core scenarios are numbered 001–018 in reading order. Plans 001–016 pair
+with core guides. Scenarios 017–018 are labelled fleet/Procedures guides
+with no harness plan or captured evidence yet. Sector appendix cards have
+no plans; they point to the core guide that teaches the lesson. Producer defaults: `run_wave.sh`, `run_batch.sh` and `run_regen.sh`
 write current evidence to `evidence/scenarios/`; `run_blueprints.sh`
 publishes to `evidence/blueprints/` (override with
 `ARTURO_BLUEPRINT_OUT_DIR`); `verify.sh` summarises the historical archive by
@@ -33,7 +33,7 @@ environment variables. Capture producers default both `ARTURO_LLM_MODEL` and
 model so a transcript cannot run one model and stamp another. Provenance
 rules: `evidence/README.md`.
 
-Plans numbered `001`–`051` and `055` pair with `cli/docs/scenarios/` (no 012; 055 capture pending Phase 5). The named plans
+Plans numbered `001`–`016` pair with core guides in `cli/docs/scenarios/` (003 capture pending Phase 5). The named plans
 cover the two things that need re-checking after any UX change:
 
 - `investor-0*.plan` — progressive demonstration plans driven through the
@@ -52,15 +52,15 @@ harmless.
 ```bash
 cd cli
 mkdir -p ../evidence/scenarios
-scenario_harness/run_scenario.sh scenario_harness/plans/002.plan s002 \
-  "../evidence/scenarios/.raw-002.txt"
-ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/002.plan" \
-ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/Scenario 002 — Retail Feature Assessment.md" \
+scenario_harness/run_scenario.sh scenario_harness/plans/009.plan s009 \
+  "../evidence/scenarios/.raw-009.txt"
+ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/009.plan" \
+ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/Scenario 009 — Retail Feature Assessment.md" \
   scenario_harness/txt_to_md.sh \
-  "../evidence/scenarios/.raw-002.txt" \
-  "../evidence/scenarios/scenario-002-transcript.md" \
-  "Scenario 002 — Retail feature assessment"
-rm -f ../evidence/scenarios/.raw-002.txt
+  "../evidence/scenarios/.raw-009.txt" \
+  "../evidence/scenarios/scenario-009-transcript.md" \
+  "Scenario 009 — Retail feature assessment"
+rm -f ../evidence/scenarios/.raw-009.txt
 ```
 
 `run_scenario.sh` exports test-only signing secrets (for reproducibility;
@@ -118,7 +118,7 @@ live, so the run can be watched:
 
 ```bash
 npm run ui bot            # 001
-npm run ui bot 025        # any plan in plans/
+npm run ui bot 010        # any plan in plans/
 npm run ui:bot:isolated   # against a throwaway data directory
 npm run ui bot -- --pace 3000 --approve --yes
 npm run ui bot -- --type-pace 0   # paste each line instead of typing it

@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
-# Fixed early-scenario batch. Publishes provenance-stamped current evidence
-# under evidence/scenarios/ (previously wrote raw .txt to the removed
-# the removed transcript directory via paths that no longer exist).
+# Fixed core-scenario batch. Publishes provenance-stamped current evidence
+# under evidence/scenarios/.
 mkdir -p ../evidence/scenarios
 declare -A NAMES=(
-  [002]="Retail feature assessment"
-  [003]="Legal contract review"
-  [004]="Insurance claim triage"
-  [005]="Discovery research framing"
-  [006]="Investment assessment"
-  [007]="Climate evidence synthesis"
-  [008]="Cybersecurity incident response"
-  [009]="Therapeutic target assessment"
-  [010]="Security incident investigation"
-  [011]="Synthesis strategy review loop"
+  [001]="Solar customer education"
+  [004]="SaaS support triage on a schedule"
+  [005]="HR policy drafting with house style"
+  [006]="Manufacturing QA reject then approve"
+  [007]="Cybersecurity incident response"
+  [008]="Therapeutic target assessment"
+  [009]="Retail feature assessment"
+  [010]="Charity safeguarding intake"
+  [011]="Newsroom fact-check desk"
+  [012]="Telecom NOC event chain"
+  [013]="Port logistics health"
+  [014]="Cost estimation from an Artefact"
+  [015]="Architecture artefact round trip"
+  [016]="National emergency management"
 )
-for n in 002 003 004 005 006 007 008 009 010 011; do
+for n in 001 004 005 006 007 008 009 010 011 012 013 014 015 016; do
   echo "########## RUNNING $n — ${NAMES[$n]} ##########"
   raw="../evidence/scenarios/.raw-$n.txt"
   guide="$(basename "$(ls docs/scenarios/Scenario\ "$n"\ *.md 2>/dev/null | head -1)")"

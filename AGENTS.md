@@ -74,7 +74,7 @@ gates keep working. Do not turn it into a subprocess or a second renderer.
 
 ```bash
 npm run ui bot                          # replay scenario 001
-npm run ui bot 025                      # any scenario_harness plan by number
+npm run ui bot 010                      # any scenario_harness plan by number
 npm run ui bot auto "grow a practice"   # the model chooses each command
 npm run ui:bot:isolated                 # against a throwaway data directory
 npm run ui bot -- --pace 3000 --approve --yes

@@ -1,40 +1,40 @@
-# Scenario 002 — Retail feature assessment (canonical working flow)
-/enterprise
-Northstar Outfitters
-Recommend the right outdoor gear using evidence, not guesswork, with a person accountable for every launch decision.
-q
-/function
-1
-Product Assessment
-Produce bounded assessments of proposed product features and prepare an accountable launch decision.
-skip
-/add-human-worker
-Product Owner
-1
-skip
-/function start "Product Assessment"
-@timeout 240
-@staff /staff
-/task
-1
-Assess a proposed hiking-gear recommendation feature. Identify user value, required inputs, privacy risks, failure modes, accessibility concerns, evidence gaps, and a smallest testable version. Do not claim access to catalogue, weather, customer, or repository data.
-1
-@note Work type, then go-ahead.
-1
-1
-@wait 20
-@cap TASK_ID {(task-[0-9]+)}
-/tasks
-@wait 8
-/approve {{TASK_ID}}
-@wait 45
-/tasks
-/task inspect {{TASK_ID}}
-@note Create an accountable product decision as a Human Task
-@cap HTASK {(human-task-[0-9]+)}
-/create-human-task "Decide whether to prototype gear recommendations" "Review the Arturo assessment. Decide whether to prototype, return for revision, or stop. Record required evidence, privacy constraints, accessibility requirements, and the next authorised action."
-/human-tasks
-/complete-human-task {{HTASK}} "Proceed only to a synthetic prototype after catalogue coverage, privacy, accessibility, and weather-data requirements are documented." --as "Product Owner"
-/human-task {{HTASK}}
-/timeline
+# Scenario 002 — A week in a sole legal practice (runs on the seeded demo Enterprise; no /reset)
 /overview
+/functions
+/workers
+@note Monday — put recurring work on a clock
+/schedule add "Review the overnight client enquiries and list which need a same-day reply, labelling every assumption." --every daily --at "08:30" --timezone "Pacific/Auckland" --function "Client Intake"
+/schedule add "Summarise the matters that moved this week and list what is waiting on the principal." --every friday --at "16:00" --timezone "Pacific/Auckland" --function "Practice Administration"
+/schedule list
+@note Tuesday — the decision only the lawyer can make
+/governance policy list
+/function start "Client Advice"
+@timeout 200
+@cap TASK_ID {(task-[0-9]+)}
+/task create "Review a synthetic draft advice note for a small business on a commercial contract question, and list what the principal must check before it goes to the client. Do not send anything." --job "Client Advice" --type general
+@wait 8
+/approvals
+/approval-status {{TASK_ID}}
+/approve {{TASK_ID}} --as "Principal Lawyer"
+/approval-status {{TASK_ID}}
+@wait 55
+/task inspect {{TASK_ID}}
+@note Wednesday — one thing finishing starts the next
+/event rule add --when task.completed --job "Client Advice" --publish "Advice ready for filing"
+/event rule list
+/function start "Practice Administration"
+/function inspect "Practice Administration"
+/events
+/tasks
+@note Thursday — handing work between responsibilities
+/function start "Client Intake"
+/delegation request "Prepare a plain-English summary of the supplied clauses for a client who is not a lawyer." --from "Client Advice" --to "Client Intake"
+/delegation list
+/memory add "Clients consistently misread the settlement-date clause; explain it in plain English every time." --scope "Harbour Legal"
+/memory
+@note Friday — what actually happened
+/overview
+/health "Client Advice"
+/timeline
+/events
+/approvals
