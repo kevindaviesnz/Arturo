@@ -14,12 +14,18 @@ declare -A N=(
 )
 ORDER="001 004 005 006 007 008 009 010 011 012 013 014 015 016"
 for n in $ORDER; do
-  scenario_harness/run_wave.sh "$n|${N[$n]}"
+  if ! scenario_harness/run_wave.sh "$n|${N[$n]}"; then
+    echo "FAILED: regeneration stopped at scenario $n; later evidence not published." >&2
+    exit 1
+  fi
 done
 # 002 runs on the demo seed
 echo "########## 002 (demo) ##########"
 mkdir -p ../evidence/scenarios
-scenario_harness/run_scenario_demo.sh scenario_harness/plans/002.plan s002 "../evidence/scenarios/.raw-002.txt"
+if ! scenario_harness/run_scenario_demo.sh scenario_harness/plans/002.plan s002 "../evidence/scenarios/.raw-002.txt"; then
+  echo "FAILED: scenario 002 did not pass; no evidence published for it." >&2
+  exit 1
+fi
 guide="$(basename "$(ls docs/scenarios/Scenario\ 002\ *.md 2>/dev/null | head -1)")"
 ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/002.plan" \
 ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/$guide" \
