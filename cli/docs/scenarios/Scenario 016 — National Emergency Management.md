@@ -42,7 +42,7 @@ Type these commands. Follow each prompt after the arrow:
                        · "Frame hazard signals and evidence gaps for national events."
                        · skip
 /function            → 1 · "Impact Analysis"
-                       · "Analyse synthetic impact and needs scenarios for accountable review."
+                       · "Analyse synthetic impact and needs scenarios for accountable decisions."
                        · skip
 /function            → 1 · "Resource Coordination"
                        · "Frame resource-allocation options for accountable decisions."

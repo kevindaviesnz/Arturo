@@ -8,13 +8,15 @@ q
 Customer Education
 Produce bounded homeowner guides that separate general guidance from claims needing current local evidence.
 skip
-/add-human-worker
+/staff
+2
 Publication Reviewer
 1
-skip
+q
 /function start "Customer Education"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 /task
 1
 Prepare a concise homeowner guide to evaluating residential solar in Auckland. Separate general considerations from claims that require current local evidence, identify the evidence still needed, and finish with a pre-publication fact-check checklist. Do not invent current prices, incentives, payback periods, regulations, or performance figures.
@@ -22,14 +24,15 @@ Prepare a concise homeowner guide to evaluating residential solar in Auckland. S
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
-/approve {{TASK_ID}}
-@wait 50
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Publication Reviewer"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 @cap WORKER {Worker\s+([A-Za-z][A-Za-z ]+[a-z])}
 /tasks
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /workers
 /chat "{{WORKER}}" "Which statements in the completed guide need external verification before publication?"
 /chat history "{{WORKER}}"
