@@ -8,7 +8,24 @@
 #   @cap VAR <tcl-regex>    → after the NEXT command, capture regex group 1 into VAR
 #   @timeout <seconds>      → change the per-command timeout for following commands
 #   @note <text>            → passthrough marker written into the transcript
-#   # comment               → ignored
+#   @wait <seconds>         → poll until no work is queued/running (ceiling, not a sleep)
+#   # comment               → ignored, except the assertion directives below
+#
+# Assertion directives are written as comments so bot mode, which replays
+# the same plan files for demonstration, ignores them: a demonstration is
+# not a test. This driver enforces them. A failed assertion stops the run,
+# names the plan line and the expected vs observed state, and exits 1.
+#
+#   # @expect {<tcl-regex>}        → last command output must match
+#   # @forbid {<tcl-regex>}        → last command output must not match
+#   # @expect-status {{VAR}} <status>
+#                                  → Task/Human Task status in the runtime
+#                                    database must equal <status> now
+#   # @wait-for-task {{VAR}} <status> [timeout=<seconds>]
+#                                  → poll the database until the Task reaches
+#                                    <status>; fail naming what never arrived
+#   # @wait-for-human-task {{VAR}} <status> [timeout=<seconds>]
+#                                  → same, for a Human Task
 #
 # Output: cleaned transcript on stdout (caller strips ANSI/spinner further).
 
@@ -185,8 +202,9 @@ proc wait_for_work {secs} {
     while {1} {
         while {[work_in_flight] != 0} {
             if {$spent >= $ceiling_ms} {
-                note "===NOTE: still working after ${secs}s, which is as long as this step waits"
-                return
+                fail_plan "@wait" \
+                    "no queued/running work within ${secs}s" \
+                    "work still queued/running after ${secs}s"
             }
             after $poll_ms
             incr spent $poll_ms
@@ -200,6 +218,80 @@ proc wait_for_work {secs} {
 
 array set vars {}
 set pending_cap ""
+set plan_line 0
+set last_cmd "(startup)"
+set last_output ""
+set assertion_count 0
+
+proc clean_output {buf} {
+    regsub -all "\x1b\\\[\[0-9;\]*\[A-Za-z\]" $buf "" clean
+    regsub -all {[\x01\x02]} $clean "" clean
+    return $clean
+}
+
+# A failed assertion, capture, timeout or staffing step is a failed plan,
+# not a warning to scroll past: name the plan, the line, what was expected
+# and what was observed, then stop. Evidence producers rely on the non-zero
+# exit to avoid publishing a capture that did not do what the guide says.
+proc fail_plan {what expected observed} {
+    global planfile plan_line last_cmd last_output
+    note "\[driver] FAIL $planfile line $plan_line: $what"
+    note "\[driver]   expected: $expected"
+    note "\[driver]   observed: $observed"
+    note "\[driver]   last command: $last_cmd"
+    set tail [string range $last_output end-600 end]
+    if {$tail ne ""} { note "\[driver]   last output (tail): $tail" }
+    catch {send -- "/exit\r"}
+    catch {expect -timeout 5 eof}
+    exit 1
+}
+
+proc record_output {cmd buf} {
+    global last_cmd last_output
+    set last_cmd $cmd
+    set last_output [clean_output $buf]
+}
+
+# Status of one Task or Human Task from the runtime database, read-only.
+# Returns "" when the row or database cannot be read.
+proc row_status {table id} {
+    global datadir
+    set db "$datadir/runtime.db"
+    if {![file exists $db]} { return "" }
+    # IDs come from captures (task-N, human-task-N); refuse anything else so
+    # a plan can never smuggle SQL through a captured value.
+    if {![regexp {^[A-Za-z0-9-]+$} $id]} { return "" }
+    if {[catch {exec sqlite3 -readonly $db \
+        "select status from $table where id = '$id'"} out]} {
+        return ""
+    }
+    return [string trim $out]
+}
+
+proc wait_for_status {table id wanted secs directive} {
+    set spent_ms 0
+    set ceiling_ms [expr {$secs * 1000}]
+    while {1} {
+        set status [row_status $table $id]
+        if {$status eq $wanted} {
+            note "\[driver] $directive: $id is $wanted"
+            return
+        }
+        # A terminal status that is not the wanted one will never become it.
+        if {$status in {completed failed cancelled} && $wanted ni {completed failed cancelled}} {
+            fail_plan "$directive $id" "status $wanted" "status $status (terminal)"
+        }
+        if {$spent_ms >= $ceiling_ms} {
+            set observed $status
+            if {$observed eq ""} { set observed "(not found)" }
+            fail_plan "$directive $id" \
+                "status $wanted within ${secs}s" \
+                "status $observed after ${secs}s; $wanted never arrived"
+        }
+        after 250
+        incr spent_ms 250
+    }
+}
 
 proc subst_vars {line} {
     global vars
@@ -216,12 +308,13 @@ proc subst_vars {line} {
 }
 
 proc read_prompt {cmd} {
-    global pending_cap vars
+    global pending_cap vars timeout
     expect {
         -re {arturo[^\r\n]*›} {
             set buf $expect_out(buffer)
             note "===> $cmd"
             emit $buf
+            record_output $cmd $buf
             if {$pending_cap ne ""} {
                 set name [lindex $pending_cap 0]
                 set re   [lindex $pending_cap 1]
@@ -232,15 +325,16 @@ proc read_prompt {cmd} {
                     set vars($name) $captured
                     note "\[driver] captured $name = $captured"
                 } else {
-                    note "\[driver] WARN: could not capture $name with /$re/"
+                    set pending_cap ""
+                    fail_plan "@cap $name" "output matching /$re/" "no match in last command output"
                 }
                 set pending_cap ""
             }
         }
         timeout {
             note "===> $cmd"
-            note "\[driver] TIMEOUT waiting for prompt"
             set pending_cap ""
+            fail_plan "command" "Arturo prompt within ${timeout}s" "TIMEOUT waiting for prompt"
         }
     }
 }
@@ -250,8 +344,47 @@ read_prompt "(startup)"
 
 set fh [open $planfile r]
 while {[gets $fh line] >= 0} {
+    incr plan_line
     set t [string trim $line]
     if {$t eq ""} { continue }
+    if {[regexp {^# @(expect|forbid) \{(.+)\}$} $t -> kind re]} {
+        incr assertion_count
+        if {[catch {regexp $re $last_output} matched]} {
+            fail_plan "@$kind" "valid regex /$re/" "regex error: $matched"
+        }
+        if {$kind eq "expect" && !$matched} {
+            fail_plan "@expect" "last output matching /$re/" "no match in last command output"
+        }
+        if {$kind eq "forbid" && $matched} {
+            fail_plan "@forbid" "last output not matching /$re/" "forbidden pattern present in last command output"
+        }
+        note "\[driver] @$kind ok: /$re/"
+        continue
+    }
+    if {[regexp {^# @expect-status (\S+) (\S+)$} $t -> raw_id wanted]} {
+        incr assertion_count
+        set id [subst_vars $raw_id]
+        set table [expr {[string match "human-task-*" $id] ? "human_tasks" : "jobs"}]
+        set status [row_status $table $id]
+        if {$status ne $wanted} {
+            set observed $status
+            if {$observed eq ""} { set observed "(not found)" }
+            fail_plan "@expect-status $id" "status $wanted" "status $observed"
+        }
+        note "\[driver] @expect-status ok: $id is $wanted"
+        continue
+    }
+    if {[regexp {^# @wait-for-(task|human-task) (\S+) (\S+)(?: timeout=([0-9]+))?$} $t -> kind raw_id wanted secs]} {
+        incr assertion_count
+        if {$secs eq ""} { set secs 60 }
+        set id [subst_vars $raw_id]
+        set table [expr {$kind eq "human-task" ? "human_tasks" : "jobs"}]
+        wait_for_status $table $id $wanted $secs "@wait-for-$kind"
+        continue
+    }
+    if {[regexp {^# @(expect|forbid|wait-for|assert)} $t]} {
+        fail_plan "assertion directive" "a known # @expect/@forbid/@expect-status/@wait-for-* directive" "unknown directive: $t"
+    }
     if {[string match "#*" $t]} { continue }
     if {[string match "@timeout *" $t]} {
         set timeout [lindex $t 1]
@@ -300,21 +433,21 @@ while {[gets $fh line] >= 0} {
         type_line "$cmd\r"
         set buf ""
         expect {
-            -re {arturo[^\r\n]*\u203a} { set buf $expect_out(buffer); note "===> $cmd"; emit $buf }
-            timeout { note "===> $cmd"; note "\[driver] TIMEOUT on next"; set buf "" }
+            -re {arturo[^\r\n]*\u203a} { set buf $expect_out(buffer); note "===> $cmd"; emit $buf; record_output $cmd $buf }
+            timeout { note "===> $cmd"; fail_plan "@next" "Arturo prompt" "TIMEOUT on next" }
         }
         set tries 0
         while {![regexp {Function created|Nothing created} $buf] && $tries < 14} {
             if {![regexp {(Reply yes|Add .*\?|Area of work [0-9]+ of)} $buf]} { break }
             type_line "yes\r"
             expect {
-                -re {arturo[^\r\n]*\u203a} { set buf $expect_out(buffer); emit $buf }
-                timeout { set buf ""; note "\[driver] TIMEOUT on next yes" }
+                -re {arturo[^\r\n]*\u203a} { set buf $expect_out(buffer); emit $buf; record_output "yes" $buf }
+                timeout { fail_plan "@next" "Arturo prompt" "TIMEOUT on next yes" }
             }
             incr tries
         }
         if {![regexp {Function created} $buf]} {
-            note "\[driver] WARN: /next created no Functions"
+            fail_plan "@next" "Function created" "/next created no Functions"
         }
         continue
     }
@@ -326,21 +459,31 @@ while {[gets $fh line] >= 0} {
         type_line "$cmd\r"
         set buf ""
         expect {
-            -re {arturo[^\r\n]*›} { set buf $expect_out(buffer); note "===> $cmd"; emit $buf }
-            timeout { note "===> $cmd"; note "\[driver] TIMEOUT on staff"; set buf "" }
+            -re {arturo[^\r\n]*›} { set buf $expect_out(buffer); note "===> $cmd"; emit $buf; record_output $cmd $buf }
+            timeout { note "===> $cmd"; fail_plan "@staff" "Arturo prompt" "TIMEOUT on staff" }
+        }
+        # Bare /staff opens the Staff menu; suggested Workers are option 7.
+        # Older plans and scenario guides write "/staff, then yes to each
+        # Worker", so the directive navigates the menu it actually meets.
+        if {[regexp {Have AI workers suggested} $buf]} {
+            type_line "7\r"
+            expect {
+                -re {arturo[^\r\n]*›} { set buf $expect_out(buffer); emit $buf; record_output "7" $buf }
+                timeout { fail_plan "@staff" "staffing proposal after menu option 7" "TIMEOUT on staff menu" }
+            }
         }
         set tries 0
         while {![regexp {Staffing (applied|unchanged)} $buf] && $tries < 14} {
             if {![regexp {(Reply yes|Add .*\?|Worker [0-9]+ of|one at a time|say yes)} $buf]} { break }
             type_line "yes\r"
             expect {
-                -re {arturo[^\r\n]*›} { set buf $expect_out(buffer); emit $buf }
-                timeout { set buf ""; note "\[driver] TIMEOUT on staff yes" }
+                -re {arturo[^\r\n]*›} { set buf $expect_out(buffer); emit $buf; record_output "yes" $buf }
+                timeout { fail_plan "@staff" "Arturo prompt" "TIMEOUT on staff yes" }
             }
             incr tries
         }
         if {![regexp {Staffing applied} $buf]} {
-            note "\[driver] WARN: staffing not confirmed applied (proposed 0 or unchanged)"
+            fail_plan "@staff" "Staffing applied" "staffing not confirmed applied (proposed 0 or unchanged)"
         }
         continue
     }
@@ -351,5 +494,6 @@ while {[gets $fh line] >= 0} {
 }
 close $fh
 
+note "\[driver] plan complete: $assertion_count assertion(s) passed"
 type_line "/exit\r"
 expect eof

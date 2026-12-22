@@ -13,14 +13,16 @@ skip
 Change Coordination
 Prepare change options once a fault is analysed, for human approval.
 skip
-/add-human-worker
+/staff
+2
 Shift Lead
 1
-skip
+q
 /function start "Fault Analysis"
 /function start "Change Coordination"
 @timeout 260
 @staff /staff
+# @expect {Staffing applied}
 /event rule add --when task.completed --job "Fault Analysis" --publish "Fault analysed"
 /event rule list
 /task
@@ -31,12 +33,13 @@ Analyse a synthetic scenario where a regional link shows rising packet loss duri
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
-@wait 8
-/approve {{TASK_ID}}
-@wait 55
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Shift Lead"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /events
+# @forbid {could not evaluate}
 /timeline

@@ -8,19 +8,23 @@ q
 Cost Estimation
 Estimate quantities from supplied specifications and list missing price inputs for accountable review.
 skip
-/add-human-worker
+/staff
+2
 Lead Estimator
 1
-skip
+q
 /function start "Cost Estimation"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 /artefact add "Bill of materials" --enterprise "Maker Studio" --kind specification --file "./scenario_harness/assets/bom.txt" --created-by "Lead Estimator"
 /artefact verify artefact-1@1
+# @expect {Integrity\s+verified}
 @cap TASK_ID {(task-[0-9]+)}
-/task create "Analyse the supplied bill of materials and estimate the material quantities needed, then list every missing price and input required for a real quote. Use only the supplied bill of materials; do not invent prices or suppliers." --input-artefact artefact-1@1
-@wait 8
-/approve {{TASK_ID}}
-@wait 55
+/task create "Analyse the supplied bill of materials and estimate the material quantities needed, then list every missing price and input required for a real quote. Use only the supplied bill of materials; do not invent prices or suppliers." --job "Cost Estimation" --type general --input-artefact artefact-1@1
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Lead Estimator"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /timeline

@@ -1,11 +1,47 @@
 # Scenario harness
 
-Drives the real product (`npm run ui`) through a scenario's commands against the
-recommended local model (Ollama/`qwen2.5:14b`, 16 GB-class machine;
-`llama3.2:latest` is the smaller-machine option) with isolated state, and
-captures a transcript.
+Drives the real product (`npm run ui`) through a scenario's commands with
+isolated state. It has two jobs, kept separate:
+
+- **Testing** — run the paired plans against a deterministic fake local model
+  and assert the governed mechanisms still work. Fast, no Ollama, no model
+  download, and it never writes evidence.
+- **Evidence capture** — run a plan against the recommended real local model
+  (Ollama/`qwen2.5:14b`, 16 GB-class machine; `llama3.2:latest` is the
+  smaller-machine option) and publish a provenance-stamped transcript.
+
 Used to keep `cli/docs/scenarios/*.md` honest against current behaviour and to
 produce paired evidence captures.
+
+## Test the paired plans (fake model)
+
+```bash
+cd cli
+npm run docs:test          # smoke set: 002, 003, 006, 015 (pull requests)
+npm run docs:test:full     # all 16 paired plans (nightly / before release)
+node scenario_harness/run_plans.mjs 002 010 --jobs 2   # named subset
+node scenario_harness/run_plans.mjs --smoke --keep     # keep transcripts
+```
+
+Needs `expect` and `sqlite3` on PATH. The runner starts
+`fake_ollama.mjs` on an ephemeral localhost port and points Arturo at it
+through the existing `OLLAMA_URL` seam; paid escalation is disabled. Each
+plan gets isolated state, plans run with bounded parallelism (`--jobs`,
+default 4), and the summary prints pass/fail, per-plan seconds, and the
+failing plan, line, expected and observed values. Transcripts are temporary
+(deleted on success, kept on failure or with `--keep`); evidence captures are
+never read or written.
+
+The fake model proves workflow mechanics — staffing, go-ahead, rejection,
+boundaries, artefacts, schedules — not real-model quality. Its staffing reply
+covers each Function's required capabilities from the archetype list, its
+sensitive-work classifier answers conservatively, and every other reply is one
+fixed synthetic result. Real-model quality still needs evidence capture and
+the release journeys.
+
+A failed assertion, capture, staffing step or prompt timeout exits non-zero.
+Capture producers (`run_batch.sh`, `run_wave.sh`, `run_regen.sh`) stop at the
+first failed plan and do not publish its transcript as evidence.
 
 ## Guide ↔ plan ↔ evidence
 
@@ -42,10 +78,10 @@ cover the two things that need re-checking after any UX change:
   edit flows, the file flows, and the rule that the model can only be chosen
   with `/model`. Run these after changing any command surface.
 
-A plan that drives `/staff` cannot assert an exact number of replies: the plan
-is model-generated, so the count of proposed Workers varies. Send a few more
-`yes` lines than you expect; extra replies land on "Nothing to confirm" and are
-harmless.
+A plan that drives `/staff` cannot assert an exact number of replies with a
+real model: the staffing proposal is model-generated, so the count of proposed
+Workers varies. The driver answers `yes` once per proposal it actually sees,
+then asserts `Staffing applied`.
 
 ## Run one scenario
 
@@ -76,10 +112,23 @@ and an isolated
 | `/command ...` | sent to the UI verbatim; may contain `{{VAR}}` |
 | `yes` / `1` / free text | sent as a reply (menu answers, confirmations) |
 | `@cap VAR {regex}` | after the **next** sent command, capture regex group 1 into `VAR` |
-| `@staff /staff ...` | send the staff command, then answer `yes` once per proposed Worker |
-| `@wait N` | sleep N seconds so the runtime can execute queued model work |
+| `@staff /staff ...` | send the staff command (navigating the Staff menu to suggested Workers), then answer `yes` once per proposed Worker |
+| `# @expect {regex}` | assert the last command output matches the Tcl regex |
+| `# @forbid {regex}` | assert the last command output does not match |
+| `# @expect-status {{VAR}} status` | assert the captured Task/Human Task has that status now |
+| `# @wait-for-task {{VAR}} status timeout=N` | poll the runtime database until the Task reaches that status |
+| `# @wait-for-human-task {{VAR}} status timeout=N` | same, for a Human Task |
+| `@wait N` | poll until no work is queued/running, up to N seconds; fail if work remains (legacy plans only) |
 | `@timeout N` | per-command expect timeout for following commands |
 | `@note text` / `# comment` | annotation / ignored |
+
+Assertions are plan comments on purpose: bot mode replays the same plan files
+for demonstration and ignores them, while the expect driver enforces them in
+both testing and evidence capture. Assert deterministic state, status and
+boundary text — never model wording or whole transcripts. A failed assertion
+reports the plan, line, expected and observed values, and exits 1. An unknown
+`# @expect…`/`# @wait-for…` directive also fails, so a typo cannot silently
+drop a check.
 
 Uncaptured `{{VAR}}` renders as the doc-style placeholder (`TASK_ID` → `<task-id>`),
 so a broken step reads exactly like following the doc literally.
@@ -92,12 +141,12 @@ will create or run work. The validated happy path is:
 ```text
 /enterprise create "<Co>" --mission "..."
 /function create "<Function>" --enterprise "<Co>" --objective "..."
-/add-human-worker "<Approver>" --archetype guardian --availability available
+/staff                                # menu option 2 adds the signer person
 /function start "<Function>"
-/staff --enterprise "<Co>"            # answer yes per proposed Worker
-/task create "<bounded instruction>"  # routes to a staffed Worker
-/approve <task-id>                     # attributed to the registered approver
-# wait, then:
+@staff /staff                         # menu option 7, yes per proposed Worker
+/task create "<bounded instruction>" --job "<Function>" --type general
+/approve <task-id> --as "<Signer>"    # named go-ahead, never guessed
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect <task-id>                # Completed · Evidence: Unverified model synthesis
 ```
 
@@ -107,8 +156,12 @@ Notes:
 - `/ask` requires Enterprise + Function + Worker (the "ready for work" gate).
 - `/staff` adds a human-approval rule for sensitive work, so review/analysis
   tasks land in **Awaiting approval** until `/approve`.
-- `/approve` needs a registered approver (`/add-human-worker`, approve role);
-  the operator at the keyboard is not assumed to be an accountable signer.
+- `/approve` needs `--as "<name>"` naming a registered signer person (added
+  through the Staff menu); a Human Worker alone cannot sign off, and the
+  operator at the keyboard is not assumed to be an accountable signer.
+- Direct Task, delegation and schedule creation need a person-picked work
+  type (`--type general` in plans). Schedules also need a first go-ahead to
+  exist before they can be created.
 
 ## Running a plan live, in-process (`npm run ui bot`)
 
