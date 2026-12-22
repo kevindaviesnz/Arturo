@@ -11,7 +11,7 @@ skip
 /function
 1
 Impact Analysis
-Analyse synthetic impact and needs scenarios for accountable review.
+Analyse synthetic impact and needs scenarios for accountable decisions.
 skip
 /function
 1
@@ -28,10 +28,11 @@ skip
 Recovery Planning
 Frame recovery-planning questions for accountable review.
 skip
-/add-human-worker
+/staff
+2
 National Controller
 1
-skip
+q
 /function start "Situation Monitoring"
 /function start "Impact Analysis"
 /function start "Resource Coordination"
@@ -39,22 +40,27 @@ skip
 /function start "Recovery Planning"
 @timeout 360
 @staff /staff
+# @expect {Staffing applied}
 /governance policy add "Response analysis requires controller sign-off" --effect require-approval --capability "analysis"
 /governance policy add "Autonomous public alerts are denied" --effect deny --capability "execution"
 /governance policy list
 /memory add "Never issue a public alert or commit resources; frame evidence, equity, and safety questions and require the controller for every commitment and message." --scope "Public Information"
-/schedule add "Summarise the national picture and the decisions awaiting the controller, labelling assumptions." --every daily --at "06:00" --timezone "Pacific/Auckland" --function "Situation Monitoring"
 /artefact add "Draft public advisory" --enterprise "National Emergency Coordination" --kind specification --file "./scenario_harness/assets/public-advisory.txt" --created-by "National Controller"
 /artefact verify artefact-1@1
+# @expect {Integrity\s+verified}
 @cap DELEG_ID {ID\s+([0-9a-f-]{36})}
-/delegation request "Analyse a synthetic scenario where a major storm threatens two regions at once: evidence needed, high-level impact and needs, resource and equity constraints, public-safety information needs, and the decisions the controller must make. Do not commit resources or issue any alert." --from "Resource Coordination" --to "Impact Analysis"
+/delegation request "Analyse a synthetic scenario where a major storm threatens two regions at once: evidence needed, high-level impact and needs, resource and equity constraints, public-safety information needs, and the decisions the controller must make. Do not commit resources or issue any alert." --from "Resource Coordination" --to "Impact Analysis" --type general
 /delegation list
 @cap TASK_ID {Task\s+(task-[0-9]+)}
 /delegation inspect {{DELEG_ID}}
-@wait 8
-/approve {{TASK_ID}}
-@wait 55
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "National Controller"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect {{TASK_ID}}
+# @expect {Completed}
+/schedule add "Summarise the national picture and the decisions awaiting the controller, labelling assumptions." --every daily --at "06:00" --timezone "Pacific/Auckland" --function "Situation Monitoring" --type general
+/schedule list
+# @expect {Summarise the national picture}
 @cap HTASK {(human-task-[0-9]+)}
 /create-human-task "National response decision" "Decide the response priorities and public-information approach, and what must be confirmed before committing resources or issuing any alert. Do not commit resources or issue an alert."
 /complete-human-task {{HTASK}} "Pre-position resources subject to confirmed supply and access; prepare the public advisory for exact-version sign-off; issue nothing until verified. No commitment or alert made." --as "National Controller"

@@ -113,8 +113,9 @@ export ARTURO_DEMO_LOG="$RAW"
 # to $RAW itself. Piping is what made stdout a non-terminal and buffered the
 # typing out of existence; there is nothing left to buffer it.
 expect scenario_harness/scenario_driver.exp "$PLAN" "$DATADIR" 2>"$LOG_RAW"
+DRIVER_STATUS=$?
 
-grep -E '^\[driver\] *(WARN|TIMEOUT|ERROR)' "$LOG_RAW" > "$LOG" 2>/dev/null || true
+grep -E '^\[driver\] *(WARN|TIMEOUT|ERROR|FAIL)' "$LOG_RAW" > "$LOG" 2>/dev/null || true
 
 perl -CSD -pe '
     s/\r//g;
@@ -183,3 +184,10 @@ else
 fi
 
 echo "wrote $OUT ($(wc -l < "$OUT") lines)"
+if [ "$DRIVER_STATUS" -ne 0 ]; then
+  echo "FAILED: $PLAN did not pass (driver exit $DRIVER_STATUS)" >&2
+  exit "$DRIVER_STATUS"
+fi
+if [ "$FAILED" != "0" ]; then
+  exit 1
+fi

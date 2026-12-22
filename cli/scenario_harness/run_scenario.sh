@@ -28,5 +28,10 @@ expect scenario_harness/scenario_driver.exp "$PLAN" "$DATADIR" 2>&1 \
   | grep -vE '^[[:space:]]*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*(…|\.\.\.)' \
   | grep -vE '^\[[0-9]+m' \
   > "$OUT"
+status=$?
 
 echo "wrote $OUT ($(wc -l < "$OUT") lines)"
+if [ "$status" -ne 0 ]; then
+  echo "FAILED: $PLAN did not pass (driver exit $status); transcript kept at $OUT" >&2
+  exit "$status"
+fi

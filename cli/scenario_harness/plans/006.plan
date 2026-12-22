@@ -10,36 +10,42 @@ q
 Quality Review
 Frame quality-review checklists and route them to an accountable quality manager.
 skip
-/add-human-worker
+/staff
+2
 Quality Manager
 1
-skip
+q
 /function start "Quality Review"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 /governance policy add "Quality analysis requires manager sign-off" --effect require-approval --capability "analysis"
 /governance policy list
 /task
 1
 Using synthetic assumptions only, draft an incoming-goods inspection checklist for a batch of aluminium fittings: sampling approach, dimensions to verify, surface-defect criteria, documentation needed, and reasons a human must sign off a rejection. Do not claim access to real batch data.
+1
+1
 @cap TASK_ID {(task-[0-9]+)}
 1
-@wait 20
 /tasks
-@wait 8
 /approval-status {{TASK_ID}}
+# @expect-status {{TASK_ID}} awaiting_approval
 /reject {{TASK_ID}} "Sampling plan is not tied to a batch size or an accepted quality level." --as "Quality Manager"
+# @expect {Rejection recorded}
 /task
 1
 Revised: draft an incoming-goods inspection checklist for a 500-unit batch of aluminium fittings at AQL 1.0, listing sample size, dimensions to verify, surface-defect criteria, documentation, and human sign-off points. Synthetic assumptions only.
+1
+1
 @cap TASK2 {(task-[0-9]+)}
 1
-@wait 20
 /tasks
-@wait 8
 /approval-status {{TASK2}}
+# @expect-status {{TASK2}} awaiting_approval
 /approve {{TASK2}} --as "Quality Manager"
-@wait 50
+# @wait-for-task {{TASK2}} completed timeout=60
 /tasks
 /task inspect {{TASK2}}
+# @expect {Completed}
 /timeline
