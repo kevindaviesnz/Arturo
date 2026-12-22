@@ -23,4 +23,9 @@ expect scenario_harness/scenario_driver.exp "$PLAN" "$DATADIR" 2>&1 \
   | perl -CSD -pe 's/.*Ctrl\+C to interrupt//;' \
   | perl -CSD -pe 's/[\x{2800}-\x{28FF}]\s*(Running|Thinking|Working)[^\n]*?…\s*\d+s\s*//g;' \
   | grep -vE '^[[:space:]]*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*(…|\.\.\.)' | grep -vE '^\[[0-9]+m' > "$OUT"
+status=$?
 echo "wrote $OUT ($(wc -l < "$OUT") lines)"
+if [ "$status" -ne 0 ]; then
+  echo "FAILED: $PLAN did not pass (driver exit $status); transcript kept at $OUT" >&2
+  exit "$status"
+fi
