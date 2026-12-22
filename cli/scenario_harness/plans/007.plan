@@ -8,13 +8,15 @@ q
 Incident Response
 Triage synthetic security alerts into evidence needs and authorised decision points without executing containment.
 skip
-/add-human-worker
+/staff
+2
 Incident Commander
 1
-skip
+q
 /function start "Incident Response"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 /governance policy add "Automated containment is denied" --effect deny --capability "execution"
 /governance policy list
 /task
@@ -24,13 +26,14 @@ Using a synthetic alert description only, prepare an incident triage plan for un
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
-@wait 8
-/approve {{TASK_ID}}
-@wait 50
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Incident Commander"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /tasks
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /governance policy inspect "Automated containment is denied"
+# @expect {Automated containment is denied}
 /timeline

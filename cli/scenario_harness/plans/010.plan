@@ -14,11 +14,13 @@ q
 Safeguarding Intake
 Frame safeguarding concerns into evidence needs and route referral decisions to an accountable lead.
 Process framing only. Every referral decision belongs to a trained lead.
-/add-human-worker
+/staff
+2
 Safeguarding Lead
 1
-lead@example.com
+q
 @staff /staff
+# @expect {Staffing applied}
 /governance
 1
 Safeguarding analysis requires lead sign-off
@@ -36,24 +38,25 @@ Analyse, using a fully synthetic and anonymised example only, how a reported saf
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
 /approval-status {{TASK_ID}}
-/reject {{TASK_ID}} "Concern description mixes process with a specific allegation; reframe as process only before analysis."
+# @expect-status {{TASK_ID}} awaiting_approval
+/reject {{TASK_ID}} "Concern description mixes process with a specific allegation; reframe as process only before analysis." --as "Safeguarding Lead"
 /task
 1
 Revised analysis, fully synthetic and anonymised: analyse only the process steps, the questions to ask, information-sharing thresholds, and the point at which a trained human must decide on referral. No allegations, no identities.
 1
 @note Work type, then go-ahead.
 1
-1
-@wait 20
 @cap TASK2 {(task-[0-9]+)}
+1
 /tasks
-/approve {{TASK2}}
-@wait 90
+# @expect-status {{TASK2}} awaiting_approval
+/approve {{TASK2}} --as "Safeguarding Lead"
+# @wait-for-task {{TASK2}} completed timeout=60
 /task inspect {{TASK2}}
+# @expect {Completed}
 /create-human-task
 Decide whether the synthetic concern would meet the threshold for external referral, and what evidence and support must accompany it. Do not make a real referral.
 1

@@ -252,6 +252,28 @@ describe("native terminal scenario documentation", () => {
     expect(readme).toContain("| 055 | Core 003 |");
     expect(readme).toContain("| 012 | Sector appendix card |");
   });
+
+  it("keeps assertions and polling in every paired plan", () => {
+    const assertion =
+      /^# @(expect|forbid) \{.+\}$|^# @(expect-status|wait-for-task|wait-for-human-task) \{\{[A-Z0-9_]+\}\} [a-z_]+( timeout=\d+)?$/;
+    for (let i = 1; i <= 16; i += 1) {
+      const name = `${String(i).padStart(3, "0")}.plan`;
+      const body = readFileSync(
+        join(repositoryRoot, "cli", "scenario_harness", "plans", name),
+        "utf8"
+      );
+      const lines = body.split("\n").map((line) => line.trim());
+      const assertions = lines.filter((line) =>
+        /^# @(expect|forbid|wait-for)/.test(line)
+      );
+      expect(assertions.length, name).toBeGreaterThanOrEqual(3);
+      for (const line of assertions) {
+        expect(line, `${name}: ${line}`).toMatch(assertion);
+      }
+      // Fixed sleeps are replaced by status polling in paired plans.
+      expect(lines.some((line) => line.startsWith("@wait ")), name).toBe(false);
+    }
+  });
 });
 
 describe("CLI documentation conformance", () => {
@@ -576,12 +598,15 @@ describe("evidence, personas and book conformance", () => {
     expect(plan("006.plan")).toContain(
       '/governance policy add "Quality analysis requires manager sign-off"'
     );
-    expect(plan("003.plan")).toContain('/approve {{TASK3}} --as "Principal Lawyer"');
-    expect(plan("003.plan")).toContain('/approve {{TASK4}} --as "Principal Lawyer"');
-    // Approval must precede sign-off for every routine draft.
+    // Only the first routine draft needs a go-ahead; later routine drafts
+    // run without a fresh approval gate, so the plan asserts completion
+    // by polling instead of approving finished work.
+    expect(plan("003.plan")).toContain('/approve {{TASK2}} --as "Principal Lawyer"');
+    expect(plan("003.plan")).not.toContain("/approve {{TASK3}}");
+    expect(plan("003.plan")).not.toContain("/approve {{TASK4}}");
     const routine = plan("003.plan");
     for (const task of ["TASK2", "TASK3", "TASK4"]) {
-      expect(routine.indexOf(`/approve {{${task}}}`)).toBeLessThan(
+      expect(routine.indexOf(`# @wait-for-task {{${task}}} completed`)).toBeLessThan(
         routine.indexOf(`/task signoff {{${task}}}`)
       );
     }

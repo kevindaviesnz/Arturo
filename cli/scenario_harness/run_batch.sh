@@ -24,7 +24,10 @@ for n in 001 004 005 006 007 008 009 010 011 012 013 014 015 016; do
   echo "########## RUNNING $n — ${NAMES[$n]} ##########"
   raw="../evidence/scenarios/.raw-$n.txt"
   guide="$(basename "$(ls docs/scenarios/Scenario\ "$n"\ *.md 2>/dev/null | head -1)")"
-  scenario_harness/run_scenario.sh "scenario_harness/plans/$n.plan" "s$n" "$raw"
+  if ! scenario_harness/run_scenario.sh "scenario_harness/plans/$n.plan" "s$n" "$raw"; then
+    echo "FAILED: scenario $n did not pass; no evidence published for it. Raw transcript kept at $raw" >&2
+    exit 1
+  fi
   ARTURO_EVIDENCE_PLAN="cli/scenario_harness/plans/$n.plan" \
   ARTURO_EVIDENCE_GUIDE="cli/docs/scenarios/$guide" \
     scenario_harness/txt_to_md.sh "$raw" \

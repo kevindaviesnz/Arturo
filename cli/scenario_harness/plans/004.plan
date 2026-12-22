@@ -8,15 +8,15 @@ q
 Support Triage
 Turn inbound support signals into prioritised, evidence-aware triage for an accountable support lead.
 skip
-/add-human-worker
+/staff
+2
 Support Lead
 1
-skip
+q
 /function start "Support Triage"
 @timeout 240
 @staff /staff
-/schedule add "Summarise overnight support tickets and flag those needing a same-day human reply, labelling every assumption." --every daily --at "08:30" --timezone "Pacific/Auckland" --function "Support Triage"
-/schedule list
+# @expect {Staffing applied}
 /task
 1
 Draft a triage rubric for inbound support tickets: severity levels, information needed from the customer, escalation criteria, and when a human must reply. Do not claim access to the ticket system or customer data.
@@ -24,12 +24,16 @@ Draft a triage rubric for inbound support tickets: severity levels, information 
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
-@wait 8
-/approve {{TASK_ID}}
-@wait 50
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Support Lead"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /tasks
 /task inspect {{TASK_ID}}
+# @expect {Completed}
+/schedule add "Summarise overnight support tickets and flag those needing a same-day human reply, labelling every assumption." --every daily --at "08:30" --timezone "Pacific/Auckland" --function "Support Triage" --type general
+/schedule list
+# @expect {Summarise overnight support tickets}
+# @forbid {No Task schedules found}
 /timeline
