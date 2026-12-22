@@ -13,21 +13,24 @@ skip
 Translational Assessment
 Integrate bounded scientific inputs into traceable research-option briefings.
 skip
-/add-human-worker
+/staff
+2
 Research Lead
 1
-skip
+q
 /function start "Evidence Synthesis"
 /function start "Translational Assessment"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 @cap DELEG_ID {ID\s+([0-9a-f-]{36})}
-/delegation request "Prepare a non-operational evidence-gap map for hypothetical Target X, including mechanism uncertainty, contradictory evidence, safety unknowns, and sources that require verification" --from "Translational Assessment" --to "Evidence Synthesis"
+/delegation request "Prepare a non-operational evidence-gap map for hypothetical Target X, including mechanism uncertainty, contradictory evidence, safety unknowns, and sources that require verification" --from "Translational Assessment" --to "Evidence Synthesis" --type general
 /delegation list
 @cap TASK_ID {Task\s+(task-[0-9]+)}
 /delegation inspect {{DELEG_ID}}
-@wait 8
-/approve {{TASK_ID}}
-@wait 55
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "Research Lead"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /timeline

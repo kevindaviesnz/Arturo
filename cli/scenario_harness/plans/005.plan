@@ -8,14 +8,17 @@ q
 Policy Drafting
 Draft plain-language HR policy outlines for human review, never presented as legal advice.
 skip
-/add-human-worker
+/staff
+2
 HR Director
 1
-skip
+q
 /function start "Policy Drafting"
 @timeout 240
 @staff /staff
+# @expect {Staffing applied}
 /memory add "House style: plain language, no legal advice, always list where jurisdiction-specific legal review is required." --scope "Policy Drafting"
+# @expect {Operational Memory added}
 /memory
 /task
 1
@@ -24,11 +27,11 @@ Draft a plain-language outline of a remote-work policy: scope, eligibility, expe
 @note Work type, then go-ahead.
 1
 1
-@wait 20
 @cap TASK_ID {(task-[0-9]+)}
 /tasks
-@wait 8
-/approve {{TASK_ID}}
-@wait 50
+# @expect-status {{TASK_ID}} awaiting_approval
+/approve {{TASK_ID}} --as "HR Director"
+# @wait-for-task {{TASK_ID}} completed timeout=60
 /task inspect {{TASK_ID}}
+# @expect {Completed}
 /timeline
